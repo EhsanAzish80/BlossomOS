@@ -1,4 +1,7 @@
+import os
+import stat
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -155,6 +158,54 @@ class PhysicalInstallBackendTests(unittest.TestCase):
             sync_slot_state(source, destination)
             self.assertFalse((destination / "etc/vconsole.conf").exists())
             self.assertEqual((destination / "etc/passwd").read_text(), "current\n")
+
+    def test_slot_sync_refuses_linked_parents_and_unexpected_symlinks(self):
+        with TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            source, destination, elsewhere = (base / name for name in ("a", "b", "elsewhere"))
+            for path in (source / "etc", destination, elsewhere):
+                path.mkdir(parents=True)
+            (source / "etc/passwd").write_bytes(b"new")
+            (elsewhere / "passwd").write_bytes(b"preserve")
+            (destination / "etc").symlink_to(elsewhere, target_is_directory=True)
+            with self.assertRaises(BackendError):
+                sync_slot_state(source, destination)
+            self.assertEqual((elsewhere / "passwd").read_bytes(), b"preserve")
+            (destination / "etc").unlink()
+            (source / "etc/shadow").symlink_to("passwd")
+            with self.assertRaises(BackendError):
+                sync_slot_state(source, destination)
+            (source / "etc/shadow").unlink()
+            (source / "etc/localtime").symlink_to("/usr/share/zoneinfo/../../etc/shadow")
+            with self.assertRaises(BackendError):
+                sync_slot_state(source, destination)
+
+    def test_slot_sync_requires_file_and_parent_flush_and_recovers_after_failure(self):
+        with TemporaryDirectory() as temporary:
+            source, destination = (Path(temporary) / name for name in ("a", "b"))
+            for path in (source, destination):
+                (path / "etc").mkdir(parents=True)
+            (source / "etc/passwd").write_bytes(b"new")
+            previous = destination / "etc/passwd"
+            previous.write_bytes(b"old")
+            with patch("os.fsync", side_effect=OSError("injected flush failure")):
+                with self.assertRaises(BackendError):
+                    sync_slot_state(source, destination)
+            self.assertEqual(previous.read_bytes(), b"old")
+            self.assertEqual(list(previous.parent.iterdir()), [previous])
+            (destination / "etc/locale.conf").write_text("old")
+            kinds = []
+            flush = os.fsync
+
+            def record(fd):
+                kinds.append(stat.S_IFMT(os.fstat(fd).st_mode))
+                flush(fd)
+
+            with patch("os.fsync", side_effect=record):
+                sync_slot_state(source, destination)
+            self.assertEqual(kinds, [stat.S_IFREG, stat.S_IFDIR, stat.S_IFDIR])
+            self.assertEqual(previous.read_bytes(), b"new")
+            self.assertFalse((destination / "etc/locale.conf").exists())
 
     def test_candidate_build_forces_an_empty_machine_identity(self):
         repository = Path(__file__).resolve().parents[1]

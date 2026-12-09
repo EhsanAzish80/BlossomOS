@@ -40,6 +40,21 @@ for command in colima docker shasum; do
   fi
 done
 
+mkdir -p "$output"
+output=$(cd "$output" && pwd -P)
+case "$output" in
+  "$repo"/*|/Volumes/Lacie/AI-Scratch/codex/*) ;;
+  *) echo "error: select a task directory in the checkout or on LaCie scratch" >&2; exit 2 ;;
+esac
+# Claim fresh output before starting a builder or creating a container.
+for dir in iso diagnostics; do
+  if [[ -e $output/$dir || -L $output/$dir ]]; then
+    echo "error: preserving existing candidate or diagnostic evidence; use a fresh output directory" >&2
+    exit 1
+  fi
+done
+mkdir "$output/iso" "$output/diagnostics"
+
 if ! colima status "$profile" >/dev/null 2>&1; then
   echo "Starting isolated x86_64 builder VM: $profile"
   colima start "$profile" --arch x86_64 --vm-type qemu --runtime docker \
@@ -51,15 +66,6 @@ if [[ "$server_arch" != x86_64 && "$server_arch" != amd64 ]]; then
   echo "error: Docker context $context is $server_arch, not x86_64" >&2
   exit 2
 fi
-
-mkdir -p "$output"
-output=$(cd "$output" && pwd -P)
-case "$output" in
-  "$repo"/*) ;;
-  *) echo "error: output must be inside the BlossomOS repository" >&2; exit 2 ;;
-esac
-rm -rf "$output/build" "$output/iso"
-mkdir -p "$output/iso" "$output/diagnostics"
 
 container="blossom-candidate-build-$$"
 volume="blossom-candidate-build-$$"

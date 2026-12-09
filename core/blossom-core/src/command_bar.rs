@@ -5,6 +5,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 pub const CREATE_FILE_TEMPLATE: &str = "create  containing ";
@@ -14,9 +15,11 @@ pub const MAX_COMMAND_QUERY_BYTES: usize = 4096;
 pub const MAX_COMMAND_RESULTS: usize = 12;
 pub const MAX_COMMAND_PEERS: usize = 32;
 pub const MAX_DESKTOP_ENTRIES: usize = 512;
+pub const MAX_APPLICATION_ICON_BYTES: usize = 128;
 pub const MAX_DESKTOP_ENTRY_BYTES: u64 = 64 * 1024;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ApplicationOrigin {
     System,
     UserInstalled,
@@ -26,6 +29,8 @@ pub enum ApplicationOrigin {
 pub struct LocalApplication {
     pub desktop_id: String,
     pub name: String,
+    icon: String,
+    directory_identity: Option<(u64, u64)>,
     match_names: Vec<String>,
     desktop_entry_path: String,
     desktop_entry_sha256: String,
@@ -54,6 +59,8 @@ impl LocalApplication {
         }
         Some(Self {
             desktop_id,
+            directory_identity: None,
+            icon: String::new(),
             match_names: vec![name.clone()],
             name,
             desktop_entry_path,
@@ -61,6 +68,18 @@ impl LocalApplication {
             launch_argv: Vec::new(),
             origin,
         })
+    }
+
+    fn matches(&self, normalized_query: &str) -> bool {
+        self.match_names
+            .iter()
+            .any(|name| normalized_match(name, normalized_query))
+    }
+
+    /// Binds a user-catalogue entry to the directory opened by the reader.
+    pub fn in_directory(mut self, identity: (u64, u64)) -> Self {
+        self.directory_identity = Some(identity);
+        self
     }
 
     pub fn origin(&self) -> ApplicationOrigin {
@@ -97,7 +116,10 @@ pub fn discover_local_applications(
         let Ok(entries) = std::fs::read_dir(directory) else {
             continue;
         };
-        let mut entries = entries.flatten().collect::<Vec<_>>();
+        let mut entries = entries
+            .take(MAX_DESKTOP_ENTRIES - scanned)
+            .flatten()
+            .collect::<Vec<_>>();
         entries.sort_by_key(|entry| entry.file_name());
         for entry in entries {
             if scanned >= MAX_DESKTOP_ENTRIES {
@@ -114,13 +136,7 @@ pub fn discover_local_applications(
             if seen_ids.contains(desktop_id) {
                 continue;
             }
-            let Ok(metadata) = entry.metadata() else {
-                continue;
-            };
-            if !metadata.is_file() || metadata.len() > MAX_DESKTOP_ENTRY_BYTES {
-                continue;
-            }
-            let Ok(bytes) = std::fs::read(entry.path()) else {
+            let Ok(bytes) = read_desktop_entry(&entry.path()) else {
                 continue;
             };
             if let Ok(application) = parse_desktop_entry(
@@ -138,6 +154,41 @@ pub fn discover_local_applications(
         }
     }
     applications
+}
+
+/// Read the same bounded regular-file format at discovery and launch. Open
+/// nonblocking so a replaced entry cannot hang the broker on a FIFO.
+pub fn read_desktop_entry(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.len() > MAX_DESKTOP_ENTRY_BYTES {
+        return Err(std::io::Error::other("invalid application entry"));
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_DESKTOP_ENTRY_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_DESKTOP_ENTRY_BYTES {
+        return Err(std::io::Error::other("application entry too large"));
+    }
+    Ok(bytes)
+}
+
+fn icon_name(value: &str) -> bool {
+    value.len() <= MAX_APPLICATION_ICON_BYTES
+        && value
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphanumeric)
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
 }
 
 pub fn parse_desktop_entry(
@@ -209,8 +260,14 @@ pub fn parse_desktop_entry(
         match_names.push(display_name.clone());
     }
     Ok(LocalApplication {
+        directory_identity: None,
         desktop_id: desktop_id.into(),
         name: display_name.clone(),
+        icon: values
+            .get("Icon")
+            .filter(|value| icon_name(value))
+            .cloned()
+            .unwrap_or_default(),
         match_names,
         desktop_entry_path: path.into(),
         desktop_entry_sha256: sha256(bytes),
@@ -299,7 +356,7 @@ fn parse_exec(value: &str) -> Result<Vec<String>, DesktopEntryError> {
     Ok(arguments)
 }
 
-fn resolve_executable(program: &str, path: &str) -> Option<String> {
+pub fn resolve_executable(program: &str, path: &str) -> Option<String> {
     if program.contains('/') {
         return is_executable_file(Path::new(program)).then(|| program.into());
     }
@@ -330,6 +387,7 @@ fn is_executable_file(path: &Path) -> bool {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkspaceFile {
+    pub identity: Option<crate::file_read::FileIdentity>,
     pub relative_path: String,
     pub display_name: String,
 }
@@ -362,6 +420,7 @@ impl CommandRoute {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CommandActivation {
     OpenApplication {
+        directory_identity: Option<(u64, u64)>,
         desktop_id: String,
         desktop_entry_path: String,
         desktop_entry_sha256: String,
@@ -370,6 +429,7 @@ pub enum CommandActivation {
     },
     OpenWorkspaceFile {
         relative_path: String,
+        identity: Option<crate::file_read::FileIdentity>,
     },
     BeginWorkspaceCreate(ModelWorkspaceCreateProposal),
     BeginAgentTurn {
@@ -396,24 +456,10 @@ pub fn route_command(
     let normalized_query = query.to_ascii_lowercase();
     let mut applications = applications
         .iter()
-        .filter(|application| {
-            application
-                .match_names
-                .iter()
-                .any(|name| normalized_match(name, &normalized_query))
-        })
+        .filter(|application| application.matches(&normalized_query))
         .cloned()
         .collect::<Vec<_>>();
-    applications.sort_by(|left, right| {
-        (left.origin != ApplicationOrigin::System)
-            .cmp(&(right.origin != ApplicationOrigin::System))
-            .then_with(|| {
-                left.name
-                    .to_ascii_lowercase()
-                    .cmp(&right.name.to_ascii_lowercase())
-            })
-            .then_with(|| left.desktop_id.cmp(&right.desktop_id))
-    });
+    applications.sort_by(application_order);
 
     let mut workspace_files = workspace_files
         .iter()
@@ -503,6 +549,7 @@ pub fn unsupported_command_result() -> CommandRoute {
 pub fn activate_command(row: &CommandRow) -> CommandActivation {
     match row {
         CommandRow::OpenApplication(application) => CommandActivation::OpenApplication {
+            directory_identity: application.directory_identity,
             desktop_id: application.desktop_id.clone(),
             desktop_entry_path: application.desktop_entry_path.clone(),
             desktop_entry_sha256: application.desktop_entry_sha256.clone(),
@@ -511,6 +558,7 @@ pub fn activate_command(row: &CommandRow) -> CommandActivation {
         },
         CommandRow::OpenWorkspaceFile(file) => CommandActivation::OpenWorkspaceFile {
             relative_path: file.relative_path.clone(),
+            identity: file.identity.clone(),
         },
         CommandRow::CreateWorkspaceFile(proposal) => {
             CommandActivation::BeginWorkspaceCreate(proposal.clone())
@@ -568,6 +616,17 @@ impl CommandActivation {
             _ => None,
         }
     }
+}
+
+fn application_order(left: &LocalApplication, right: &LocalApplication) -> std::cmp::Ordering {
+    (left.origin != ApplicationOrigin::System)
+        .cmp(&(right.origin != ApplicationOrigin::System))
+        .then_with(|| {
+            left.name
+                .to_ascii_lowercase()
+                .cmp(&right.name.to_ascii_lowercase())
+        })
+        .then_with(|| left.desktop_id.cmp(&right.desktop_id))
 }
 
 fn normalized_match(candidate: &str, normalized_query: &str) -> bool {
@@ -778,7 +837,7 @@ fn row_projection(row: &CommandRow) -> (&'static str, String, String, Vec<Broker
             "workspace_file",
             file.display_name.clone(),
             file.relative_path.clone(),
-            vec![badge("Workspace file · no model", "local")],
+            vec![badge("Read-only preview · no model", "local")],
         ),
         CommandRow::CreateWorkspaceFile(proposal) => (
             "workspace_create",
@@ -838,10 +897,12 @@ mod tests {
     fn files() -> Vec<WorkspaceFile> {
         vec![
             WorkspaceFile {
+                identity: None,
                 relative_path: "briefs/field-notes.txt".into(),
                 display_name: "Field notes.txt".into(),
             },
             WorkspaceFile {
+                identity: None,
                 relative_path: "briefs/final-notes.txt".into(),
                 display_name: "Final notes.txt".into(),
             },
@@ -966,6 +1027,7 @@ mod tests {
                 query: "fire",
                 expected_rows: 3,
                 expected_first: CommandActivation::OpenApplication {
+                    directory_identity: None,
                     desktop_id: "org.mozilla.firefox.desktop".into(),
                     desktop_entry_path: "/usr/share/applications/org.mozilla.firefox.desktop"
                         .into(),
@@ -979,6 +1041,7 @@ mod tests {
                 query: "fi",
                 expected_rows: 5,
                 expected_first: CommandActivation::OpenApplication {
+                    directory_identity: None,
                     desktop_id: "org.mozilla.firefox.desktop".into(),
                     desktop_entry_path: "/usr/share/applications/org.mozilla.firefox.desktop"
                         .into(),
@@ -1280,3 +1343,6 @@ mod tests {
         );
     }
 }
+
+mod catalogue;
+pub use catalogue::{ApplicationCatalogue, ApplicationCatalogueQuery, ApplicationCatalogueReply};

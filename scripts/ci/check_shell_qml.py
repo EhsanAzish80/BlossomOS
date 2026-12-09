@@ -5,7 +5,8 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[2]
-QML = ROOT / "system" / "shell" / "qml"
+SHELL = ROOT / "system" / "shell"
+QML = SHELL / "qml"
 
 
 def require(condition: bool, message: str) -> None:
@@ -26,7 +27,7 @@ def contrast_ratio(first: str, second: str) -> float:
 
 
 def main() -> None:
-    expected = {"shell.qml", "quickshell.qml", "CommandBar.qml", "SecurityHost.qml", "wallpaper.svg", "ApprovalPanel.qml", "ActivityPanel.qml", "SecurityField.qml", "BlossomButton.qml", "BlossomIconButton.qml", "BlossomDockItem.qml", "icon-apps.svg", "icon-files.svg", "icon-browser.svg", "icon-terminal.svg", "icon-agent.svg", "README.md", "Petal"}
+    expected = {"shell.qml", "quickshell.qml", "CommandBar.qml", "ApplicationsPanel.qml", "Settings.qml", "SecurityHost.qml", "wallpaper.svg", "ApprovalPanel.qml", "ActivityPanel.qml", "SecurityField.qml", "BlossomButton.qml", "BlossomIconButton.qml", "BlossomDockItem.qml", "BlossomWindowDockItem.qml", "BlossomMenuItem.qml", "icon-apps.svg", "icon-files.svg", "icon-browser.svg", "icon-terminal.svg", "icon-agent.svg", "README.md", "Petal"}
     require({path.name for path in QML.iterdir()} == expected, "unexpected QML surface")
     qml = "\n".join((QML / name).read_text() for name in expected if name.endswith(".qml"))
     petal = QML / "Petal"
@@ -81,13 +82,11 @@ def main() -> None:
         "BlossomBroker.refreshActivity()",
         "BlossomBroker.openFiles()",
         "BlossomBroker.openBrowser()",
-        "BlossomBroker.openEditor()",
         "BlossomBroker.openNetworkSettings()",
         "BlossomBroker.openAudioSettings()",
     ]:
         require(action in qml, f"missing closed UI action: {action}")
     for forbidden in [
-        "Quickshell.Io",
         "Process",
         "FileView",
         "Socket",
@@ -136,6 +135,112 @@ def main() -> None:
     require('import "Petal"' not in approval_qml and "Theme." not in approval_qml,
             "approval presentation must remain independent from the Petal theme")
     shell = (QML / "shell.qml").read_text()
+    for required in (
+        'WlrLayershell.namespace: "blossom-approval-trust-cue"',
+        '["waiting", "submitting"].includes(BlossomBroker.state)',
+        'text: "🔒  Blossom approval pending · verify the system-broker header"',
+        "WlrLayer.Overlay",
+        "focusable: false",
+    ):
+        require(required in shell,
+                f"broker-backed approval trust cue missing: {required}")
+    window_item = (QML / "BlossomWindowDockItem.qml").read_text()
+    require("implicitHeight: Math.min(powerActions.implicitHeight" in shell
+            and "topBar.screen.height - topBar.height" in shell
+            and "contentHeight: powerActions.implicitHeight" in shell,
+            "the power menu must fit its actions or scroll on small displays")
+    require("enabled: !!toplevel" in window_item and "if (!toplevel)" in window_item
+            and "control.toplevel." not in window_item,
+            "a closing window must disable its dock item and tolerate a missing toplevel")
+    for required in (
+        "model: ToplevelManager.toplevels",
+        "toplevel.activate()",
+        "toplevel.minimized = true",
+        "root.dockWindowTarget.close()",
+        "onMenuRequested:",
+        "root.dockWindowMenuX = openWindows.x + x + width / 2",
+        "root.dockWindowTarget = modelData",
+    ):
+        require(required in qml,
+                f"dock window-management contract missing: {required}")
+    require("acceptedButtons: Qt.RightButton" in window_item,
+            "dock window controls must be reachable from a right-click menu")
+    for required in (
+        "Qt.Key_Menu",
+        "Qt.Key_F10",
+        "Qt.ShiftModifier",
+    ):
+        require(required in window_item,
+                f"context-menu keyboard opening is missing: {required}")
+    menu_item = (QML / "BlossomMenuItem.qml").read_text()
+    require("implicitHeight: 38" in menu_item and "horizontalAlignment: Text.AlignLeft" in menu_item,
+            "context menus must use compact native-style rows")
+    require('text: "Close Window"' in shell and "height: 94" in shell,
+            "dock window menu must remain compact")
+    require("Accessible.role: Accessible.MenuItem" in menu_item,
+            "context-menu rows must expose their menu role to AT-SPI")
+    require("visible: root.dockWindowTarget !== null && root.dockWindowMenuOwner === dock && !root.approvalBusy" in shell
+            and "if (root.approvalBusy)" in shell,
+            "dock menu must never open or hold keyboard focus during approval")
+    require(re.search(r'PanelWindow\s*\{\s*id:\s*dockMenu\b', shell) is not None
+            and "Accessible.role: Accessible.PopupMenu" in shell
+            and 'Accessible.name: "Window controls"' in shell,
+            "dock menu needs an AT-SPI-visible window and a named menu container")
+    for required in (
+        "Qt.Key_Down",
+        "Qt.Key_Up",
+        "Qt.Key_Escape",
+        "root.dockWindowTarget = null",
+        "minimizeWindowItem.forceActiveFocus",
+    ):
+        require(required in shell,
+                f"context-menu keyboard contract missing: {required}")
+    busy_close = re.search(
+        r"if \(busy\) \{\s*//.*?root\.dockWindowTarget = null",
+        shell,
+        re.DOTALL,
+    )
+    require(busy_close is not None,
+            "context menus must close before approval can begin")
+    forbidden_menu_calls = (
+        "requestAgentTurn",
+        "beginAgentTurn",
+        "StartAgentTurn",
+        "queryCommands",
+    )
+    for forbidden in forbidden_menu_calls:
+        require(forbidden not in menu_item and forbidden not in window_item,
+                f"context menus must not start agent work: {forbidden}")
+    lock_screen = (SHELL / "lock" / "shell.qml").read_text()
+    for required in (
+        "WlSessionLock {",
+        "WlSessionLockSurface {",
+        'config: "blossom-lock"',
+        "result === PamResult.Success",
+        "Incorrect password. Try again in ",
+        "retryDelay.running",
+        "passwordMaskDelay: 0",
+        'text: "Show password"',
+        "showPassword.checked ? TextInput.Normal : TextInput.Password",
+        "color: Theme.text",
+        '["/usr/bin/systemctl", "suspend"]',
+        '["/usr/bin/systemctl", "reboot"]',
+        '["/usr/bin/systemctl", "poweroff"]',
+        "result === PamResult.Failed || result === PamResult.MaxTries",
+        "onSecureChanged:",
+        'command: ["/usr/lib/blossom-os/blossom-lock-delay", "secure"]',
+    ):
+        require(required in lock_screen,
+                f"protocol-backed lock-screen contract missing: {required}")
+    for required in (
+        'target: "lockscreen"',
+        "BlossomBroker.cancelPending()",
+        "root.dockWindowTarget = null",
+        "commandBar.hide()",
+        "BlossomBroker.lockScreen()",
+    ):
+        require(required in shell,
+                f"lock preparation contract missing: {required}")
     command_bar = (QML / "CommandBar.qml").read_text()
     theme = (QML / "Petal" / "Theme.qml").read_text()
     require("property color on" not in theme,
@@ -155,9 +260,11 @@ def main() -> None:
     ) is not None, "approval must dismiss shell popups before presenting its standard Qt window")
     require("BlossomBroker.failureReason" in shell,
             "agent failure surface must report the bounded broker reason")
-    require('appid: "blossom"' in shell and 'name: "command-bar"' in shell and
-            "GlobalShortcut" in shell and "onPressed: commandBar.toggle()" in shell,
-            "command bar must register its Hyprland global shortcut")
+    require("import Quickshell.Io" in shell and 'target: "commandbar"' in shell and
+            "function toggle(): void { commandBar.toggle() }" in shell,
+            "command bar must export its compositor-neutral IPC shortcut")
+    require("Process" not in shell and "FileView" not in shell and "Socket" not in shell,
+            "Quickshell.Io may expose only the closed command-bar IPC handler")
     for required in (
         'text: "Open an app, find a file, or ask Blossom"',
         "input.clear()",
@@ -174,11 +281,17 @@ def main() -> None:
         require(required in command_bar, f"command-bar presentation contract missing: {required}")
     require('text: "Ask Blossom or open something"' not in command_bar,
             "command bar must not restore the obsolete heading")
+    preview = command_bar.split("id: previewPanel", 1)[1].split("id: column", 1)[0]
+    require("text: bar.previewText" in preview and "textFormat: Text.PlainText" in preview
+            and not any(token in preview for token in ("TextEdit", "TextInput", "openUrl", "clipboard", "linkActivated")),
+            "workspace file content must be an inert, read-only preview")
+    require("clearPreview()" in command_bar.split("function hide()", 1)[1].split("function toggle()", 1)[0],
+            "closing the command bar must discard its preview")
     require("selectAll()" not in command_bar,
             "command bar must not retain and select prompt history")
     require("#" not in command_bar and "Qt.rgba" not in command_bar,
             "command bar colors must come only from Petal tokens")
-    require("onClicked: commandBar.show()" in shell and shell.count("commandBar.show()") == 2,
+    require(shell.count("onClicked: commandBar.show()") == 2,
             "both Blossom flower controls must open the command bar")
     require("};" not in shell,
             "shell QML must not terminate grouped properties, child objects, or handlers with semicolons")
@@ -197,7 +310,7 @@ def main() -> None:
             "the pinned Quickshell runtime must remain independently loadable")
     require("Accessible.defaultButton: true" in qml,
             "denial must be the accessible default action")
-    require(qml.count("Accessible.onPressAction") == 2,
+    require(security_qml.count("Accessible.onPressAction") == 2,
             "both approval actions must support assistive activation")
     for snippet in [
         'Accessible.name: "Approval required"',
@@ -214,8 +327,16 @@ def main() -> None:
                 f"missing deterministic keyboard navigation to {target}")
     require("Accessible.AlertMessage" in qml,
             "authoritative outcome state must be exposed as an accessibility alert")
-    require('text: "Applications"' in qml and 'text: "Files"' in qml,
-            "desktop application launcher is incomplete")
+    catalogue = (QML / "ApplicationsPanel.qml").read_text()
+    for required in ("ApplicationsPanel {", "visible: root.launcherVisible && !root.approvalBusy"):
+        require(required in shell, f"application panel wiring missing: {required}")
+    for required in ("BlossomBroker.searchApplications(", "BlossomBroker.closeApplications()",
+                     "BlossomBroker.activateApplication(", "model: BlossomBroker.applicationRows",
+                     "icon.name: tile.modelData.icon", "Accessible.name: tile.modelData.name",
+                     "Text.PlainText", "user_installed", "Keys.onDownPressed", "Keys.onEscapePressed"):
+        require(required in catalogue, f"catalogue display contract missing: {required}")
+    require("source: tile.modelData" not in catalogue and "requestAgentTurn" not in catalogue,
+            "the app catalogue accepts only theme names and launches broker-issued rows")
     require(qml.count("Accessible.ignored: false") >= 6,
             "interactive and security content must remain in the accessibility tree")
     accessibility_test = (ROOT / "system" / "shell" / "tests" / "check_accessibility.py").read_text()

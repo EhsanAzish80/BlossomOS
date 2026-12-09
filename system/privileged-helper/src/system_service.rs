@@ -109,16 +109,15 @@ impl PrivilegedService {
 async fn resolve_uid(connection: &Connection, sender: &str) -> zbus::fdo::Result<u32> {
     let bus: Proxy<'_> = ProxyBuilder::new(connection)
         .destination(DBUS_DESTINATION)
-        .and_then(|builder| builder.path(DBUS_PATH))
-        .and_then(|builder| builder.interface(DBUS_INTERFACE))
-        .map_err(|_| zbus::fdo::Error::Failed("system bus proxy unavailable".into()))?
+        .path(DBUS_PATH)
+        .interface(DBUS_INTERFACE)
         .cache_properties(CacheProperties::No)
         .build()
         .await
         .map_err(|_| zbus::fdo::Error::Failed("system bus proxy unavailable".into()))?;
     bus.call_with_flags(
         "GetConnectionUnixUser",
-        MethodFlags::NoAutoStart.into(),
+        MethodFlags::NO_AUTO_START,
         &(sender,),
     )
     .await
@@ -192,51 +191,53 @@ mod tests {
 
     #[test]
     fn captures_real_sender_uid_and_exports_only_the_closed_method() {
-        let (_bus, address) = test_bus();
-        let client = zbus::blocking::connection::Builder::address(address.as_str())
-            .unwrap()
-            .build()
-            .unwrap();
-        let sender = client.inner().unique_name().unwrap().to_string();
-        let calls = Arc::new(AtomicUsize::new(0));
-        let _service = zbus::blocking::connection::Builder::address(address.as_str())
-            .unwrap()
-            .name(PRIVILEGED_BUS_NAME)
-            .unwrap()
-            .serve_at(
+        async_io::block_on(async {
+            let (_bus, address) = test_bus();
+            let client = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .unwrap();
+            let sender = client.unique_name().unwrap().to_string();
+            let calls = Arc::new(AtomicUsize::new(0));
+            let _service = zbus::connection::Builder::address(address.as_str())
+                .name(PRIVILEGED_BUS_NAME)
+                .serve_at(
+                    PRIVILEGED_OBJECT_PATH,
+                    PrivilegedService::new(Handler {
+                        calls: calls.clone(),
+                        expected_sender: sender,
+                    }),
+                )
+                .build()
+                .await
+                .unwrap();
+            let proxy = zbus::Proxy::new(
+                &client,
+                PRIVILEGED_BUS_NAME,
                 PRIVILEGED_OBJECT_PATH,
-                PrivilegedService::new(Handler {
-                    calls: calls.clone(),
-                    expected_sender: sender,
-                }),
+                PRIVILEGED_INTERFACE,
             )
-            .unwrap()
-            .build()
+            .await
             .unwrap();
-        let proxy = zbus::blocking::Proxy::new(
-            &client,
-            PRIVILEGED_BUS_NAME,
-            PRIVILEGED_OBJECT_PATH,
-            PRIVILEGED_INTERFACE,
-        )
-        .unwrap();
-        let bytes: Vec<u8> = proxy
-            .call(
-                "TryRestartBluetooth1",
-                &(1u16, "request-1", "0".repeat(32), true),
-            )
-            .unwrap();
-        let result: BluetoothRestartResult = serde_json::from_slice(&bytes).unwrap();
-        assert!(matches!(
-            result.outcome,
-            BluetoothRestartOutcome::Failed {
-                error: BluetoothRestartFailure::Denied,
-                job_submitted: false
-            }
-        ));
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-        let unknown: Result<(), _> = proxy.call("Execute", &("/bin/sh",));
-        assert!(unknown.is_err());
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
+            let bytes: Vec<u8> = proxy
+                .call(
+                    "TryRestartBluetooth1",
+                    &(1u16, "request-1", "0".repeat(32), true),
+                )
+                .await
+                .unwrap();
+            let result: BluetoothRestartResult = serde_json::from_slice(&bytes).unwrap();
+            assert!(matches!(
+                result.outcome,
+                BluetoothRestartOutcome::Failed {
+                    error: BluetoothRestartFailure::Denied,
+                    job_submitted: false
+                }
+            ));
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+            let unknown: Result<(), _> = proxy.call("Execute", &("/bin/sh",)).await;
+            assert!(unknown.is_err());
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+        })
     }
 }

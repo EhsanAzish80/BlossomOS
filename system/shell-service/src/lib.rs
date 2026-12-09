@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub mod application_reader;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod session_bus;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod trusted_approval;

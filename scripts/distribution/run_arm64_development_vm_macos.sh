@@ -21,7 +21,7 @@ if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
   echo "error: this launcher requires an Apple-silicon Mac" >&2
   exit 2
 fi
-for command in qemu-img qemu-system-aarch64; do
+for command in python3 qemu-img qemu-system-aarch64; do
   command -v "$command" >/dev/null || { echo "error: missing command: $command" >&2; exit 2; }
 done
 [[ -f "$image" ]] || { echo "error: ARM64 image not found: $image" >&2; exit 2; }
@@ -30,10 +30,7 @@ mkdir -p "$state"
 disk="$state/blossom-os-arm64-development.qcow2"
 firmware=/opt/homebrew/share/qemu/edk2-aarch64-code.fd
 [[ -f "$firmware" ]] || { echo "error: ARM64 UEFI firmware not found: $firmware" >&2; exit 2; }
-if [[ ! -f "$disk" || "$image" -nt "$disk" ]]; then
-  rm -f "$disk"
-  qemu-img create -f qcow2 -F qcow2 -b "$image" "$disk"
-fi
+python3 -B "$repo/scripts/distribution/arm64_overlay.py" "$image" "$disk"
 
 echo "Starting native ARM64 Blossom OS development VM at ${resolution} with Apple HVF acceleration."
 exec qemu-system-aarch64 \

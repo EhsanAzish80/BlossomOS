@@ -43,7 +43,7 @@ def canonical(value: object) -> bytes:
 
 def read_regular(path: Path, maximum: int, description: str) -> bytes:
     try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+        descriptor = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError as error:
         raise LifecycleError(f"{description} cannot be opened safely") from error
     try:
@@ -149,6 +149,24 @@ UPDATE_FIELDS = {"architecture", "channel", "expires", "minimum_schema", "payloa
                  "payload_sha256", "product", "sequence", "target_slot", "version"}
 
 
+def verify_update_signature(metadata_bytes: bytes, signature_bytes: bytes, allowed_signers: Path) -> None:
+    """Verify fixed metadata against a snapshot of the caller's trusted signer policy."""
+    signers = read_regular(allowed_signers, MAX_METADATA_BYTES, "trusted update signers")
+    with tempfile.TemporaryDirectory(prefix="blossom-update-") as scratch:
+        key_file = Path(scratch) / "signers"
+        key_file.write_bytes(signers)
+        signature = Path(scratch) / "signature"
+        signature.write_bytes(signature_bytes)
+        result = subprocess.run(
+            ["ssh-keygen", "-Y", "verify", "-f", str(key_file), "-I", "blossom-release",
+             "-n", "blossom-update", "-s", str(signature)],
+            input=metadata_bytes, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=15,
+        )
+    if result.returncode:
+        raise LifecycleError("update signature mismatch")
+
+
 def verify_update(metadata: Path, signature: Path, allowed_signers: Path, payload: Path,
                   now: int, current_sequence: int, active: str) -> VerifiedUpdate:
     metadata_bytes = read_regular(metadata, MAX_METADATA_BYTES, "metadata")
@@ -165,17 +183,7 @@ def verify_update(metadata: Path, signature: Path, allowed_signers: Path, payloa
         raise LifecycleError("expired or downgraded update")
     if len(payload_bytes) != update["payload_bytes"] or hashlib.sha256(payload_bytes).hexdigest() != update["payload_sha256"] or not HEX64.fullmatch(update["payload_sha256"]):
         raise LifecycleError("payload mismatch")
-    with tempfile.NamedTemporaryFile(mode="wb", prefix="blossom-update-signature-") as fixed_signature:
-        fixed_signature.write(signature_bytes)
-        fixed_signature.flush()
-        result = subprocess.run(
-            ["ssh-keygen", "-Y", "verify", "-f", str(allowed_signers),
-             "-I", "blossom-release", "-n", "blossom-update", "-s", fixed_signature.name],
-            input=metadata_bytes, stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-    if result.returncode:
-        raise LifecycleError("update signature mismatch")
+    verify_update_signature(metadata_bytes, signature_bytes, allowed_signers)
     return VerifiedUpdate(metadata_bytes=metadata_bytes, payload=payload_bytes)
 
 

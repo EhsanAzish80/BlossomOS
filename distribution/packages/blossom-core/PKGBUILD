@@ -1,6 +1,6 @@
 pkgname=blossom-core
 pkgver=0.9.0
-pkgrel=3
+pkgrel=7
 pkgdesc='Blossom OS reviewed service boundaries'
 arch=('x86_64' 'aarch64')
 license=('Apache-2.0')
@@ -39,6 +39,11 @@ package() {
     "$pkgdir/usr/lib/blossom-os/blossom-privileged-helper"
   install -Dm0644 "$repo_root/system/shell/packaging/blossom-shell-broker@.service" \
     "$pkgdir/usr/lib/systemd/system/blossom-shell-broker@.service"
+  install -Dm0755 "$srcdir/target/release/blossom-application-reader" \
+    "$pkgdir/usr/lib/blossom-os/blossom-application-reader"
+  for unit in blossom-application-reader.socket blossom-application-reader@.service; do
+    install -Dm0644 "$repo_root/system/shell/packaging/$unit" "$pkgdir/usr/lib/systemd/system/$unit"
+  done
   install -d "$pkgdir/usr/lib/systemd/system/user@1000.service.wants"
   ln -s ../blossom-shell-broker@.service \
     "$pkgdir/usr/lib/systemd/system/user@1000.service.wants/blossom-shell-broker@1000.service"
@@ -52,6 +57,10 @@ package() {
     "$pkgdir/usr/share/polkit-1/actions/org.blossomos.privileged1.policy"
   install -Dm0644 "$repo_root/system/shell/packaging/org.blossomos.shell.policy" \
     "$pkgdir/usr/share/polkit-1/actions/org.blossomos.shell.policy"
+  install -Dm0644 "$repo_root/distribution/storage/60-blossom-limits.conf" \
+    "$pkgdir/usr/lib/systemd/journald.conf.d/60-blossom-limits.conf"
+  install -Dm0644 "$repo_root/distribution/storage/60-blossom-storage.preset" \
+    "$pkgdir/usr/lib/systemd/system-preset/60-blossom-storage.preset"
   install -Dm0644 "$repo_root/system/shell/packaging/50-blossom-core.preset" \
     "$pkgdir/usr/lib/systemd/system-preset/50-blossom-core.preset"
 }

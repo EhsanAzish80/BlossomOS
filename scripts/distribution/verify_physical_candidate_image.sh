@@ -113,6 +113,9 @@ tar --zstd -xf "$root/root/blossom-rootfs.tar.zst" -C "$installed" \
   ./etc/greetd/hyprland.conf \
   ./etc/systemd/system/default.target \
   ./etc/systemd/system/display-manager.service \
+  ./etc/systemd/system/greetd.service.d/50-blossom-sessions.conf \
+  ./usr/share/blossom-os/greeter-sessions/x11/.keep \
+  ./usr/share/blossom-os/greeter-sessions/wayland/blossom.desktop \
   ./usr/share/wayland-sessions/blossom.desktop
 grep -Fq 'command = "Hyprland --config /etc/greetd/hyprland.conf"' \
   "$installed/etc/greetd/config.toml" || {

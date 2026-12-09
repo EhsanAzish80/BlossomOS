@@ -520,10 +520,7 @@ implied.
 
 ## Phase 12: Desktop fine-tuning
 
-Status: planned. Starts after the folder-authority resolver and the compositor
-decision (12.0). Phase 12 turns the qualified security core into a desktop a
-non-technical user can live in every day. It adds no new agent capability and
-widens no trust boundary.
+Status: in progress. The single-output ARM64 labwc guest has passed window management (12.2). The remaining desktop and physical gates are tracked below. Desktop settings remain direct user actions.
 
 Rules for every Phase 12 item:
 
@@ -542,11 +539,13 @@ Rules for every Phase 12 item:
 
 ### 12.0 Compositor decision (prerequisite)
 
-- [ ] One-day labwc spike in a disposable overlay: shell renders, command-bar
+The ARM64 labwc choice and its qualification boundaries are recorded in [ADR-0037](docs/decisions/0037-labwc-stacking-compositor.md).
+
+- [x] One-day labwc spike in a disposable overlay: shell renders, command-bar
   keybinding works over a focused app, dock lists and closes/minimizes windows,
   approval window stays above all windows with password-dialog focus, and the
   compositor-PID polkit subject is re-verified.
-- [ ] Accept an ADR choosing labwc, or Hyprland with floating rules, title bars,
+- [x] Accept an ADR choosing labwc, or Hyprland with floating rules, title bars,
   and mouse move/resize, including the security re-verification it requires.
 
 ### 12.1 Petal shell completion
@@ -565,31 +564,36 @@ Rules for every Phase 12 item:
   grouped in fours) from the Petal components board.
 - [ ] "Dark shell, light apps": a Petal light GTK and Qt theme, Petal cursor and
   icon theme for apps, Petal-styled notifications.
-- [ ] Ship a Firefox `policies.json`: no telemetry, no studies, no Pocket, no
-  first-run or post-update pages, no default-browser check, a privacy-respecting
-  default search engine.
+- [x] Ship a Firefox `policies.json` with telemetry and studies disabled, first-run
+  and post-update pages suppressed, default-browser checks disabled, search
+  suggestions off and DuckDuckGo selected. Firefox 161.0.1 has no active
+  `DisablePocket` policy handler. The installed browser displayed all seven policies. [Package checks](docs/DAILY_DESKTOP_ARM64.md)
 
 ### 12.2 Window management
 
-- [ ] Windows open floating and centred at a sensible size.
-- [ ] Title bars with close, minimize, and maximize; drag to move; edge resize.
-- [ ] Snap to left/right half and maximize by dragging to screen edges.
-- [ ] Minimized windows restorable from the dock; Alt+Tab window switcher.
-- [ ] Usability check: two windows of the same app never auto-tile or cascade
+Verified on the single-output ARM64 guest with the follow-up shell packages. The [gate record](docs/ARM64_LABWC_IMAGE_GATE_EVIDENCE.md) identifies the tested image and package revisions.
+
+- [x] Windows open floating and centred at a sensible size.
+- [x] Title bars with close, minimize, and maximize; drag to move; edge resize.
+- [x] Snap to left/right half and maximize by dragging to screen edges.
+- [x] Minimized windows restorable from the dock; Alt+Tab window switcher.
+- [x] Usability check: two windows of the same app never auto-tile or cascade
   off-screen.
 
 ### 12.3 Applications catalogue
 
-- [ ] Applications panel backed by broker discovery: every installed app's icon
+- [x] Applications panel backed by broker discovery: every installed app's icon
   and name, search using command-bar routing, launch by opaque row ID.
-- [ ] Row IDs bound to a catalogue generation; a rescan (for example after
+- [x] Row IDs bound to a catalogue generation; a rescan (for example after
   installing Chrome) reloads the panel and stale IDs fail closed.
-- [ ] Bounded catalogue (512 entries); system entries first, user-installed
+- [x] Bounded catalogue (512 entries); system entries first, user-installed
   entries labelled; icons resolved by theme name only, never by path.
+
+The installed ARM64 broker and shell passed the [catalogue checks](docs/DAILY_DESKTOP_ARM64.md). The grid lists supported desktop entries within the discovery limits.
 
 ### 12.4 Settings v1
 
-- [ ] Settings app in Petal with a sidebar and search.
+- [x] Settings app in Petal with a sidebar and search on the installed ARM64 desktop.
 - [ ] Appearance: wallpaper picker, light/dark apps, accent preview, text size.
 - [ ] Date & time: timezone, automatic time (NTP), 24-hour clock, date format,
   via `timedated`. Timezone persists across slots.
@@ -597,7 +601,11 @@ Rules for every Phase 12 item:
   formats, via `localed`.
 - [ ] Mouse & touchpad: pointer speed, natural scrolling, tap to click.
 - [ ] Notifications: Do-not-disturb, per-app on/off.
-- [ ] Default apps: browser, file manager, text editor.
+- [x] Default apps for the ARM64 desktop: view the user's current defaults and
+  choose the packaged Firefox (HTTP and HTTPS), Thunar (folders) and Mousepad
+  (plain text). Opening Settings preserves custom defaults. The installed
+  checks include ordinary text-file and loopback HTTP opens.
+  [Package evidence](docs/DAILY_DESKTOP_ARM64.md)
 - [ ] Users & password: change password and display name through
   AccountsService/polkit.
 - [ ] Agent & privacy: workspace folder, model in use and its memory use,
@@ -620,6 +628,14 @@ Rules for every Phase 12 item:
   target; the approval and password dialogs never appear above the lock screen.
 
 ### 12.6 Display
+
+Settings can enumerate connected outputs, resolution, refresh rate, scale and
+position from the compositor. Display changes are still pending. The packaged
+`wlr-randr` command re-enumerates outputs for each apply and cannot bind a
+rollback to the previous compositor serial. A reconnect can reuse the same
+connector name for a different display. Mode changes need an output-management
+client and a rollback service with verified timeout, hotplug and client-exit
+behaviour before Settings can safely offer them.
 
 - [ ] Resolution, refresh rate, and scaling (including fractional HiDPI) per
   output, applied live with a 15-second "keep these settings?" revert.

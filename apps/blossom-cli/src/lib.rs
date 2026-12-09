@@ -82,33 +82,37 @@ impl BluetoothRestartTransport for SystemBluetoothRestartTransport {
         &mut self,
         request: &BluetoothRestartRequest,
     ) -> Result<BluetoothRestartResult, String> {
-        let connection = zbus::blocking::connection::Builder::system()
-            .map_err(|_| "system bus unavailable")?
-            .method_timeout(std::time::Duration::from_secs(25))
-            .build()
-            .map_err(|_| "system bus unavailable")?;
-        let proxy = zbus::blocking::Proxy::new(
-            &connection,
-            PRIVILEGED_BUS_NAME,
-            PRIVILEGED_OBJECT_PATH,
-            PRIVILEGED_INTERFACE,
-        )
-        .map_err(|_| "privileged helper unavailable")?;
-        let bytes: Vec<u8> = proxy
-            .call(
-                BLUETOOTH_METHOD,
-                &(
-                    request.version,
-                    request.correlation_id.as_str(),
-                    request.idempotency_key.as_str(),
-                    request.interactive,
-                ),
+        async_io::block_on(async {
+            let connection = zbus::connection::Builder::system()
+                .method_timeout(std::time::Duration::from_secs(25))
+                .build()
+                .await
+                .map_err(|_| "system bus unavailable")?;
+            let proxy = zbus::Proxy::new(
+                &connection,
+                PRIVILEGED_BUS_NAME,
+                PRIVILEGED_OBJECT_PATH,
+                PRIVILEGED_INTERFACE,
             )
-            .map_err(|_| "privileged helper call failed")?;
-        if bytes.len() > 4096 {
-            return Err("privileged result exceeded bound".into());
-        }
-        serde_json::from_slice(&bytes).map_err(|_| "privileged result was malformed".into())
+            .await
+            .map_err(|_| "privileged helper unavailable")?;
+            let bytes: Vec<u8> = proxy
+                .call(
+                    BLUETOOTH_METHOD,
+                    &(
+                        request.version,
+                        request.correlation_id.as_str(),
+                        request.idempotency_key.as_str(),
+                        request.interactive,
+                    ),
+                )
+                .await
+                .map_err(|_| "privileged helper call failed")?;
+            if bytes.len() > 4096 {
+                return Err("privileged result exceeded bound".into());
+            }
+            serde_json::from_slice(&bytes).map_err(|_| "privileged result was malformed".into())
+        })
     }
 }
 

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Wayland
 import Blossom.Shell
 import "Petal"
@@ -10,6 +10,7 @@ import "Petal"
 ShellRoot {
     id: root
     property bool launcherVisible: false
+    onLauncherVisibleChanged: if (launcherVisible && commandBar.open) commandBar.hide()
     property bool welcomeVisible: BlossomBroker.onboardingRequired
     property bool activityVisible: false
     property bool agentHiddenForApproval: false
@@ -19,14 +20,26 @@ ShellRoot {
     property bool installerOpened: false
     property string installerFeedback: ""
     property string powerAction: ""
-    property string clockText: Qt.formatDateTime(new Date(), "ddd HH:mm")
+    readonly property bool approvalBusy: ["waiting", "submitting", "cancelling"].includes(BlossomBroker.state)
+    property var dockWindowMenuOwner: null
+    property var dockWindowTarget: null
+    onDockWindowTargetChanged: if (dockWindowTarget === null) dockWindowMenuOwner = null
+    property real dockWindowMenuX: 0
+    property date clockNow: new Date()
+    readonly property string clockText: {
+        const prefs = BlossomBroker.clockPreferences
+        const day = prefs.date === "iso" ? Qt.formatDate(clockNow, "yyyy-MM-dd")
+            : prefs.date === "local" ? clockNow.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
+            : Qt.formatDate(clockNow, "ddd")
+        return day + " " + Qt.formatTime(clockNow, prefs.time === "12h" ? "h:mm AP" : "HH:mm")
+    }
     // QEMU Cocoa can briefly publish the same virtio scanout twice while
     // entering macOS fullscreen. Keep one coherent desktop surface set on
     // the primary output instead of stacking duplicate exclusive-zone bars.
     readonly property var desktopScreens: Quickshell.screens.length > 0
         ? [Quickshell.screens[0]] : []
 
-    Timer { interval: 30000; running: true; repeat: true; onTriggered: root.clockText = Qt.formatDateTime(new Date(), "ddd HH:mm") }
+    Timer { interval: 30000; running: true; repeat: true; onTriggered: root.clockNow = new Date() }
     Shortcut {
         sequence: "Escape"
         context: Qt.ApplicationShortcut
@@ -35,15 +48,21 @@ ShellRoot {
             root.activityVisible = false
             root.quickVisible = false
             root.powerVisible = false
+            root.dockWindowTarget = null
             root.powerAction = ""
             commandBar.hide()
         }
     }
-    GlobalShortcut {
-        appid: "blossom"
-        name: "command-bar"
-        description: "Open the Blossom command bar"
-        onPressed: commandBar.toggle()
+    IpcHandler {
+        target: "commandbar"
+        property bool opened: commandBar.open
+        function toggle(): void { commandBar.toggle() }
+        function show(): void { commandBar.show() }
+        function hide(): void { commandBar.hide() }
+    }
+    IpcHandler {
+        target: "lockscreen"
+        function lock(): void { root.requestSessionLock() }
     }
     Component.onCompleted: {
         BlossomBroker.refreshActivity()
@@ -58,6 +77,9 @@ ShellRoot {
             const finished = ["unavailable", "unsupported", "model_failed", "verified", "verification_failed", "cancelled", "expired"]
                 .includes(BlossomBroker.state)
             if (busy) {
+                // Ordinary menus never remain above, or compete for focus
+                // with, the broker-controlled approval ceremony.
+                root.dockWindowTarget = null
                 if (root.activityVisible)
                     root.agentHiddenForApproval = true
                 root.activityVisible = false
@@ -80,11 +102,57 @@ ShellRoot {
         }
     }
 
+    function requestSessionLock(): void {
+        if (["waiting", "submitting", "cancelling"].includes(BlossomBroker.state))
+            BlossomBroker.cancelPending()
+        root.launcherVisible = false
+        root.activityVisible = false
+        root.quickVisible = false
+        root.powerVisible = false
+        root.dockWindowTarget = null
+        root.powerAction = ""
+        commandBar.hide()
+        BlossomBroker.lockScreen()
+    }
+
     // The approval must live in the client connection that started the
     // request.  The separate accessibility host has its own D-Bus peer and
     // therefore cannot adopt or decide this pending request.
     ApprovalPanel {}
-    CommandBar { id: commandBar }
+    CommandBar { id: commandBar; onOpenChanged: if (open) root.launcherVisible = false }
+
+    // This cue is rendered by the broker-backed shell, not by the polkit
+    // agent.  It is deliberately non-interactive: it only tells the person
+    // that a real Blossom request is pending before they trust a password
+    // dialog that another same-user process could imitate.
+    Variants {
+        model: root.desktopScreens
+        PanelWindow {
+            required property var modelData
+            screen: modelData
+            anchors { top: true; left: true; right: true }
+            implicitHeight: 34
+            aboveWindows: true
+            focusable: false
+            exclusiveZone: 0
+            exclusionMode: ExclusionMode.Ignore
+            visible: ["waiting", "submitting"].includes(BlossomBroker.state)
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: "blossom-approval-trust-cue"
+            color: Theme.decisionTint
+
+            Label {
+                anchors.centerIn: parent
+                text: "🔒  Blossom approval pending · verify the system-broker header"
+                color: Theme.decision
+                font.family: Theme.sans
+                font.pixelSize: Theme.label
+                font.bold: true
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
+        }
+    }
 
     Variants {
         model: root.desktopScreens
@@ -117,17 +185,80 @@ ShellRoot {
             color: Theme.barFill
 
             RowLayout {
-                anchors { fill: parent; leftMargin: 14; rightMargin: 14 }
-                spacing: 12
-                BlossomButton { text: "✦  Blossom OS"; onClicked: commandBar.show(); Accessible.description: "Open the Blossom command bar." }
-                Label { text: BlossomBroker.liveEnvironment ? "Live session" : "Workspace"; color: Theme.textSecondary; font.family: Theme.sans }
-                Item { Layout.fillWidth: true }
-                BlossomIconButton { symbol: BlossomBroker.quickStatus.network === "ethernet" ? "↔" : "≋"; description: BlossomBroker.quickStatus.network === "wifi" ? "Wi-Fi connected" : BlossomBroker.quickStatus.network === "ethernet" ? "Ethernet connected" : "Network " + BlossomBroker.network.connectivity; selected: root.quickVisible; onClicked: { root.quickVisible = !root.quickVisible; root.powerVisible = false } }
-                BlossomIconButton { symbol: BlossomBroker.quickStatus.muted ? "×" : "♪"; description: BlossomBroker.quickStatus.volume_percent >= 0 ? (BlossomBroker.quickStatus.muted ? "Sound muted" : "Sound " + BlossomBroker.quickStatus.volume_percent + "%") : "Sound unavailable"; selected: root.quickVisible; onClicked: { root.quickVisible = !root.quickVisible; root.powerVisible = false } }
-                BlossomIconButton { symbol: "ᛒ"; description: BlossomBroker.quickStatus.bluetooth === "on" ? "Bluetooth on" : BlossomBroker.quickStatus.bluetooth === "off" ? "Bluetooth off" : "Bluetooth unavailable"; onClicked: BlossomBroker.openBluetoothSettings() }
-                BlossomIconButton { symbol: BlossomBroker.battery.status === "present" ? "▰" : "ϟ"; description: BlossomBroker.battery.status === "present" ? "Battery " + BlossomBroker.battery.percentage + "%" : BlossomBroker.battery.status === "absent" ? "Connected to AC power" : "Power status unavailable"; selected: root.quickVisible; onClicked: root.quickVisible = !root.quickVisible }
-                Label { text: root.clockText; color: Theme.text; font.family: Theme.sans; font.bold: true }
-                BlossomIconButton { symbol: "⏻"; description: "System menu"; selected: root.powerVisible; onClicked: { root.powerVisible = !root.powerVisible; root.quickVisible = false; root.powerAction = "" } }
+                anchors { left: parent.left; leftMargin: Theme.s3; verticalCenter: parent.verticalCenter }
+                spacing: Theme.s2
+                BlossomIconButton {
+                    iconSource: "Petal/icons/blossom.svg"
+                    description: "Blossom command bar"
+                    Accessible.description: "Open the Blossom command bar."
+                    onClicked: commandBar.show()
+                }
+                Label {
+                    visible: topBar.width >= 550
+                    text: BlossomBroker.liveEnvironment ? "Live session" : "Workspace"
+                    font.family: Theme.sans
+                    color: Theme.textSecondary
+                }
+            }
+            Label {
+                anchors.centerIn: parent
+                visible: topBar.width >= 440
+                text: root.clockText
+                font.family: Theme.sans
+                font.bold: true
+                color: Theme.text
+            }
+            RowLayout {
+                anchors { right: parent.right; rightMargin: Theme.s3; verticalCenter: parent.verticalCenter }
+                spacing: Theme.s2
+                Button {
+                    id: statusControl
+                    implicitHeight: Theme.controlHeight
+                    horizontalPadding: Theme.s3
+                    readonly property string network: BlossomBroker.quickStatus.network || "unavailable"
+                    readonly property string battery: BlossomBroker.battery.status === "present"
+                        ? "Battery " + BlossomBroker.battery.percentage + "%"
+                        : BlossomBroker.battery.status === "absent" ? "Connected to AC power" : "Power status unavailable"
+                    Accessible.name: "Quick settings"
+                    Accessible.description: "Network " + network + ", " + (BlossomBroker.quickStatus.muted ? "sound muted" : "sound")
+                        + ", Bluetooth " + (BlossomBroker.quickStatus.bluetooth || "unavailable") + ", " + battery
+                    ToolTip.visible: hovered
+                    ToolTip.text: Accessible.description
+                    onClicked: { root.quickVisible = !root.quickVisible; root.powerVisible = false }
+                    contentItem: RowLayout {
+                        spacing: Theme.s2
+                        Repeater {
+                            model: [
+                                statusControl.network === "wifi" ? "wifi" : statusControl.network === "ethernet" ? "ethernet" : "offline",
+                                BlossomBroker.quickStatus.muted ? "mute" : "volume", "bluetooth",
+                                BlossomBroker.battery.status === "absent" ? "ac-power" : "battery"
+                            ]
+                            Image {
+                                required property string modelData
+                                Layout.preferredWidth: 18
+                                Layout.preferredHeight: 18
+                                source: "Petal/icons/" + modelData + ".svg"
+                                Accessible.ignored: true
+                            }
+                        }
+                        Label {
+                            visible: BlossomBroker.battery.status === "present"
+                            text: BlossomBroker.battery.percentage + "%"
+                            color: Theme.text
+                        }
+                    }
+                    background: Rectangle {
+                        radius: Theme.radiusControl
+                        color: statusControl.hovered || root.quickVisible ? Theme.hover : Theme.surface
+                        border.color: statusControl.activeFocus ? Theme.blossom : Theme.line
+                    }
+                }
+                BlossomIconButton {
+                    iconSource: "Petal/icons/power.svg"
+                    description: "System menu"
+                    selected: root.powerVisible
+                    onClicked: { root.powerVisible = !root.powerVisible; root.quickVisible = false; root.powerAction = "" }
+                }
             }
 
             PopupWindow {
@@ -135,13 +266,14 @@ ShellRoot {
                 anchor.rect.x: Math.max(12, topBar.width - width - 110)
                 anchor.rect.y: topBar.height + 8
                 width: 430
-                height: 390
+                height: quickContent.implicitHeight + 40
                 visible: root.quickVisible
                 grabFocus: true
                 color: "transparent"
                 Rectangle {
                     anchors.fill: parent; radius: Theme.radiusPanel; color: Theme.panelFill; border { color: Theme.lineStrong; width: 1 }
                     ColumnLayout {
+                        id: quickContent
                         anchors { fill: parent; margins: 20 } spacing: 12
                         RowLayout { Layout.fillWidth: true; Label { Layout.fillWidth: true; text: "Quick settings"; color: Theme.text; font.family: Theme.sans; font.pixelSize: Theme.title; font.bold: true } BlossomIconButton { symbol: "×"; description: "Close quick settings"; onClicked: root.quickVisible = false } }
                         Rectangle {
@@ -150,7 +282,41 @@ ShellRoot {
                         }
                         Rectangle {
                             Layout.fillWidth: true; implicitHeight: 72; radius: Theme.radiusTile; color: Theme.raised
-                            RowLayout { anchors { fill: parent; margins: 10 } Label { Layout.fillWidth: true; text: BlossomBroker.quickStatus.volume_percent >= 0 ? "Sound " + BlossomBroker.quickStatus.volume_percent + "%" : "Sound unavailable"; color: Theme.text; font.family: Theme.sans } BlossomIconButton { symbol: "−"; description: "Lower volume"; onClicked: BlossomBroker.lowerVolume() } BlossomButton { text: BlossomBroker.quickStatus.muted ? "Unmute" : "Mute"; onClicked: BlossomBroker.toggleAudioMute() } BlossomIconButton { symbol: "+"; description: "Raise volume"; onClicked: BlossomBroker.raiseVolume() } BlossomButton { text: "Details"; onClicked: BlossomBroker.openAudioSettings() } }
+                            ColumnLayout {
+                                anchors { fill: parent; margins: Theme.s2 }
+                                spacing: 0
+                                RowLayout {
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: BlossomBroker.quickStatus.volume_percent >= 0
+                                            ? "Sound " + BlossomBroker.quickStatus.volume_percent + "%" : "Sound unavailable"
+                                        color: Theme.text
+                                    }
+                                    BlossomButton { text: BlossomBroker.quickStatus.muted ? "Unmute" : "Mute"; onClicked: BlossomBroker.toggleAudioMute() }
+                                    BlossomButton { text: "Details"; onClicked: BlossomBroker.openAudioSettings() }
+                                }
+                                Slider {
+                                    id: outputLevel
+                                    Layout.fillWidth: true
+                                    Accessible.name: "Output volume"
+                                    from: 0
+                                    to: 100
+                                    stepSize: 1
+                                    live: true
+                                    enabled: BlossomBroker.quickStatus.volume_percent >= 0
+                                    value: Math.min(100, Math.max(0, BlossomBroker.quickStatus.volume_percent))
+                                    onMoved: {
+                                        commitVolume.percent = Math.round(value)
+                                        commitVolume.restart()
+                                    }
+                                    Timer {
+                                        id: commitVolume
+                                        property int percent: 0
+                                        interval: 150
+                                        onTriggered: if (outputLevel.enabled) BlossomBroker.setOutputVolume(percent)
+                                    }
+                                }
+                            }
                         }
                         Rectangle {
                             Layout.fillWidth: true; implicitHeight: 64; radius: Theme.radiusTile; color: Theme.raised
@@ -158,43 +324,34 @@ ShellRoot {
                         }
                         Rectangle {
                             Layout.fillWidth: true; implicitHeight: 64; radius: Theme.radiusTile; color: Theme.raised
-                            RowLayout { anchors { fill: parent; margins: 10 } Label { Layout.fillWidth: true; text: "Notifications"; color: Theme.text; font.family: Theme.sans } BlossomButton { text: "Do not disturb"; onClicked: BlossomBroker.toggleDoNotDisturb() } }
+                            RowLayout { anchors { fill: parent; margins: 10 } Label {
+                                Layout.fillWidth: true
+                                text: BlossomBroker.quickStatus.notifications === "quiet" ? "Notifications silenced"
+                                    : BlossomBroker.quickStatus.notifications === "on" ? "Notifications on" : "Notifications unavailable"
+                                color: Theme.text
+                            }
+                            BlossomButton {
+                                text: BlossomBroker.quickStatus.notifications === "quiet" ? "Resume notifications" : "Do not disturb"
+                                enabled: ["on", "quiet"].includes(BlossomBroker.quickStatus.notifications)
+                                onClicked: BlossomBroker.toggleDoNotDisturb()
+                            } }
                         }
+                        BlossomButton { text: "All settings"; onClicked: { root.quickVisible = false; BlossomBroker.openSettings() } }
                         Label { Layout.fillWidth: true; text: BlossomBroker.battery.status === "present" ? "Battery " + BlossomBroker.battery.percentage + "% · " + BlossomBroker.battery.state : BlossomBroker.battery.status === "absent" ? "Connected to AC power" : "Battery information unavailable"; color: Theme.textSecondary; font.family: Theme.sans; wrapMode: Text.WordWrap }
                     }
                 }
             }
 
-            PopupWindow {
-                anchor.window: topBar
-                anchor.rect.x: 12
-                anchor.rect.y: topBar.height + 8
-                width: Math.min(520, topBar.width - 24)
-                height: 540
-                visible: root.launcherVisible
-                grabFocus: true
-                color: "transparent"
-                Rectangle {
-                    anchors.fill: parent; radius: Theme.radiusPanel; color: Theme.panelFill; border { color: Theme.lineStrong; width: 1 }
-                    ColumnLayout {
-                        anchors { fill: parent; margins: 22 } spacing: 12
-                        RowLayout { Layout.fillWidth: true; Label { Layout.fillWidth: true; text: "Applications"; color: Theme.text; font.family: Theme.sans; font.pixelSize: Theme.headline; font.bold: true } BlossomIconButton { symbol: "×"; description: "Close applications"; onClicked: root.launcherVisible = false } }
-                        Label { Layout.fillWidth: true; text: "Work normally or open the local agent when you choose."; color: Theme.textSecondary; font.family: Theme.sans; wrapMode: Text.WordWrap }
-                        GridLayout {
-                            Layout.fillWidth: true; columns: 2; columnSpacing: 10; rowSpacing: 10
-                            BlossomButton { Layout.fillWidth: true; text: "Files"; onClicked: { BlossomBroker.openFiles(); root.launcherVisible = false } }
-                            BlossomButton { Layout.fillWidth: true; text: "Web Browser"; onClicked: { BlossomBroker.openBrowser(); root.launcherVisible = false } }
-                            BlossomButton { Layout.fillWidth: true; text: "Text Editor"; onClicked: { BlossomBroker.openEditor(); root.launcherVisible = false } }
-                            BlossomButton { Layout.fillWidth: true; text: "Terminal"; onClicked: { BlossomBroker.openTerminal(); root.launcherVisible = false } }
-                            BlossomButton { Layout.fillWidth: true; text: "Network Settings"; onClicked: { BlossomBroker.openNetworkSettings(); root.launcherVisible = false } }
-                            BlossomButton { Layout.fillWidth: true; text: "Audio Settings"; onClicked: { BlossomBroker.openAudioSettings(); root.launcherVisible = false } }
-                        }
-                        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
-                        BlossomButton { Layout.fillWidth: true; primary: true; visible: BlossomBroker.liveEnvironment; enabled: !root.installerRequested; text: root.installerRequested ? "Opening installer…" : "Install Blossom OS"; onClicked: { root.installerFeedback = "Opening the Blossom OS installer…"; root.installerRequested = true; BlossomBroker.openInstaller() } }
-                        Label { Layout.fillWidth: true; visible: BlossomBroker.desktopMessage.length > 0; text: BlossomBroker.desktopMessage; color: BlossomBroker.desktopMessage.startsWith("Could not") ? Theme.danger : Theme.verified; font.family: Theme.sans; wrapMode: Text.WordWrap; Accessible.role: Accessible.AlertMessage }
-                        Item { Layout.fillHeight: true }
-                        Label { Layout.fillWidth: true; text: BlossomBroker.liveEnvironment ? "Installation uses verified files from this media and can proceed offline." : "Installed system · files and settings are persistent."; color: Theme.textSecondary; font.family: Theme.sans; wrapMode: Text.WordWrap }
-                    }
+            ApplicationsPanel {
+                screen: topBar.screen
+                visible: root.launcherVisible && !root.approvalBusy
+                installerRequested: root.installerRequested
+                installerFeedback: root.installerFeedback
+                onDismissed: root.launcherVisible = false
+                onInstallRequested: {
+                    root.installerFeedback = "Opening the Blossom OS installer…"
+                    root.installerRequested = true
+                    BlossomBroker.openInstaller()
                 }
             }
 
@@ -202,20 +359,33 @@ ShellRoot {
                 anchor.window: topBar
                 anchor.rect.x: Math.max(12, topBar.width - width - 12)
                 anchor.rect.y: topBar.height + 8
-                width: 340
-                height: 250
+                implicitWidth: Math.min(340, topBar.screen.width - 24)
+                implicitHeight: Math.min(powerActions.implicitHeight + 40,
+                                 Math.max(1, topBar.screen.height - topBar.height - 24))
                 visible: root.powerVisible
                 grabFocus: true
                 color: "transparent"
                 Rectangle {
                     anchors.fill: parent; radius: Theme.radiusPanel; color: Theme.panelFill; border { color: Theme.lineStrong; width: 1 }
-                    ColumnLayout {
-                        anchors { fill: parent; margins: 20 } spacing: 12
-                        Label { Layout.fillWidth: true; text: "System"; color: Theme.text; font.family: Theme.sans; font.pixelSize: Theme.title; font.bold: true }
-                        Label { Layout.fillWidth: true; text: "Super+Tab switches windows · Super+Q closes the active window"; color: Theme.textSecondary; font.family: Theme.sans; wrapMode: Text.WordWrap }
-                        BlossomButton { Layout.fillWidth: true; text: "Log Out"; onClicked: { root.powerAction = "logout"; root.powerVisible = false } }
-                        BlossomButton { Layout.fillWidth: true; text: "Restart"; onClicked: { root.powerAction = "restart"; root.powerVisible = false } }
-                        BlossomButton { Layout.fillWidth: true; destructive: true; text: "Shut Down"; onClicked: { root.powerAction = "shutdown"; root.powerVisible = false } }
+                    ScrollView {
+                        id: powerScroll
+                        anchors { fill: parent; margins: 12 }
+                        clip: true
+                        padding: 8
+                        contentWidth: availableWidth
+                        contentHeight: powerActions.implicitHeight
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ColumnLayout {
+                            id: powerActions
+                            width: powerScroll.availableWidth
+                            spacing: 12
+                            Label { Layout.fillWidth: true; text: "System"; color: Theme.text; font.family: Theme.sans; font.pixelSize: Theme.title; font.bold: true }
+                            Label { Layout.fillWidth: true; text: "Super+Tab switches windows · Super+Q closes the active window"; color: Theme.textSecondary; font.family: Theme.sans; wrapMode: Text.WordWrap }
+                            BlossomButton { Layout.fillWidth: true; text: "Lock"; onClicked: root.requestSessionLock() }
+                            BlossomButton { Layout.fillWidth: true; text: "Log Out"; onClicked: { root.powerAction = "logout"; root.powerVisible = false } }
+                            BlossomButton { Layout.fillWidth: true; text: "Restart"; onClicked: { root.powerAction = "restart"; root.powerVisible = false } }
+                            BlossomButton { Layout.fillWidth: true; destructive: true; text: "Shut Down"; onClicked: { root.powerAction = "shutdown"; root.powerVisible = false } }
+                        }
                     }
                 }
             }
@@ -260,11 +430,15 @@ ShellRoot {
         model: root.desktopScreens
         PanelWindow {
             id: dock
+            Component.onDestruction: {
+                if (root.dockWindowMenuOwner === dock)
+                    root.dockWindowTarget = null
+            }
             required property var modelData
             screen: modelData
             anchors { bottom: true }
             margins { bottom: 14 }
-            implicitWidth: 410
+            implicitWidth: Math.min(760, 410 + Math.min(6, openWindows.count) * 56)
             implicitHeight: 72
             exclusiveZone: 92
             focusable: true
@@ -273,6 +447,7 @@ ShellRoot {
             Rectangle {
                 anchors.fill: parent; radius: Theme.radiusDock; color: Theme.barFill; border { color: Theme.lineStrong; width: 1 }
                 RowLayout {
+                    id: dockContent
                     anchors { fill: parent; margins: 10 } spacing: 8
                     Item { Layout.fillWidth: true }
                     BlossomDockItem { iconSource: "icon-agent.svg"; text: "Blossom"; description: "Blossom command bar"; selected: commandBar.open; accent: true; onClicked: commandBar.show() }
@@ -280,9 +455,112 @@ ShellRoot {
                     BlossomDockItem { iconSource: "icon-files.svg"; text: "Files"; description: "Files"; onClicked: BlossomBroker.openFiles() }
                     BlossomDockItem { iconSource: "icon-browser.svg"; text: "Browser"; description: "Web Browser"; onClicked: BlossomBroker.openBrowser() }
                     BlossomDockItem { iconSource: "icon-terminal.svg"; text: "Terminal"; description: "Terminal"; onClicked: BlossomBroker.openTerminal() }
+                    ListView {
+                        id: openWindows
+                        Layout.preferredWidth: Math.min(300, contentWidth)
+                        Layout.minimumWidth: count > 0 ? 52 : 0
+                        Layout.preferredHeight: 52
+                        orientation: ListView.Horizontal
+                        spacing: 4
+                        clip: true
+                        model: ToplevelManager.toplevels
+                        Accessible.name: "Open windows"
+                        delegate: BlossomWindowDockItem {
+                            required property var modelData
+                            toplevel: modelData
+                            onMenuRequested: {
+                                if (root.approvalBusy)
+                                    return
+                                root.dockWindowMenuX = openWindows.x + x + width / 2
+                                root.dockWindowMenuOwner = dock
+                                root.dockWindowTarget = modelData
+                            }
+                        }
+                    }
                     Rectangle { width: 1; height: 34; color: Theme.lineStrong }
                     BlossomDockItem { symbol: "≡"; text: "Activity"; description: "Blossom Agent activity"; selected: root.activityVisible; onClicked: root.activityVisible = !root.activityVisible }
                     Item { Layout.fillWidth: true }
+                }
+            }
+            // A layer-shell window publishes its Qt Quick tree through AT-SPI.
+            // Keep this below the approval cue and dismiss on outside clicks.
+            PanelWindow {
+                id: dockMenu
+                screen: dock.screen
+                anchors { top: true; bottom: true; left: true; right: true }
+                exclusionMode: ExclusionMode.Ignore
+                exclusiveZone: 0
+                WlrLayershell.layer: WlrLayer.Top
+                WlrLayershell.namespace: "blossom-window-menu"
+                WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+                visible: root.dockWindowTarget !== null && root.dockWindowMenuOwner === dock && !root.approvalBusy
+                color: "transparent"
+                onVisibleChanged: {
+                    if (visible)
+                        minimizeWindowItem.forceActiveFocus(Qt.PopupFocusReason)
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.AllButtons
+                    onPressed: root.dockWindowTarget = null
+                }
+                Rectangle {
+                    id: dockWindowMenuSurface
+                    width: 226
+                    height: 94
+                    x: Math.max(8, Math.min(dockMenu.width - width - 8,
+                        (dockMenu.width - dock.width) / 2 + root.dockWindowMenuX - width / 2))
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: dock.margins.bottom + dock.height + 10
+                    Accessible.role: Accessible.PopupMenu
+                    Accessible.name: "Window controls"
+                    radius: Theme.radiusControl
+                    color: Theme.panelFill
+                    border { color: Theme.lineStrong; width: 1 }
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Down) {
+                            closeWindowItem.forceActiveFocus(Qt.TabFocusReason)
+                            event.accepted = true
+                        } else if (event.key === Qt.Key_Up) {
+                            minimizeWindowItem.forceActiveFocus(Qt.BacktabFocusReason)
+                            event.accepted = true
+                        } else if (event.key === Qt.Key_Escape) {
+                            root.dockWindowTarget = null
+                            event.accepted = true
+                        }
+                    }
+                    ColumnLayout {
+                        anchors { fill: parent; margins: 7 }
+                        spacing: 2
+                        BlossomMenuItem {
+                            id: minimizeWindowItem
+                            Layout.fillWidth: true
+                            text: root.dockWindowTarget !== null && root.dockWindowTarget.minimized
+                                ? "Restore" : "Minimize"
+                            onClicked: {
+                                if (root.dockWindowTarget === null)
+                                    return
+                                if (root.dockWindowTarget.minimized) {
+                                    root.dockWindowTarget.minimized = false
+                                    root.dockWindowTarget.activate()
+                                } else {
+                                    root.dockWindowTarget.minimized = true
+                                }
+                                root.dockWindowTarget = null
+                            }
+                        }
+                        BlossomMenuItem {
+                            id: closeWindowItem
+                            Layout.fillWidth: true
+                            destructive: true
+                            text: "Close Window"
+                            onClicked: {
+                                if (root.dockWindowTarget !== null)
+                                    root.dockWindowTarget.close()
+                                root.dockWindowTarget = null
+                            }
+                        }
+                    }
                 }
             }
             PopupWindow {

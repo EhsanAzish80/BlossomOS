@@ -4,10 +4,10 @@ Blossom OS is an open-source, local-first, agent-native Linux desktop project.
 It explores how a desktop agent can be useful without receiving ambient
 authority over the computer.
 
-The target system combines Arch Linux, Hyprland, a Blossom-owned Quickshell
-interface, replaceable local model providers, typed capabilities, explicit
-approval, sandboxed execution, minimal privilege, verification, and
-content-minimized audit.
+Blossom combines Arch Linux, a Quickshell desktop and local model providers
+with typed capabilities, per-request approval, verification and a
+content-minimized audit log. Phase 12 desktop work uses labwc. The default
+development image still selects Hyprland. [Compositor decision](docs/decisions/0037-labwc-stacking-compositor.md)
 
 > [!WARNING]
 > Blossom OS is pre-alpha research software. It is not a supported operating
@@ -15,7 +15,11 @@ content-minimized audit.
 
 ## Current status
 
-Phases 0 through 10 are complete at their separately reviewed boundaries.
+Phases 0–8 passed their recorded exit gates. Phase 9 reopened when review
+found that its update exercise used file-backed slots. Booting an updated
+inactive root, confirming its health and automatically falling back after a
+failed trial still need a two-root UEFI test. [Update layout](docs/decisions/0029-bootable-dual-root-update-layout.md)
+
 Phase 11 is active with one exact physical-device qualification boundary and a
 fail-closed physical installer. A first installation and console boot have been
 observed, but desktop startup, the hardware matrix, rollback, and recovery are
@@ -44,15 +48,18 @@ documented slices. The Phase 9 installer is an evidence-only VM path; these
 results are not public-release, broad-hardware, physical-device, or daily-use
 claims.
 
-See the [roadmap](ROADMAP.md) for completion gates and the
-[documentation hub](docs/README.md) for evidence and architecture decisions.
+The ARM64 labwc guest has passed the single-display window-management gate.
+The installed-package fast loop also covers the Applications catalogue and
+Settings. [Using the desktop](docs/USING_THE_DESKTOP.md) · [Local package checks](docs/DAILY_DESKTOP_ARM64.md) · [Roadmap](ROADMAP.md)
 
 ## What it can do today
 
-Blossom's agent currently performs exactly one action end to end: **creating a
-new file inside a workspace folder**. The model proposes a file name and its
-content; you see the exact name and content, approve once, and Blossom writes
-the file, verifies it, and records the outcome.
+The daily desktop accepts an exact request such as `create notes.txt containing hello`.
+It parses the filename and content locally and shows them in a separate approval
+window. After one authenticated approval, Blossom creates the workspace file,
+verifies its contents and records the outcome. The default broker keeps
+model routing disabled. The qualification package can enable model proposals
+for the same single-file action. [Installed desktop checks](docs/DAILY_DESKTOP_ARM64.md)
 
 That loop passes automated tests with a stand-in (fixture) model provider. It
 also passed 20 consecutive real-model runs from a freshly built ARM64 image:
@@ -97,13 +104,12 @@ input, and model-proposed actions can never be allowed automatically.
   inputs on macOS and Linux with no crashes. That shows malformed input does
   not crash this boundary; it does **not** show that the system is secure.
 - There has been **no independent security review**.
-- Self-approval without authentication is proven to fail closed; the
-  interactive password path is pending manual verification. The remaining
-  check is maintained in
-  [trusted approval manual evidence](docs/TRUSTED_APPROVAL_MANUAL_EVIDENCE.md).
-  Overlay phishing and same-user authentication-agent substitution remain
-  documented risks; see
-  [ADR-0034](docs/decisions/0034-trusted-approval-authentication.md).
+- One tester saw the graphical password prompt and completed a workspace
+  creation. The earlier preview obscured a mistaken model proposal. A later
+  installed-package gate reproduced the original typed request, verified all
+  35 requested bytes and passed eight real PAM cases. The full human-run
+  checklist is still incomplete. Overlay phishing and same-user agent
+  substitution remain risks. [Manual observations](docs/TRUSTED_APPROVAL_MANUAL_EVIDENCE.md) · [Package evidence](docs/EXACT_EFFECT_INSTALLED_PACKAGE_EVIDENCE.md) · [ADR-0034](docs/decisions/0034-trusted-approval-authentication.md)
 
 Security researchers are welcome to try to break these boundaries. Please
 report findings through the [security policy](SECURITY.md).

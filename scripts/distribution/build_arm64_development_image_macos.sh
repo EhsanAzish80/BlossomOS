@@ -2,9 +2,9 @@
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/../.." && pwd -P)
-output=${1:-"$repo/.local-arm64"}
 profile=${BLOSSOM_ARM64_COLIMA_PROFILE:-blossom-arm64}
 image_mode=${BLOSSOM_ARM64_IMAGE_MODE:-pipeline-qualification}
+compositor=${BLOSSOM_ARM64_COMPOSITOR:-hyprland}
 context="colima-$profile"
 rootfs_name=ArchLinuxARM-aarch64-latest.tar.gz
 rootfs_url=${BLOSSOM_ARM64_ROOTFS_URL:-https://ca.us.mirror.archlinuxarm.org/os/$rootfs_name}
@@ -13,6 +13,11 @@ rootfs_sha256=${BLOSSOM_ARM64_ROOTFS_SHA256:-42a4eeaa038994ffd31fa173256ef2f0ef5
 case "$image_mode" in
   pipeline-qualification|trusted-approval) ;;
   *) echo "error: BLOSSOM_ARM64_IMAGE_MODE must be pipeline-qualification or trusted-approval" >&2; exit 2 ;;
+esac
+case "$compositor:$image_mode" in
+  hyprland:*) output=${1:-"$repo/.local-arm64"} ;;
+  labwc:trusted-approval) output=${1:-"$repo/.local-arm64-labwc-trusted-approval"} ;;
+  *) echo "error: labwc requires trusted-approval mode; supported compositors are hyprland and labwc" >&2; exit 2 ;;
 esac
 
 if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
@@ -48,15 +53,35 @@ fetch_exact() {
   fi
 }
 
-mkdir -p "$output/cache" "$output/image" "$output/work" "$output/diagnostics"
+mkdir -p "$output"
 output=$(cd "$output" && pwd -P)
 case "$output" in
-  "$repo"/*) ;;
-  *) echo "error: output must remain inside the repository" >&2; exit 2 ;;
+  "$repo"/*|/Volumes/Lacie/AI-Scratch/codex/*) ;;
+  *) echo "error: choose a task directory in the checkout or on LaCie scratch" >&2; exit 2 ;;
 esac
 raw="$output/image/blossom-os-arm64-development.raw"
 qcow="$output/image/blossom-os-arm64-development.qcow2"
 image_work="$output/work/arm64-image"
+# Never traverse a linked output directory when creating or cleaning a candidate.
+for dir in image work diagnostics; do
+  if [[ -L $output/$dir ]]; then
+    echo "error: refusing linked build output: $output/$dir" >&2
+    exit 1
+  fi
+done
+lock="$output/.blossom-build-in-progress"
+if ! mkdir "$lock"; then
+  echo "error: another build or an interrupted build owns this directory: $output" >&2
+  exit 1
+fi
+# Do not run cleanup on paths until ownership of every candidate path is established.
+for path in "$raw" "$qcow" "$output/image/SHA256SUMS" "$image_work"; do
+  if [[ -e $path || -L $path ]]; then
+    rmdir "$lock"
+    echo "error: preserving existing build output; select a fresh task directory: $path" >&2
+    exit 1
+  fi
+done
 build_complete=false
 cleanup_build() {
   local status=$?
@@ -65,18 +90,15 @@ cleanup_build() {
   if [[ $build_complete != true ]]; then
     rm -f "$raw" "$qcow" "$output/image/SHA256SUMS"
   fi
+  rmdir "$lock"
   exit "$status"
 }
 trap cleanup_build EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+mkdir -p "$output/cache" "$output/image" "$output/work" "$output/diagnostics"
 
-# A local image build temporarily needs the populated raw filesystem, its
-# compressed qcow2 successor, and builder-VM growth at the same time. Refuse to
-# start unless the host has enough real headroom, and discard any prior
-# candidate/work directory before measuring it.
-rm -rf "$image_work"
-rm -f "$raw" "$qcow" "$output/image/SHA256SUMS"
+# The populated root, compressed candidate, and builder VM can grow simultaneously.
 minimum_free_gib=${BLOSSOM_ARM64_MIN_FREE_GIB:-20}
 [[ $minimum_free_gib =~ ^[1-9][0-9]*$ ]] || {
   echo "error: BLOSSOM_ARM64_MIN_FREE_GIB must be a positive integer" >&2
@@ -117,6 +139,7 @@ docker --context "$context" run --rm --platform linux/arm64 --privileged \
   --dns 1.1.1.1 \
   --env BLOSSOM_IMAGE_COMMIT="$source_commit" \
   --env BLOSSOM_ARM64_IMAGE_MODE="$image_mode" \
+  --env BLOSSOM_ARM64_COMPOSITOR="$compositor" \
   --env BLOSSOM_LLAMA_RUNTIME_ARCHIVE="/output/cache/$(basename "$runtime_archive")" \
   --env BLOSSOM_LLAMA_MODEL="/output/cache/$(basename "$model_file")" \
   --env BLOSSOM_LLAMA_MODEL_LICENSE="/output/cache/$(basename "$model_license")" \

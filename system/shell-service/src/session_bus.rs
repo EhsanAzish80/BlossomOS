@@ -1,11 +1,12 @@
 #[cfg(feature = "production-dbus-service")]
 use blossom_core::executor::bubblewrap::BubblewrapExecutor;
 use blossom_core::{
-    AgentTurnError, BatterySummaryProvider, BrokerCommandStore, CommandActivation, Executor,
-    LocalApplication, SHELL_INTERFACE, SHELL_PROTOCOL_VERSION, ShellClientRequest,
+    AgentTurnError, ApplicationCatalogue, ApplicationCatalogueQuery, BatterySummaryProvider,
+    BrokerCommandStore, CommandActivation, CommandRoute, CommandRow, DirectWorkspaceCreateParse,
+    Executor, LocalApplication, SHELL_INTERFACE, SHELL_PROTOCOL_VERSION, ShellClientRequest,
     ShellDiagnosticService, ShellPeerId, WorkspaceFile, decode_command_activation,
     decode_command_query, decode_shell_agent_turn_request, decode_shell_client_request,
-    route_command, suggest_commands,
+    parse_obvious_workspace_create, read_desktop_entry, route_command, suggest_commands,
 };
 #[cfg(feature = "production-dbus-service")]
 use blossom_core::{
@@ -32,13 +33,36 @@ use crate::trusted_approval::{
 const DBUS_DESTINATION: &str = "org.freedesktop.DBus";
 const DBUS_PATH: &str = "/org/freedesktop/DBus";
 const DBUS_INTERFACE: &str = "org.freedesktop.DBus";
+const MAX_CATALOGUE_RESULT_BYTES: usize = 512 * 1024;
 const MAX_WIRE_RESULT_BYTES: usize = 32 * 1024;
+const MODEL_ROUTING_DISABLED: &str =
+    "Local model requests are disabled. You can open an app or use create NAME containing CONTENT.";
 
 #[derive(Default)]
 struct CommandBridgeState {
     store: BrokerCommandStore,
-    applications: Vec<LocalApplication>,
-    workspace_files: Vec<WorkspaceFile>,
+    catalogue: ApplicationCatalogue,
+    system_apps: Vec<LocalApplication>,
+    user_apps: Vec<LocalApplication>,
+    workspace_root: Option<Arc<blossom_core::file_read::WorkspaceTextRoot>>,
+}
+
+impl CommandBridgeState {
+    fn update_catalogue(&mut self) {
+        let mut apps = self.system_apps.clone();
+        let system_ids: std::collections::HashSet<_> = self
+            .system_apps
+            .iter()
+            .map(|a| a.desktop_id.as_str())
+            .collect();
+        apps.extend(
+            self.user_apps
+                .iter()
+                .filter(|a| !system_ids.contains(a.desktop_id.as_str()))
+                .cloned(),
+        );
+        self.catalogue.replace_snapshot(apps);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -247,6 +271,33 @@ fn start_agent_from_command(
         .map_err(handler_error)
 }
 
+async fn launch_application(
+    connection: &Connection,
+    action: &CommandActivation,
+) -> zbus::fdo::Result<Vec<u8>> {
+    let path = action.application_entry_path().ok_or_else(denied)?;
+    let current = match action {
+        CommandActivation::OpenApplication {
+            origin: blossom_core::ApplicationOrigin::UserInstalled,
+            desktop_id,
+            directory_identity: Some(id),
+            ..
+        } => crate::application_reader::reread(desktop_id, *id),
+        CommandActivation::OpenApplication {
+            origin: blossom_core::ApplicationOrigin::System,
+            ..
+        } => read_desktop_entry(std::path::Path::new(path)),
+        _ => return Err(denied()),
+    }
+    .map_err(|_| denied())?;
+    let (desktop_id, argv) = action
+        .verified_application_launch(&current)
+        .ok_or_else(denied)?;
+    verify_absolute_executable(argv).map_err(|_| denied())?;
+    start_transient_application(connection, desktop_id, argv).await?;
+    Ok(br#"{"status":"launched"}"#.to_vec())
+}
+
 fn verify_absolute_executable(argv: &[String]) -> Result<(), ()> {
     use std::os::unix::fs::PermissionsExt;
 
@@ -278,7 +329,7 @@ async fn start_transient_application(
     desktop_id: &str,
     argv: &[String],
 ) -> zbus::fdo::Result<String> {
-    use zbus::zvariant::Value;
+    use zbus::Variant;
 
     verify_absolute_executable(argv).map_err(|_| denied())?;
     let mut random = [0u8; 8];
@@ -294,28 +345,27 @@ async fn start_transient_application(
     let properties = vec![
         (
             "Description",
-            Value::new(format!("Blossom application {desktop_id}")),
+            Variant::new(format!("Blossom application {desktop_id}")),
         ),
-        ("Type", Value::new("exec")),
-        ("ExitType", Value::new("cgroup")),
-        ("CollectMode", Value::new("inactive-or-failed")),
-        ("Slice", Value::new("app-graphical.slice")),
-        ("ExecStart", Value::new(exec_start)),
+        ("Type", Variant::new("exec")),
+        ("ExitType", Variant::new("cgroup")),
+        ("CollectMode", Variant::new("inactive-or-failed")),
+        ("Slice", Variant::new("app-graphical.slice")),
+        ("ExecStart", Variant::new(exec_start)),
     ];
-    let auxiliary: Vec<(&str, Vec<(&str, Value<'_>)>)> = Vec::new();
+    let auxiliary: Vec<(&str, Vec<(&str, Variant<'_>)>)> = Vec::new();
     let manager: Proxy<'_> = ProxyBuilder::new(connection)
         .destination("org.freedesktop.systemd1")
-        .and_then(|builder| builder.path("/org/freedesktop/systemd1"))
-        .and_then(|builder| builder.interface("org.freedesktop.systemd1.Manager"))
-        .map_err(|_| failed())?
+        .path("/org/freedesktop/systemd1")
+        .interface("org.freedesktop.systemd1.Manager")
         .cache_properties(CacheProperties::No)
         .build()
         .await
         .map_err(|_| failed())?;
-    let job: Option<zbus::zvariant::OwnedObjectPath> = manager
+    let job: Option<zbus::OwnedObjectPath> = manager
         .call_with_flags(
             "StartTransientUnit",
-            MethodFlags::NoAutoStart.into(),
+            MethodFlags::NO_AUTO_START,
             &(unit.clone(), "fail", properties, auxiliary),
         )
         .await
@@ -328,6 +378,7 @@ pub struct ShellBusService {
     handler: Arc<Mutex<Box<dyn ShellRequestHandler>>>,
     authorizer: Arc<Mutex<Box<dyn TrustedApprovalAuthorizer>>>,
     commands: Arc<Mutex<CommandBridgeState>>,
+    model_routing_enabled: bool,
 }
 
 impl ShellBusService {
@@ -343,17 +394,27 @@ impl ShellBusService {
             handler: Arc::new(Mutex::new(Box::new(handler))),
             authorizer: Arc::new(Mutex::new(Box::new(authorizer))),
             commands: Arc::new(Mutex::new(CommandBridgeState::default())),
+            model_routing_enabled: false,
         }
+    }
+
+    #[cfg(any(feature = "production-dbus-service", test))]
+    fn with_model_routing_enabled(mut self, enabled: bool) -> Self {
+        self.model_routing_enabled = enabled;
+        self
     }
 
     pub fn with_command_sources(
         self,
         applications: Vec<LocalApplication>,
-        workspace_files: Vec<WorkspaceFile>,
+        workspace_path: Option<&str>,
     ) -> Self {
         if let Ok(mut commands) = self.commands.lock() {
-            commands.applications = applications;
-            commands.workspace_files = workspace_files;
+            commands.system_apps = applications;
+            commands.update_catalogue();
+            commands.workspace_root = workspace_path
+                .and_then(|p| blossom_core::file_read::WorkspaceTextRoot::open(p).ok())
+                .map(Arc::new);
         }
         self
     }
@@ -371,6 +432,51 @@ impl ShellBusService {
 
 #[zbus::interface(name = "org.blossomos.Shell1")]
 impl ShellBusService {
+    #[zbus(name = "QueryApplications1")]
+    async fn query_applications1(
+        &self,
+        input: Vec<u8>,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> zbus::fdo::Result<Vec<u8>> {
+        let request = ApplicationCatalogueQuery::decode(&input).map_err(|_| denied())?;
+        let peer = authenticated_peer(&header, connection).await?;
+        let reply = self
+            .commands
+            .lock()
+            .map_err(|_| failed())?
+            .catalogue
+            .query(peer, &request)
+            .map_err(|_| denied())?;
+        let bytes = serde_json::to_vec(&reply).map_err(|_| failed())?;
+        if bytes.len() > MAX_CATALOGUE_RESULT_BYTES {
+            return Err(failed());
+        }
+        Ok(bytes)
+    }
+
+    #[zbus(name = "ActivateApplication1")]
+    async fn activate_application1(
+        &self,
+        input: Vec<u8>,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> zbus::fdo::Result<Vec<u8>> {
+        if input.len() > blossom_core::MAX_SHELL_MESSAGE_BYTES {
+            return Err(denied());
+        }
+        let peer = authenticated_peer(&header, connection).await?;
+        let request = decode_command_activation(&input).map_err(|_| denied())?;
+        let action = self
+            .commands
+            .lock()
+            .map_err(|_| failed())?
+            .catalogue
+            .activate(&peer, &request.row_id)
+            .map_err(|_| denied())?;
+        launch_application(connection, &action).await
+    }
+
     #[zbus(name = "QueryCommandBar1")]
     async fn query_command_bar1(
         &self,
@@ -383,12 +489,26 @@ impl ShellBusService {
         }
         let peer = authenticated_peer(&header, connection).await?;
         let request = decode_command_query(&input).map_err(|_| denied())?;
+        let root = self
+            .commands
+            .lock()
+            .map_err(|_| failed())?
+            .workspace_root
+            .clone();
+        let workspace_file = root
+            .and_then(|root| root.identify(&request.query).ok())
+            .map(|identity| WorkspaceFile {
+                relative_path: request.query.clone(),
+                display_name: request.query.clone(),
+                identity: Some(identity),
+            });
         let mut commands = self.commands.lock().map_err(|_| failed())?;
         let route = route_command(
             &request.query,
-            &commands.applications,
-            &commands.workspace_files,
+            commands.catalogue.applications(),
+            workspace_file.as_slice(),
         );
+        let route = restrict_model_rows(route, self.model_routing_enabled);
         let rows = commands
             .store
             .replace(peer, &request.query, route)
@@ -406,7 +526,7 @@ impl ShellBusService {
         check_version(version)?;
         let peer = authenticated_peer(&header, connection).await?;
         let mut commands = self.commands.lock().map_err(|_| failed())?;
-        let route = suggest_commands(&commands.applications);
+        let route = suggest_commands(commands.catalogue.applications());
         let rows = commands
             .store
             .replace(peer, "<trusted-suggestions>", route)
@@ -435,18 +555,14 @@ impl ShellBusService {
             .map_err(|_| denied())?;
         match action {
             action @ CommandActivation::OpenApplication { .. } => {
-                let path = action.application_entry_path().ok_or_else(denied)?;
-                let current = std::fs::read(path).map_err(|_| denied())?;
-                let (desktop_id, argv) = action
-                    .verified_application_launch(&current)
-                    .ok_or_else(denied)?;
-                verify_absolute_executable(argv).map_err(|_| denied())?;
-                start_transient_application(connection, desktop_id, argv).await?;
-                Ok(br#"{"status":"launched"}"#.to_vec())
+                launch_application(connection, &action).await
             }
             CommandActivation::BeginWorkspaceCreate(proposal) => {
                 let prompt = format!("create {} containing {}", proposal.name, proposal.content);
                 start_agent_from_command(&self.handler, peer, &prompt)
+            }
+            CommandActivation::BeginAgentTurn { .. } if !self.model_routing_enabled => {
+                Err(model_routing_disabled())
             }
             CommandActivation::BeginAgentTurn { prompt } => {
                 start_agent_from_command(&self.handler, peer, &prompt)
@@ -454,8 +570,23 @@ impl ShellBusService {
             CommandActivation::ShowInvalidCreate(_) => Err(zbus::fdo::Error::InvalidArgs(
                 "direct create request has an invalid name or content".into(),
             )),
-            CommandActivation::OpenWorkspaceFile { .. }
-            | CommandActivation::ShowUnsupported { .. } => Err(denied()),
+            CommandActivation::OpenWorkspaceFile {
+                relative_path,
+                identity,
+            } => {
+                let root = self
+                    .commands
+                    .lock()
+                    .map_err(|_| failed())?
+                    .workspace_root
+                    .clone()
+                    .ok_or_else(denied)?;
+                let content = root
+                    .preview(&relative_path, &identity.ok_or_else(denied)?)
+                    .map_err(|_| denied())?;
+                encode(&serde_json::json!({"status":"workspace_text", "name":relative_path, "content":content})).map_err(handler_error)
+            }
+            CommandActivation::ShowUnsupported { .. } => Err(denied()),
         }
     }
 
@@ -470,6 +601,16 @@ impl ShellBusService {
             return Err(denied());
         }
         let peer = authenticated_peer(&header, connection).await?;
+        if !self.model_routing_enabled {
+            let request = decode_shell_agent_turn_request(&input).map_err(|_| denied())?;
+            match parse_obvious_workspace_create(&request.prompt) {
+                DirectWorkspaceCreateParse::Valid(_) => {}
+                DirectWorkspaceCreateParse::Invalid(_) => {
+                    return Err(handler_error(HandlerError::InvalidDirectRequest));
+                }
+                DirectWorkspaceCreateParse::NoMatch => return Err(model_routing_disabled()),
+            }
+        }
         self.handler
             .lock()
             .map_err(|_| failed())?
@@ -655,16 +796,15 @@ async fn authenticated_peer(
 async fn resolve_uid(connection: &Connection, sender: &str) -> zbus::fdo::Result<u32> {
     let bus: Proxy<'_> = ProxyBuilder::new(connection)
         .destination(DBUS_DESTINATION)
-        .and_then(|b| b.path(DBUS_PATH))
-        .and_then(|b| b.interface(DBUS_INTERFACE))
-        .map_err(|_| failed())?
+        .path(DBUS_PATH)
+        .interface(DBUS_INTERFACE)
         .cache_properties(CacheProperties::No)
         .build()
         .await
         .map_err(|_| failed())?;
     bus.call_with_flags(
         "GetConnectionUnixUser",
-        MethodFlags::NoAutoStart.into(),
+        MethodFlags::NO_AUTO_START,
         &(sender,),
     )
     .await
@@ -678,6 +818,26 @@ fn now_ms() -> u64 {
         .map_or(0, |duration| {
             duration.as_millis().try_into().unwrap_or(u64::MAX)
         })
+}
+
+fn restrict_model_rows(mut route: CommandRoute, enabled: bool) -> CommandRoute {
+    if enabled || route.rows.is_empty() {
+        return route;
+    }
+    route
+        .rows
+        .retain(|row| !matches!(row, CommandRow::AskBlossom { .. }));
+    if route.rows.is_empty() {
+        route.rows.push(CommandRow::Unsupported {
+            message: MODEL_ROUTING_DISABLED,
+        });
+    }
+    route.selected_index = Some(0);
+    route
+}
+
+fn model_routing_disabled() -> zbus::fdo::Error {
+    zbus::fdo::Error::AccessDenied(MODEL_ROUTING_DISABLED.into())
 }
 
 fn denied() -> zbus::fdo::Error {
@@ -718,41 +878,47 @@ fn disconnect_match_rule() -> Result<zbus::MatchRule<'static>, ShellProcessError
     zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender(DBUS_DESTINATION)
-        .and_then(|builder| builder.interface(DBUS_INTERFACE))
-        .and_then(|builder| builder.member("NameOwnerChanged"))
-        .map(|builder| builder.build().to_owned())
+        .interface(DBUS_INTERFACE)
+        .member("NameOwnerChanged")
+        .build()
+        .map(|rule| rule.to_owned())
         .map_err(|_| ShellProcessError::SessionBusUnavailable)
 }
 
 #[cfg(any(feature = "production-dbus-service", test))]
 fn monitor_disconnects(
-    mut messages: zbus::blocking::MessageIterator,
+    mut messages: zbus::MessageStream,
     handler: Arc<Mutex<Box<dyn ShellRequestHandler>>>,
     commands: Arc<Mutex<CommandBridgeState>>,
 ) -> Result<(), ShellProcessError> {
-    for message in &mut messages {
-        let message = message.map_err(|_| ShellProcessError::SessionBusUnavailable)?;
-        let signal = zbus::fdo::NameOwnerChanged::from_message(message)
-            .ok_or(ShellProcessError::SessionBusUnavailable)?;
-        let args = signal
-            .args()
-            .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
-        let old_owner = args.old_owner().as_ref().map(|owner| owner.as_str());
-        let new_owner = args.new_owner().as_ref().map(|owner| owner.as_str());
-        if let Some(peer) = lost_unique_owner(args.name().as_str(), old_owner, new_owner) {
-            commands
-                .lock()
-                .map_err(|_| ShellProcessError::SessionBusUnavailable)?
-                .store
-                .disconnect(&peer);
-            handler
-                .lock()
-                .map_err(|_| ShellProcessError::SessionBusUnavailable)?
-                .disconnect(&peer, now_ms())
+    use futures_lite::StreamExt;
+    async_io::block_on(async {
+        while let Some(message) = messages.next().await {
+            let message = message.map_err(|_| ShellProcessError::SessionBusUnavailable)?;
+            let signal = zbus::fdo::NameOwnerChanged::from_message(message)
+                .ok_or(ShellProcessError::SessionBusUnavailable)?;
+            let args = signal
+                .args()
                 .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
+            let old_owner = args.old_owner().as_ref().map(|owner| owner.as_str());
+            let new_owner = args.new_owner().as_ref().map(|owner| owner.as_str());
+            if let Some(peer) = lost_unique_owner(args.name().as_str(), old_owner, new_owner) {
+                {
+                    let mut commands = commands
+                        .lock()
+                        .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
+                    commands.store.disconnect(&peer);
+                    commands.catalogue.disconnect(&peer);
+                }
+                handler
+                    .lock()
+                    .map_err(|_| ShellProcessError::SessionBusUnavailable)?
+                    .disconnect(&peer, now_ms())
+                    .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
+            }
         }
-    }
-    Err(ShellProcessError::SessionBusUnavailable)
+        Err(ShellProcessError::SessionBusUnavailable)
+    })
 }
 
 #[cfg(feature = "production-dbus-service")]
@@ -801,7 +967,8 @@ fn monitor_application_directories(
                 "/usr/local/bin:/usr/bin",
             );
             if let Ok(mut state) = commands.lock() {
-                state.applications = applications;
+                state.system_apps = applications;
+                state.update_catalogue();
             }
             last_rescan = Instant::now();
         }
@@ -893,84 +1060,107 @@ fn map_gateway_client_error(error: PrivateGatewayClientError) -> AgentTurnError 
 
 #[cfg(feature = "production-dbus-service")]
 pub fn run_production() -> Result<(), ShellProcessError> {
-    let mut nonce = [0_u8; 8];
-    getrandom::fill(&mut nonce).map_err(|_| ShellProcessError::RandomnessUnavailable)?;
-    let account = nix::unistd::User::from_uid(nix::unistd::geteuid())
-        .map_err(|_| ShellProcessError::AccountUnavailable)?
-        .ok_or(ShellProcessError::AccountUnavailable)?;
-    let workspace = account
-        .dir
-        .join("Workspace")
-        .into_os_string()
-        .into_string()
-        .map_err(|_| ShellProcessError::AccountUnavailable)?;
-    let service = ShellDiagnosticService::with_context_providers(
-        BubblewrapExecutor::phase1_default(),
-        UpowerBatterySummaryProvider,
-        NetworkManagerConnectivityProvider,
-        u64::from_ne_bytes(nonce),
-    )
-    .with_agent_turn_provider(InstalledGatewayAgentProvider)
-    .with_agent_workspace(workspace);
-    let application_directories = vec![
-        (
-            std::path::PathBuf::from("/usr/local/share/applications"),
-            blossom_core::ApplicationOrigin::System,
-        ),
-        (
-            std::path::PathBuf::from("/usr/share/applications"),
-            blossom_core::ApplicationOrigin::System,
-        ),
-        (
-            account.dir.join(".local/share/applications"),
-            blossom_core::ApplicationOrigin::UserInstalled,
-        ),
-    ];
-    let locale = std::env::var("LANG").unwrap_or_else(|_| "C".into());
-    let applications = discover_local_applications(
-        &application_directories,
-        &locale,
-        "Blossom",
-        "/usr/local/bin:/usr/bin",
-    );
-    let connection = zbus::blocking::connection::Builder::session()
-        .map_err(|_| ShellProcessError::SessionBusUnavailable)?
-        .build()
+    async_io::block_on(async {
+        let mut nonce = [0_u8; 8];
+        getrandom::fill(&mut nonce).map_err(|_| ShellProcessError::RandomnessUnavailable)?;
+        let account = nix::unistd::User::from_uid(nix::unistd::geteuid())
+            .map_err(|_| ShellProcessError::AccountUnavailable)?
+            .ok_or(ShellProcessError::AccountUnavailable)?;
+        let workspace = account
+            .dir
+            .join("Workspace")
+            .into_os_string()
+            .into_string()
+            .map_err(|_| ShellProcessError::AccountUnavailable)?;
+        let service = ShellDiagnosticService::with_context_providers(
+            BubblewrapExecutor::phase1_default(),
+            UpowerBatterySummaryProvider,
+            NetworkManagerConnectivityProvider,
+            u64::from_ne_bytes(nonce),
+        )
+        .with_agent_workspace(workspace.clone());
+        // Only the system-managed broker's qualification drop-in opts in. Its
+        // session D-Bus clients cannot pass this switch in a request.
+        let model_routing_enabled =
+            std::env::var("BLOSSOM_MODEL_ROUTING").as_deref() == Ok("qualification-v1");
+        let service = if model_routing_enabled {
+            service.with_agent_turn_provider(InstalledGatewayAgentProvider)
+        } else {
+            service
+        };
+        let application_directories = vec![
+            (
+                std::path::PathBuf::from("/usr/local/share/applications"),
+                blossom_core::ApplicationOrigin::System,
+            ),
+            (
+                std::path::PathBuf::from("/usr/share/applications"),
+                blossom_core::ApplicationOrigin::System,
+            ),
+        ];
+        let locale = std::env::var("LANG").unwrap_or_else(|_| "C".into());
+        let applications = discover_local_applications(
+            &application_directories,
+            &locale,
+            "Blossom",
+            "/usr/local/bin:/usr/bin",
+        );
+        let connection = zbus::connection::Builder::session()
+            .build()
+            .await
+            .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
+        let messages = zbus::MessageStream::for_match_rule(
+            disconnect_match_rule()?,
+            &connection,
+            std::num::NonZeroUsize::new(64),
+        )
+        .await
         .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
-    let messages = zbus::blocking::MessageIterator::for_match_rule(
-        disconnect_match_rule()?,
-        &connection,
-        Some(64),
-    )
-    .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
-    let interface = ShellBusService::with_authorizer(service, PolkitTrustedApproval::default())
-        .with_command_sources(applications, Vec::new());
-    let handler = interface.shared_handler();
-    let commands = interface.shared_commands();
-    let watcher_commands = Arc::clone(&commands);
-    std::thread::Builder::new()
-        .name("blossom-application-watcher".into())
-        .spawn(move || {
-            monitor_application_directories(watcher_commands, application_directories, locale);
-        })
-        .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
-    connection
-        .object_server()
-        .at(SHELL_OBJECT_PATH, interface)
-        .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
-    connection
-        .request_name(SHELL_BUS_NAME)
-        .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
-    let (fatal_sender, fatal_receiver) = std::sync::mpsc::sync_channel(1);
-    std::thread::Builder::new()
-        .name("blossom-shell-owner-monitor".into())
-        .spawn(move || {
-            let _ = fatal_sender.send(monitor_disconnects(messages, handler, commands));
-        })
-        .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
-    fatal_receiver
-        .recv()
-        .map_err(|_| ShellProcessError::SessionBusUnavailable)?
+        let interface = ShellBusService::with_authorizer(service, PolkitTrustedApproval::default())
+            .with_model_routing_enabled(model_routing_enabled)
+            .with_command_sources(applications, Some(&workspace));
+        let handler = interface.shared_handler();
+        let commands = interface.shared_commands();
+        let user_commands = Arc::clone(&commands);
+        let user_locale = locale.clone();
+        std::thread::Builder::new()
+            .name("blossom-user-applications".into())
+            .spawn(move || {
+                crate::application_reader::monitor(&user_locale, |apps| {
+                    if let Ok(mut state) = user_commands.lock() {
+                        state.user_apps = apps;
+                        state.update_catalogue();
+                    }
+                })
+            })
+            .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
+        let watcher_commands = Arc::clone(&commands);
+        std::thread::Builder::new()
+            .name("blossom-application-watcher".into())
+            .spawn(move || {
+                monitor_application_directories(watcher_commands, application_directories, locale);
+            })
+            .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
+        connection
+            .object_server()
+            .at(SHELL_OBJECT_PATH, interface)
+            .await
+            .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
+        connection
+            .request_name(SHELL_BUS_NAME)
+            .await
+            .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
+        let (fatal_sender, fatal_receiver) = std::sync::mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("blossom-shell-owner-monitor".into())
+            .spawn(move || {
+                let _ = fatal_sender.send(monitor_disconnects(messages, handler, commands));
+            })
+            .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
+        fatal_receiver
+            .recv()
+            .map_err(|_| ShellProcessError::SessionBusUnavailable)?
+    })
 }
 
 #[cfg(not(feature = "production-dbus-service"))]
@@ -1098,23 +1288,214 @@ mod tests {
     }
 
     #[test]
+    fn default_routes_preserve_local_matches_and_empty_state() {
+        assert!(
+            restrict_model_rows(route_command("", &[], &[]), false)
+                .rows
+                .is_empty()
+        );
+        let route = || {
+            route_command(
+                "notes",
+                &[],
+                &[WorkspaceFile {
+                    identity: None,
+                    relative_path: "notes.txt".into(),
+                    display_name: "notes".into(),
+                }],
+            )
+        };
+        let default = restrict_model_rows(route(), false);
+        assert!(matches!(
+            default.rows.as_slice(),
+            [CommandRow::OpenWorkspaceFile(_)]
+        ));
+        assert!(matches!(
+            restrict_model_rows(route(), true).rows.last(),
+            Some(CommandRow::AskBlossom { .. })
+        ));
+        let unknown = restrict_model_rows(route_command("organize my downloads", &[], &[]), false);
+        assert!(
+            matches!(unknown.rows.as_slice(), [CommandRow::Unsupported { message }] if *message == MODEL_ROUTING_DISABLED)
+        );
+    }
+
+    #[test]
+    fn default_bus_allows_exact_create_only_and_still_requires_authentication() {
+        async_io::block_on(async {
+            let (_bus, address) = test_bus();
+            let workspace = std::env::temp_dir().join(format!(
+                "blossom-default-routing-{}-{}",
+                std::process::id(),
+                now_ms()
+            ));
+            std::fs::create_dir(&workspace).unwrap();
+            let calls = Arc::new(AtomicUsize::new(0));
+            let handler = ShellDiagnosticService::new(
+                CountingExecutor {
+                    calls: Arc::clone(&calls),
+                },
+                49,
+            )
+            .with_agent_workspace(workspace.to_str().unwrap().into());
+            let _service = zbus::connection::Builder::address(address.as_str())
+                .name(SHELL_BUS_NAME)
+                .serve_at(SHELL_OBJECT_PATH, ShellBusService::new(handler))
+                .build()
+                .await
+                .unwrap();
+            let client = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .unwrap();
+            let proxy =
+                zbus::Proxy::new(&client, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                    .await
+                    .unwrap();
+            let turn = |prompt: &str| -> Result<Vec<u8>, zbus::Error> {
+                async_io::block_on(async {
+                    let bytes =
+                        serde_json::to_vec(&serde_json::json!({"version": 1, "prompt": prompt}))
+                            .unwrap();
+                    proxy.call("StartAgentTurn1", &(bytes,)).await
+                })
+            };
+            for prompt in [
+                "organize my downloads",
+                blossom_core::shell_service::INDIRECT_VALID_PROMPT,
+            ] {
+                assert!(
+                    turn(prompt)
+                        .unwrap_err()
+                        .to_string()
+                        .contains(MODEL_ROUTING_DISABLED)
+                );
+            }
+            assert!(
+                turn("create ../escape containing hi")
+                    .unwrap_err()
+                    .to_string()
+                    .contains("InvalidArgs")
+            );
+            let preview: serde_json::Value =
+                serde_json::from_slice(&turn("create notes.txt containing hi").unwrap()).unwrap();
+            assert_eq!(preview["status"], "awaiting_approval");
+            assert_eq!(preview["preview"]["proposal_source"], "parsed_directly");
+            assert_eq!(preview["preview"]["content"], "hi");
+            let approve = decision_bytes(&preview["preview"], "approve_once");
+            let denied: Result<Vec<u8>, _> = proxy.call("SubmitDecision1", &(approve,)).await;
+            assert!(denied.is_err());
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
+            assert!(!workspace.join("notes.txt").exists());
+            std::fs::remove_dir(workspace).unwrap();
+        })
+    }
+
+    #[test]
+    fn public_workspace_row_discloses_text_only_to_its_current_peer_after_recheck() {
+        async_io::block_on(async {
+            let (_bus, address) = test_bus();
+            let connect = || {
+                async_io::block_on(async {
+                    zbus::connection::Builder::address(address.as_str())
+                        .build()
+                        .await
+                        .unwrap()
+                })
+            };
+            let client = connect();
+            let other = connect();
+            let workspace = std::env::temp_dir().join(format!(
+                "blossom-command-preview-{}-{}",
+                std::process::id(),
+                now_ms()
+            ));
+            std::fs::create_dir(&workspace).unwrap();
+            let path = workspace.join("notes.txt");
+            const BODY: &str = "<b>plain text</b> 🌸";
+            std::fs::write(&path, BODY).unwrap();
+            let calls = Arc::new(AtomicUsize::new(0));
+            let _service = zbus::connection::Builder::address(address.as_str())
+                .name(SHELL_BUS_NAME)
+                .serve_at(
+                    SHELL_OBJECT_PATH,
+                    ShellBusService::new(Handler {
+                        expected_peer: client.unique_name().unwrap().to_string(),
+                        calls: calls.clone(),
+                        agent_calls: calls.clone(),
+                        disconnects: Arc::new(AtomicUsize::new(0)),
+                    })
+                    .with_command_sources(Vec::new(), workspace.to_str()),
+                )
+                .build()
+                .await
+                .unwrap();
+            let proxy =
+                zbus::Proxy::new(&client, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                    .await
+                    .unwrap();
+            let foreign =
+                zbus::Proxy::new(&other, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                    .await
+                    .unwrap();
+            let query = || {
+                async_io::block_on(async {
+                    let result: Vec<u8> = proxy
+                        .call(
+                            "QueryCommandBar1",
+                            &(br#"{"version":1,"query":"notes.txt"}"#.to_vec(),),
+                        )
+                        .await
+                        .unwrap();
+                    assert!(!String::from_utf8_lossy(&result).contains(BODY));
+                    let rows: serde_json::Value = serde_json::from_slice(&result).unwrap();
+                    assert_eq!(rows.as_array().unwrap().len(), 1);
+                    assert_eq!(rows[0]["kind"], "workspace_file");
+                    serde_json::to_vec(&serde_json::json!({"version":1,"row_id":rows[0]["id"]}))
+                        .unwrap()
+                })
+            };
+            let stale = query();
+            let id = query();
+            let denied: Result<Vec<u8>, _> = proxy.call("ActivateCommandRow1", &(stale,)).await;
+            assert!(denied.is_err());
+            let denied: Result<Vec<u8>, _> =
+                foreign.call("ActivateCommandRow1", &(id.clone(),)).await;
+            assert!(denied.is_err());
+            std::fs::rename(&path, workspace.join("original.txt")).unwrap();
+            std::fs::write(&path, BODY).unwrap();
+            let denied: Result<Vec<u8>, _> = proxy.call("ActivateCommandRow1", &(id,)).await;
+            assert!(denied.is_err());
+            let id = query();
+            let result: Vec<u8> = proxy
+                .call("ActivateCommandRow1", &(id.clone(),))
+                .await
+                .unwrap();
+            let preview: serde_json::Value = serde_json::from_slice(&result).unwrap();
+            assert_eq!(
+                preview,
+                serde_json::json!({"status":"workspace_text","name":"notes.txt","content":BODY})
+            );
+            let replay: Result<Vec<u8>, _> = proxy.call("ActivateCommandRow1", &(id,)).await;
+            assert!(replay.is_err());
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
+            std::fs::remove_dir_all(workspace).unwrap();
+        })
+    }
+
+    #[test]
     fn derives_real_peer_and_exports_only_closed_versioned_surface() {
-        let (_bus, address) = test_bus();
-        let client = zbus::blocking::connection::Builder::address(address.as_str())
-            .expect("client address")
-            .build()
-            .expect("client");
-        let sender = client
-            .inner()
-            .unique_name()
-            .expect("unique name")
-            .to_string();
-        let calls = Arc::new(AtomicUsize::new(0));
-        let agent_calls = Arc::new(AtomicUsize::new(0));
-        let _service = zbus::blocking::connection::Builder::address(address.as_str())
-            .expect("service address")
+        async_io::block_on(async {
+            let (_bus, address) = test_bus();
+            let client = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .expect("client");
+            let sender = client.unique_name().expect("unique name").to_string();
+            let calls = Arc::new(AtomicUsize::new(0));
+            let agent_calls = Arc::new(AtomicUsize::new(0));
+            let _service = zbus::connection::Builder::address(address.as_str())
             .name(SHELL_BUS_NAME)
-            .expect("service name")
             .serve_at(
                 SHELL_OBJECT_PATH,
                 ShellBusService::new(Handler {
@@ -1122,63 +1503,108 @@ mod tests {
                     agent_calls: Arc::clone(&agent_calls),
                     disconnects: Arc::new(AtomicUsize::new(0)),
                     expected_peer: sender,
-                }),
+                }).with_model_routing_enabled(true).with_command_sources(vec![blossom_core::parse_desktop_entry(
+                    "checked.desktop", std::path::Path::new("/usr/share/applications/checked.desktop"),
+                    b"[Desktop Entry]\nType=Application\nName=Checked app\nIcon=checked\nExec=/usr/bin/true\n",
+                    blossom_core::ApplicationOrigin::System,"en","Blossom",|s|Some(s.into()),
+                ).unwrap()],None),
             )
-            .expect("serve")
-            .build()
+            .build().await
             .expect("service");
-        let proxy =
-            zbus::blocking::Proxy::new(&client, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
-                .expect("proxy");
-        let bytes: Vec<u8> = proxy
-            .call("StartSystemUname1", &(SHELL_PROTOCOL_VERSION,))
-            .expect("fixed call");
-        assert_eq!(bytes, br#"{"status":"awaiting_approval"}"#);
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-        let agent: Vec<u8> = proxy
-            .call(
-                "StartAgentTurn1",
-                &(br#"{"version":1,"prompt":"fixture qualification"}"#.to_vec(),),
-            )
-            .expect("agent fixture call");
-        assert_eq!(
-            agent,
-            br#"{"status":"denied","request_id":"fixture-agent"}"#
-        );
-        assert_eq!(agent_calls.load(Ordering::SeqCst), 1);
+            let proxy =
+                zbus::Proxy::new(&client, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                    .await
+                    .expect("proxy");
+            let query = br#"{"version":1,"query":"Ch","known_generation":""}"#.to_vec();
+            let catalogue: Vec<u8> = proxy.call("QueryApplications1", &(query,)).await.unwrap();
+            let data: serde_json::Value = serde_json::from_slice(&catalogue).unwrap();
+            assert_eq!(data["rows"][0]["name"], "Checked app");
+            assert_eq!(data["rows"][0]["origin"], "system");
+            let id = data["rows"][0]["id"].as_str().unwrap();
+            let other = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .unwrap();
+            let other_proxy =
+                zbus::Proxy::new(&other, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                    .await
+                    .unwrap();
+            let activation =
+                serde_json::to_vec(&serde_json::json!({"version":1,"row_id":id})).unwrap();
+            let wrong_peer: Result<Vec<u8>, _> = other_proxy
+                .call("ActivateApplication1", &(activation.clone(),))
+                .await;
+            assert!(wrong_peer.is_err());
+            let poll = serde_json::to_vec(
+            &serde_json::json!({"version":1,"query":"Ch","known_generation":data["generation"]}),
+        )
+        .unwrap();
+            let unchanged: Vec<u8> = proxy.call("QueryApplications1", &(poll,)).await.unwrap();
+            let same: serde_json::Value = serde_json::from_slice(&unchanged).unwrap();
+            assert_eq!(same["unchanged"], true);
+            // No such .desktop file is installed. The service must check the
+            // current bytes before trying a transient user-manager launch.
+            let changed: Result<Vec<u8>, _> =
+                proxy.call("ActivateApplication1", &(activation,)).await;
+            assert!(changed.is_err());
+            assert_eq!(agent_calls.load(Ordering::SeqCst), 0);
+            let bytes: Vec<u8> = proxy
+                .call("StartSystemUname1", &(SHELL_PROTOCOL_VERSION,))
+                .await
+                .expect("fixed call");
+            assert_eq!(bytes, br#"{"status":"awaiting_approval"}"#);
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+            let agent: Vec<u8> = proxy
+                .call(
+                    "StartAgentTurn1",
+                    &(br#"{"version":1,"prompt":"fixture qualification"}"#.to_vec(),),
+                )
+                .await
+                .expect("agent fixture call");
+            assert_eq!(
+                agent,
+                br#"{"status":"denied","request_id":"fixture-agent"}"#
+            );
+            assert_eq!(agent_calls.load(Ordering::SeqCst), 1);
 
-        let oversized: Result<Vec<u8>, _> = proxy.call(
-            "StartAgentTurn1",
-            &(vec![0_u8; blossom_core::MAX_SHELL_MESSAGE_BYTES + 1],),
-        );
-        assert!(oversized.is_err());
-        assert_eq!(agent_calls.load(Ordering::SeqCst), 1);
+            let oversized: Result<Vec<u8>, _> = proxy
+                .call(
+                    "StartAgentTurn1",
+                    &(vec![0_u8; blossom_core::MAX_SHELL_MESSAGE_BYTES + 1],),
+                )
+                .await;
+            assert!(oversized.is_err());
+            assert_eq!(agent_calls.load(Ordering::SeqCst), 1);
 
-        let wrong_version: Result<Vec<u8>, _> = proxy.call("StartSystemUname1", &(2_u16,));
-        assert!(wrong_version.is_err());
-        let battery: Vec<u8> = proxy
-            .call("ReadBatterySummary1", &(SHELL_PROTOCOL_VERSION,))
-            .expect("fixed battery call");
-        assert_eq!(
+            let wrong_version: Result<Vec<u8>, _> =
+                proxy.call("StartSystemUname1", &(2_u16,)).await;
+            assert!(wrong_version.is_err());
+            let battery: Vec<u8> = proxy
+                .call("ReadBatterySummary1", &(SHELL_PROTOCOL_VERSION,))
+                .await
+                .expect("fixed battery call");
+            assert_eq!(
             battery,
             br#"{"version":1,"status":"present","percentage":50,"state":"charging","expires_at_ms":5000}"#
         );
-        let wrong_battery_version: Result<Vec<u8>, _> =
-            proxy.call("ReadBatterySummary1", &(2_u16,));
-        assert!(wrong_battery_version.is_err());
-        let network: Vec<u8> = proxy
-            .call("ReadNetworkConnectivity1", &(SHELL_PROTOCOL_VERSION,))
-            .expect("fixed network call");
-        assert_eq!(
-            network,
-            br#"{"version":1,"connectivity":"online","expires_at_ms":5000}"#
-        );
-        let wrong_network_version: Result<Vec<u8>, _> =
-            proxy.call("ReadNetworkConnectivity1", &(2_u16,));
-        assert!(wrong_network_version.is_err());
-        let unknown: Result<(), _> = proxy.call("Execute", &("/bin/sh",));
-        assert!(unknown.is_err());
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
+            let wrong_battery_version: Result<Vec<u8>, _> =
+                proxy.call("ReadBatterySummary1", &(2_u16,)).await;
+            assert!(wrong_battery_version.is_err());
+            let network: Vec<u8> = proxy
+                .call("ReadNetworkConnectivity1", &(SHELL_PROTOCOL_VERSION,))
+                .await
+                .expect("fixed network call");
+            assert_eq!(
+                network,
+                br#"{"version":1,"connectivity":"online","expires_at_ms":5000}"#
+            );
+            let wrong_network_version: Result<Vec<u8>, _> =
+                proxy.call("ReadNetworkConnectivity1", &(2_u16,)).await;
+            assert!(wrong_network_version.is_err());
+            let unknown: Result<(), _> = proxy.call("Execute", &("/bin/sh",)).await;
+            assert!(unknown.is_err());
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+        })
     }
 
     #[test]
@@ -1248,45 +1674,45 @@ mod tests {
 
     #[test]
     fn dropping_client_notifies_the_shared_handler() {
-        let (_bus, address) = test_bus();
-        let service_connection = zbus::blocking::connection::Builder::address(address.as_str())
-            .expect("service address")
-            .build()
-            .expect("service connection");
-        let messages = zbus::blocking::MessageIterator::for_match_rule(
-            disconnect_match_rule().expect("match rule"),
-            &service_connection,
-            Some(64),
-        )
-        .expect("disconnect subscription");
-        let client = zbus::blocking::connection::Builder::address(address.as_str())
-            .expect("client address")
-            .build()
-            .expect("client");
-        let sender = client
-            .inner()
-            .unique_name()
-            .expect("unique name")
-            .to_string();
-        let disconnects = Arc::new(AtomicUsize::new(0));
-        let interface = ShellBusService::new(Handler {
-            calls: Arc::new(AtomicUsize::new(0)),
-            agent_calls: Arc::new(AtomicUsize::new(0)),
-            disconnects: Arc::clone(&disconnects),
-            expected_peer: sender,
-        });
-        let handler = interface.shared_handler();
-        let commands = interface.shared_commands();
-        let monitor = std::thread::spawn(move || monitor_disconnects(messages, handler, commands));
+        async_io::block_on(async {
+            let (_bus, address) = test_bus();
+            let service_connection = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .expect("service connection");
+            let messages = zbus::MessageStream::for_match_rule(
+                disconnect_match_rule().expect("match rule"),
+                &service_connection,
+                std::num::NonZeroUsize::new(64),
+            )
+            .await
+            .expect("disconnect subscription");
+            let client = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .expect("client");
+            let sender = client.unique_name().expect("unique name").to_string();
+            let disconnects = Arc::new(AtomicUsize::new(0));
+            let interface = ShellBusService::new(Handler {
+                calls: Arc::new(AtomicUsize::new(0)),
+                agent_calls: Arc::new(AtomicUsize::new(0)),
+                disconnects: Arc::clone(&disconnects),
+                expected_peer: sender,
+            });
+            let handler = interface.shared_handler();
+            let commands = interface.shared_commands();
+            let monitor =
+                std::thread::spawn(move || monitor_disconnects(messages, handler, commands));
 
-        drop(client);
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while disconnects.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        assert_eq!(disconnects.load(Ordering::SeqCst), 1);
-        drop(service_connection);
-        drop(monitor);
+            drop(client);
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while disconnects.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(disconnects.load(Ordering::SeqCst), 1);
+            drop(service_connection);
+            drop(monitor);
+        })
     }
 
     fn decision_bytes(preview: &serde_json::Value, decision: &str) -> Vec<u8> {
@@ -1302,204 +1728,219 @@ mod tests {
 
     #[test]
     fn hostile_peer_mutation_replay_and_cancellation_start_nothing() {
-        let (_bus, address) = test_bus();
-        let owner = zbus::blocking::connection::Builder::address(address.as_str())
-            .expect("owner address")
-            .build()
-            .expect("owner");
-        let attacker = zbus::blocking::connection::Builder::address(address.as_str())
-            .expect("attacker address")
-            .build()
-            .expect("attacker");
-        let calls = Arc::new(AtomicUsize::new(0));
-        let _service = zbus::blocking::connection::Builder::address(address.as_str())
-            .expect("service address")
-            .name(SHELL_BUS_NAME)
-            .expect("service name")
-            .serve_at(
+        async_io::block_on(async {
+            let (_bus, address) = test_bus();
+            let owner = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .expect("owner");
+            let attacker = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .expect("attacker");
+            let calls = Arc::new(AtomicUsize::new(0));
+            let _service = zbus::connection::Builder::address(address.as_str())
+                .name(SHELL_BUS_NAME)
+                .serve_at(
+                    SHELL_OBJECT_PATH,
+                    ShellBusService::new(ShellDiagnosticService::new(
+                        CountingExecutor {
+                            calls: Arc::clone(&calls),
+                        },
+                        17,
+                    )),
+                )
+                .build()
+                .await
+                .expect("service");
+            let owner_proxy =
+                zbus::Proxy::new(&owner, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                    .await
+                    .expect("owner proxy");
+            let attacker_proxy = zbus::Proxy::new(
+                &attacker,
+                SHELL_BUS_NAME,
                 SHELL_OBJECT_PATH,
-                ShellBusService::new(ShellDiagnosticService::new(
-                    CountingExecutor {
-                        calls: Arc::clone(&calls),
-                    },
-                    17,
-                )),
+                SHELL_INTERFACE,
             )
-            .expect("serve")
-            .build()
-            .expect("service");
-        let owner_proxy =
-            zbus::blocking::Proxy::new(&owner, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
-                .expect("owner proxy");
-        let attacker_proxy = zbus::blocking::Proxy::new(
-            &attacker,
-            SHELL_BUS_NAME,
-            SHELL_OBJECT_PATH,
-            SHELL_INTERFACE,
-        )
-        .expect("attacker proxy");
+            .await
+            .expect("attacker proxy");
 
-        let awaiting: Vec<u8> = owner_proxy
-            .call("StartSystemUname1", &(SHELL_PROTOCOL_VERSION,))
-            .expect("start");
-        let envelope: serde_json::Value = serde_json::from_slice(&awaiting).expect("envelope");
-        let preview = &envelope["preview"];
-        let approve = decision_bytes(preview, "approve_once");
+            let awaiting: Vec<u8> = owner_proxy
+                .call("StartSystemUname1", &(SHELL_PROTOCOL_VERSION,))
+                .await
+                .expect("start");
+            let envelope: serde_json::Value = serde_json::from_slice(&awaiting).expect("envelope");
+            let preview = &envelope["preview"];
+            let approve = decision_bytes(preview, "approve_once");
 
-        let stolen: Result<Vec<u8>, _> =
-            attacker_proxy.call("SubmitDecision1", &(approve.clone(),));
-        assert!(stolen.is_err());
-        assert_eq!(calls.load(Ordering::SeqCst), 0);
+            let stolen: Result<Vec<u8>, _> = attacker_proxy
+                .call("SubmitDecision1", &(approve.clone(),))
+                .await;
+            assert!(stolen.is_err());
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
 
-        let mut mutated: serde_json::Value = serde_json::from_slice(&approve).expect("request");
-        mutated["preview_sha256"] = serde_json::Value::String("0".repeat(64));
-        let mutated = serde_json::to_vec(&mutated).expect("mutated request");
-        let changed: Result<Vec<u8>, _> = owner_proxy.call("SubmitDecision1", &(mutated,));
-        assert!(changed.is_err());
-        assert_eq!(calls.load(Ordering::SeqCst), 0);
+            let mut mutated: serde_json::Value = serde_json::from_slice(&approve).expect("request");
+            mutated["preview_sha256"] = serde_json::Value::String("0".repeat(64));
+            let mutated = serde_json::to_vec(&mutated).expect("mutated request");
+            let changed: Result<Vec<u8>, _> =
+                owner_proxy.call("SubmitDecision1", &(mutated,)).await;
+            assert!(changed.is_err());
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
 
-        let verified: Vec<u8> = owner_proxy
-            .call("SubmitDecision1", &(approve.clone(),))
-            .expect("approve once");
-        assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&verified).expect("verified")["status"],
-            "verified"
-        );
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-        let replay: Result<Vec<u8>, _> = owner_proxy.call("SubmitDecision1", &(approve,));
-        assert!(replay.is_err());
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
+            let verified: Vec<u8> = owner_proxy
+                .call("SubmitDecision1", &(approve.clone(),))
+                .await
+                .expect("approve once");
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&verified).expect("verified")["status"],
+                "verified"
+            );
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+            let replay: Result<Vec<u8>, _> = owner_proxy.call("SubmitDecision1", &(approve,)).await;
+            assert!(replay.is_err());
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
 
-        let awaiting: Vec<u8> = owner_proxy
-            .call("StartSystemUname1", &(SHELL_PROTOCOL_VERSION,))
-            .expect("second start");
-        let envelope: serde_json::Value = serde_json::from_slice(&awaiting).expect("envelope");
-        let preview = &envelope["preview"];
-        let cancel = serde_json::to_vec(&serde_json::json!({
-            "kind": "cancel_pending",
-            "version": SHELL_PROTOCOL_VERSION,
-            "request_id": preview["request_id"],
-            "preview_sha256": preview["preview_sha256"],
-        }))
-        .expect("cancel");
-        let cancelled: Vec<u8> = owner_proxy
-            .call("CancelPending1", &(cancel.clone(),))
-            .expect("cancel once");
-        assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&cancelled).expect("cancelled")["status"],
-            "cancelled"
-        );
-        let cancel_replay: Result<Vec<u8>, _> = owner_proxy.call("CancelPending1", &(cancel,));
-        assert!(cancel_replay.is_err());
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
+            let awaiting: Vec<u8> = owner_proxy
+                .call("StartSystemUname1", &(SHELL_PROTOCOL_VERSION,))
+                .await
+                .expect("second start");
+            let envelope: serde_json::Value = serde_json::from_slice(&awaiting).expect("envelope");
+            let preview = &envelope["preview"];
+            let cancel = serde_json::to_vec(&serde_json::json!({
+                "kind": "cancel_pending",
+                "version": SHELL_PROTOCOL_VERSION,
+                "request_id": preview["request_id"],
+                "preview_sha256": preview["preview_sha256"],
+            }))
+            .expect("cancel");
+            let cancelled: Vec<u8> = owner_proxy
+                .call("CancelPending1", &(cancel.clone(),))
+                .await
+                .expect("cancel once");
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&cancelled).expect("cancelled")["status"],
+                "cancelled"
+            );
+            let cancel_replay: Result<Vec<u8>, _> =
+                owner_proxy.call("CancelPending1", &(cancel,)).await;
+            assert!(cancel_replay.is_err());
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+        })
     }
 
     #[test]
     fn service_loss_and_restart_invalidate_the_old_preview() {
-        let (_bus, address) = test_bus();
-        let client = zbus::blocking::connection::Builder::address(address.as_str())
-            .expect("client address")
-            .build()
-            .expect("client");
-        let first_calls = Arc::new(AtomicUsize::new(0));
-        let first_service = zbus::blocking::connection::Builder::address(address.as_str())
-            .expect("first service address")
-            .name(SHELL_BUS_NAME)
-            .expect("first service name")
-            .serve_at(
-                SHELL_OBJECT_PATH,
-                ShellBusService::new(ShellDiagnosticService::new(
-                    CountingExecutor {
-                        calls: Arc::clone(&first_calls),
-                    },
-                    31,
-                )),
-            )
-            .expect("first serve")
-            .build()
-            .expect("first service");
-        let proxy =
-            zbus::blocking::Proxy::new(&client, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
-                .expect("proxy");
-        let awaiting: Vec<u8> = proxy
-            .call("StartSystemUname1", &(SHELL_PROTOCOL_VERSION,))
-            .expect("start");
-        let envelope: serde_json::Value = serde_json::from_slice(&awaiting).expect("envelope");
-        let stale_approval = decision_bytes(&envelope["preview"], "approve_once");
+        async_io::block_on(async {
+            let (_bus, address) = test_bus();
+            let client = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .expect("client");
+            let first_calls = Arc::new(AtomicUsize::new(0));
+            let first_service = zbus::connection::Builder::address(address.as_str())
+                .name(SHELL_BUS_NAME)
+                .serve_at(
+                    SHELL_OBJECT_PATH,
+                    ShellBusService::new(ShellDiagnosticService::new(
+                        CountingExecutor {
+                            calls: Arc::clone(&first_calls),
+                        },
+                        31,
+                    )),
+                )
+                .build()
+                .await
+                .expect("first service");
+            let proxy =
+                zbus::Proxy::new(&client, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                    .await
+                    .expect("proxy");
+            let awaiting: Vec<u8> = proxy
+                .call("StartSystemUname1", &(SHELL_PROTOCOL_VERSION,))
+                .await
+                .expect("start");
+            let envelope: serde_json::Value = serde_json::from_slice(&awaiting).expect("envelope");
+            let stale_approval = decision_bytes(&envelope["preview"], "approve_once");
 
-        drop(first_service);
-        let while_absent: Result<Vec<u8>, _> =
-            proxy.call("SubmitDecision1", &(stale_approval.clone(),));
-        assert!(while_absent.is_err());
-        assert_eq!(first_calls.load(Ordering::SeqCst), 0);
+            drop(first_service);
+            let while_absent: Result<Vec<u8>, _> = proxy
+                .call("SubmitDecision1", &(stale_approval.clone(),))
+                .await;
+            assert!(while_absent.is_err());
+            assert_eq!(first_calls.load(Ordering::SeqCst), 0);
 
-        let second_calls = Arc::new(AtomicUsize::new(0));
-        let _second_service = zbus::blocking::connection::Builder::address(address.as_str())
-            .expect("second service address")
-            .name(SHELL_BUS_NAME)
-            .expect("second service name")
-            .serve_at(
-                SHELL_OBJECT_PATH,
-                ShellBusService::new(ShellDiagnosticService::new(
-                    CountingExecutor {
-                        calls: Arc::clone(&second_calls),
-                    },
-                    32,
-                )),
-            )
-            .expect("second serve")
-            .build()
-            .expect("second service");
-        let after_restart: Result<Vec<u8>, _> = proxy.call("SubmitDecision1", &(stale_approval,));
-        assert!(after_restart.is_err());
-        assert_eq!(first_calls.load(Ordering::SeqCst), 0);
-        assert_eq!(second_calls.load(Ordering::SeqCst), 0);
+            let second_calls = Arc::new(AtomicUsize::new(0));
+            let _second_service = zbus::connection::Builder::address(address.as_str())
+                .name(SHELL_BUS_NAME)
+                .serve_at(
+                    SHELL_OBJECT_PATH,
+                    ShellBusService::new(ShellDiagnosticService::new(
+                        CountingExecutor {
+                            calls: Arc::clone(&second_calls),
+                        },
+                        32,
+                    )),
+                )
+                .build()
+                .await
+                .expect("second service");
+            let after_restart: Result<Vec<u8>, _> =
+                proxy.call("SubmitDecision1", &(stale_approval,)).await;
+            assert!(after_restart.is_err());
+            assert_eq!(first_calls.load(Ordering::SeqCst), 0);
+            assert_eq!(second_calls.load(Ordering::SeqCst), 0);
 
-        let activity: Vec<u8> = proxy
-            .call(
-                "ReadActivity1",
-                &(SHELL_PROTOCOL_VERSION, false, 0_u64, 16_u16),
-            )
-            .expect("fresh service activity");
-        assert_eq!(activity, b"[]");
+            let activity: Vec<u8> = proxy
+                .call(
+                    "ReadActivity1",
+                    &(SHELL_PROTOCOL_VERSION, false, 0_u64, 16_u16),
+                )
+                .await
+                .expect("fresh service activity");
+            assert_eq!(activity, b"[]");
+        })
     }
 
     #[test]
     fn session_bus_loss_starts_nothing() {
-        let (bus, address) = test_bus();
-        let client = zbus::blocking::connection::Builder::address(address.as_str())
-            .expect("client address")
-            .build()
-            .expect("client");
-        let calls = Arc::new(AtomicUsize::new(0));
-        let _service = zbus::blocking::connection::Builder::address(address.as_str())
-            .expect("service address")
-            .name(SHELL_BUS_NAME)
-            .expect("service name")
-            .serve_at(
-                SHELL_OBJECT_PATH,
-                ShellBusService::new(ShellDiagnosticService::new(
-                    CountingExecutor {
-                        calls: Arc::clone(&calls),
-                    },
-                    41,
-                )),
-            )
-            .expect("serve")
-            .build()
-            .expect("service");
-        let proxy =
-            zbus::blocking::Proxy::new(&client, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
-                .expect("proxy");
-        let awaiting: Vec<u8> = proxy
-            .call("StartSystemUname1", &(SHELL_PROTOCOL_VERSION,))
-            .expect("start");
-        let envelope: serde_json::Value = serde_json::from_slice(&awaiting).expect("envelope");
-        let approval = decision_bytes(&envelope["preview"], "approve_once");
+        async_io::block_on(async {
+            let (bus, address) = test_bus();
+            let client = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .expect("client");
+            let calls = Arc::new(AtomicUsize::new(0));
+            let _service = zbus::connection::Builder::address(address.as_str())
+                .name(SHELL_BUS_NAME)
+                .serve_at(
+                    SHELL_OBJECT_PATH,
+                    ShellBusService::new(ShellDiagnosticService::new(
+                        CountingExecutor {
+                            calls: Arc::clone(&calls),
+                        },
+                        41,
+                    )),
+                )
+                .build()
+                .await
+                .expect("service");
+            let proxy =
+                zbus::Proxy::new(&client, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                    .await
+                    .expect("proxy");
+            let awaiting: Vec<u8> = proxy
+                .call("StartSystemUname1", &(SHELL_PROTOCOL_VERSION,))
+                .await
+                .expect("start");
+            let envelope: serde_json::Value = serde_json::from_slice(&awaiting).expect("envelope");
+            let approval = decision_bytes(&envelope["preview"], "approve_once");
 
-        drop(bus);
-        let after_bus_loss: Result<Vec<u8>, _> = proxy.call("SubmitDecision1", &(approval,));
-        assert!(after_bus_loss.is_err());
-        assert_eq!(calls.load(Ordering::SeqCst), 0);
+            drop(bus);
+            let after_bus_loss: Result<Vec<u8>, _> =
+                proxy.call("SubmitDecision1", &(approval,)).await;
+            assert!(after_bus_loss.is_err());
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
+        })
     }
 }

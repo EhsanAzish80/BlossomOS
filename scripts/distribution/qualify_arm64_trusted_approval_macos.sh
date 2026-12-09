@@ -5,6 +5,12 @@ repo=$(cd "$(dirname "$0")/../.." && pwd -P)
 image=${1:-"$repo/.local-arm64-trusted-approval/image/blossom-os-arm64-development.qcow2"}
 state=${BLOSSOM_ARM64_TRUSTED_APPROVAL_STATE:-"$repo/.local-arm64-trusted-approval/qualification"}
 
+expected_compositor=${BLOSSOM_ARM64_COMPOSITOR:-hyprland}
+case "$expected_compositor" in
+  hyprland|labwc) ;;
+  *) echo "error: unknown ARM64 compositor: $expected_compositor" >&2; exit 2 ;;
+esac
+
 if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
   echo "error: this qualification requires an Apple-silicon Mac" >&2
   exit 2
@@ -62,4 +68,10 @@ grep -q '^BLOSSOM_ARM64_TRUSTED_APPROVAL_READY session_active=yes self_approval=
   echo "error: ARM64 trusted approval qualification failed; serial log: $serial" >&2
   exit 1
 }
+if [[ $expected_compositor == labwc ]]; then
+  grep -Eq '^BLOSSOM_ARM64_DESKTOP_READY compositor=labwc display=[0-9]+x[0-9]+@[0-9.]+ top_bar=pixel_delta dock=pixel_delta background=pixel_delta$' "$result" || {
+    echo "error: required labwc desktop result missing; serial log: $serial" >&2
+    exit 1
+  }
+fi
 echo "ARM64 trusted approval automation passed."

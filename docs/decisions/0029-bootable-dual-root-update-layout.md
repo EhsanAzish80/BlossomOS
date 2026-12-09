@@ -108,6 +108,80 @@ repair. It can select only a verified slot belonging to that installation. An
 attached device or label proves only that recovery media is present; physical
 bootability remains a separate observed qualification gate.
 
+Before its first filesystem format, the installer requires exactly four
+unmounted direct partition leaves beneath the held GPT disk. It checks their
+role, partition type, size, distinct GUIDs and device numbers, opens all four
+block devices, compares each descriptor's kernel device number, then repeats
+the full topology observation. Format and mount subprocesses receive the
+selected descriptor by inheritance. If the observed map changes, formatting
+does not start. This source path still requires a disposable installation
+gate before any hardware claim.
+
+The installer copies the fixed account and locale files relative to held source
+and destination directories. Regular files are replaced after byte comparison,
+metadata preservation and a file flush. Directory changes are flushed before
+returning, including removal when a source setting is absent. A failed sync
+leaves the target incomplete and requires a full retry before selection.
+
+The installer records the fresh GPT disk GUID and one partition GUID plus
+filesystem UUID for each of the ESP, root A, root B and state. It compares
+the parent and all four observed device numbers to the block devices held
+open during installation. The checked filesystem UUIDs also supply fstab
+and the UKI root arguments. Before completion it re-observes the layout and
+publishes the canonical, owner-only marker once under a verified mount of
+the state filesystem at `/state/blossom-installation.json`. Both roots mount
+that state filesystem at the same path.
+
+The marker can detect mismatch against a fresh observed layout. A complete
+clone can duplicate every ID and the marker. Recovery still requires
+independent installation selection, artifact verification, and rejection
+of ambiguous devices. The current automated coverage uses synthetic
+inventories and local regular files. A physical install, dual-root boot and
+verified recovery remain open gates.
+
+### Read-only observation of a normal boot
+
+The [boot observer](../../scripts/distribution/physical_boot_observation.py)
+compares a fresh whole-device inventory against the state marker, then
+compares the observed root, state and ESP device numbers against the mounts
+in the caller's namespace. It cross-checks the generated kernel command
+line and systemd-boot's selected entry and ESP partition GUID. Its caller
+provides trusted open directories and the complete inventory. It samples
+the kernel/firmware evidence twice and rejects disagreement, cloned IDs,
+overmounted roots, ambiguous mounts and unrecognized entries. Boot-counted
+trial entries currently require separate handling.
+
+The present gate uses synthetic device inventories and regular-file fixtures
+for both slots. The result names the observed slot. Deployment signature
+verification and service health are reported as unverified and unmeasured.
+The local candidate packages a read-only administrative command,
+`blossom-boot-observe`. It takes no arguments and reads the running system's
+mounts, state marker, EFI variables and size-limited block inventory. A
+coherent normal boot reports the slot; unavailable or inconsistent evidence
+returns an unverified result and exit status 1. Its public output omits
+installation identifiers. The command cannot activate or promote a slot.
+
+### Offline streaming evidence boundary
+
+The evidence verifier in [streaming_update.py](../../scripts/distribution/streaming_update.py)
+accepts a pre-opened bundle directory and a separately trusted SSH signer
+policy. The fixture channel is `evidence`, with the signed format identifier
+`dual-root-uki-v1`. The canonical metadata binds the inactive slot, sequence,
+expiry, version and the separate byte lengths and SHA-256 digests of
+`root.img` and `slot.efi`. The Ed25519 test keys are generated at test
+time and discarded. Production key enrollment and the release channel remain
+open.
+
+Preparation hashes both open regular files in chunks of at most 1 MiB. The
+consumer must supply the current confirmed slot, sequence and time again when
+staging. Staging consumes the preparation, copies and hashes from the held
+descriptors, synchronizes the outputs, and verifies their bytes by reading
+them back. Its only output targets are empty, unlinked, owner-private regular
+file descriptors supplied by the caller. A verification failure invalidates
+both scratch outputs. Physical block-device selection, filesystem/UKI
+compatibility, slot identity synchronization, trial boot, and power-loss
+recovery require separate qualification.
+
 ## Alternatives considered
 
 ### Btrfs snapshots

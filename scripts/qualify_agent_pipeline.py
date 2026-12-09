@@ -510,16 +510,27 @@ def main() -> int:
     parser.add_argument("--ledger", type=Path, required=True)
     parser.add_argument("--commit", required=True)
     arguments = parser.parse_args()
-    identity = load_identity(
-        arguments.profile,
-        arguments.receipt,
-        arguments.qualification_provider,
-        arguments.commit,
-    )
-    _, activity_cursor = read_complete_activity(0, time.monotonic() + CALL_TIMEOUT_SECONDS)
     sequence = 1
     if arguments.ledger.exists():
-        sequence += sum(1 for _ in arguments.ledger.open(encoding="utf-8"))
+        with arguments.ledger.open(encoding="utf-8") as ledger:
+            sequence += sum(1 for _ in ledger)
+    identity = {}
+    stage = "package_identity"
+    started = time.monotonic()
+    try:
+        identity = load_identity(arguments.profile, arguments.receipt,
+                                 arguments.qualification_provider, arguments.commit)
+        stage = "initial_activity"
+        # The case deadline bounds an individual model turn. Inspecting an
+        # existing activity stream is a separate preflight with its own bound.
+        _, activity_cursor = read_complete_activity(0, started + 30)
+    except Exception:
+        append_ledger(arguments.ledger, {
+            "sequence": sequence, **identity, "kind": "preflight_blocked",
+            "status": "blocked", "reason": stage,
+            "elapsed_ms": round((time.monotonic() - started) * 1000),
+        })
+        return 1
     for case in CASES:
         entry = {"sequence": sequence, **identity, "case": case}
         sequence += 1

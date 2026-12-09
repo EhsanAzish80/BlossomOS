@@ -1,0 +1,10 @@
+[terminal]
+vt = 1
+
+[initial_session]
+command = "/usr/bin/labwc -C /usr/share/blossom-os/labwc"
+user = "blossom"
+
+[default_session]
+command = "/usr/bin/cage -- /usr/bin/regreet"
+user = "greeter"
