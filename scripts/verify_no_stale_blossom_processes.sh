@@ -12,7 +12,7 @@ for process in "$proc_root"/[0-9]*; do
 
   case "$executable" in
     *blossom*" (deleted)"|*/quickshell\ \(deleted\))
-      printf 'stale Blossom process: pid=%s exe=%s\n' "$pid" "$executable" >&2
+      printf 'stale Blossom process: pid=%s (deleted)\n' "$pid" >&2
       found=1
       ;;
   esac

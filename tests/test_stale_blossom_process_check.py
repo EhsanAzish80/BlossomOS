@@ -57,6 +57,7 @@ class StaleProcessCheckTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 1)
         self.assertIn("pid=12", result.stderr)
+        self.assertNotIn("/usr/", result.stderr)
         self.assertIn("(deleted)", result.stderr)
 
     def test_deleted_lock_quickshell_fails(self) -> None:

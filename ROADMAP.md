@@ -581,16 +581,18 @@ Verified on the single-output ARM64 guest with the follow-up shell packages. The
 
 ### 12.3 Applications catalogue
 
-- [ ] Applications panel backed by broker discovery: every installed app's icon
+- [x] Applications panel backed by broker discovery: every installed app's icon
   and name, search using command-bar routing, launch by opaque row ID.
-- [ ] Row IDs bound to a catalogue generation; a rescan (for example after
+- [x] Row IDs bound to a catalogue generation; a rescan (for example after
   installing Chrome) reloads the panel and stale IDs fail closed.
-- [ ] Bounded catalogue (512 entries); system entries first, user-installed
+- [x] Bounded catalogue (512 entries); system entries first, user-installed
   entries labelled; icons resolved by theme name only, never by path.
+
+The installed ARM64 broker and shell passed the [catalogue checks](docs/DAILY_DESKTOP_ARM64.md). The grid lists supported desktop entries within the discovery limits.
 
 ### 12.4 Settings v1
 
-- [ ] Settings app in Petal with a sidebar and search.
+- [x] Settings app in Petal with a sidebar and search on the installed ARM64 desktop.
 - [ ] Appearance: wallpaper picker, light/dark apps, accent preview, text size.
 - [ ] Date & time: timezone, automatic time (NTP), 24-hour clock, date format,
   via `timedated`. Timezone persists across slots.

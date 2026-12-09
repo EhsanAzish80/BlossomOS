@@ -4,10 +4,10 @@ Blossom OS is an open-source, local-first, agent-native Linux desktop project.
 It explores how a desktop agent can be useful without receiving ambient
 authority over the computer.
 
-The target system combines Arch Linux, Hyprland, a Blossom-owned Quickshell
-interface, replaceable local model providers, typed capabilities, explicit
-approval, sandboxed execution, minimal privilege, verification, and
-content-minimized audit.
+Blossom combines Arch Linux, a Quickshell desktop and local model providers
+with typed capabilities, per-request approval, verification and a
+content-minimized audit log. Phase 12 desktop work uses labwc. The default
+development image still selects Hyprland. [Compositor decision](docs/decisions/0037-labwc-stacking-compositor.md)
 
 > [!WARNING]
 > Blossom OS is pre-alpha research software. It is not a supported operating
@@ -15,7 +15,11 @@ content-minimized audit.
 
 ## Current status
 
-Phases 0 through 10 are complete at their separately reviewed boundaries.
+Phases 0–8 passed their recorded exit gates. Phase 9 reopened when review
+found that its update exercise used file-backed slots. Booting an updated
+inactive root, confirming its health and automatically falling back after a
+failed trial still need a two-root UEFI test. [Update layout](docs/decisions/0029-bootable-dual-root-update-layout.md)
+
 Phase 11 is active with one exact physical-device qualification boundary and a
 fail-closed physical installer. A first installation and console boot have been
 observed, but desktop startup, the hardware matrix, rollback, and recovery are
@@ -44,8 +48,9 @@ documented slices. The Phase 9 installer is an evidence-only VM path; these
 results are not public-release, broad-hardware, physical-device, or daily-use
 claims.
 
-See the [roadmap](ROADMAP.md) for completion gates and the
-[documentation hub](docs/README.md) for evidence and architecture decisions.
+The ARM64 labwc guest has passed the single-display window-management gate.
+The installed-package fast loop also covers the Applications catalogue and
+Settings. [Using the desktop](docs/USING_THE_DESKTOP.md) · [Local package checks](docs/DAILY_DESKTOP_ARM64.md) · [Roadmap](ROADMAP.md)
 
 ## What it can do today
 
