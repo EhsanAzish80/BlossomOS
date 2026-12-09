@@ -564,9 +564,10 @@ The ARM64 labwc choice and its qualification boundaries are recorded in [ADR-003
   grouped in fours) from the Petal components board.
 - [ ] "Dark shell, light apps": a Petal light GTK and Qt theme, Petal cursor and
   icon theme for apps, Petal-styled notifications.
-- [ ] Ship a Firefox `policies.json`: no telemetry, no studies, no Pocket, no
-  first-run or post-update pages, no default-browser check, a privacy-respecting
-  default search engine.
+- [x] Ship a Firefox `policies.json` with telemetry and studies disabled, first-run
+  and post-update pages suppressed, default-browser checks disabled, search
+  suggestions off and DuckDuckGo selected. Firefox 161.0.1 has no active
+  `DisablePocket` policy handler. The installed browser displayed all seven policies. [Package checks](docs/DAILY_DESKTOP_ARM64.md)
 
 ### 12.2 Window management
 

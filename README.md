@@ -54,10 +54,12 @@ Settings. [Using the desktop](docs/USING_THE_DESKTOP.md) · [Local package check
 
 ## What it can do today
 
-Blossom's agent currently performs exactly one action end to end: **creating a
-new file inside a workspace folder**. The model proposes a file name and its
-content; you see the exact name and content, approve once, and Blossom writes
-the file, verifies it, and records the outcome.
+The daily desktop accepts an exact request such as `create notes.txt containing hello`.
+It parses the filename and content locally and shows them in a separate approval
+window. After one authenticated approval, Blossom creates the workspace file,
+verifies its contents and records the outcome. The default broker keeps
+model routing disabled. The qualification package can enable model proposals
+for the same single-file action. [Installed desktop checks](docs/DAILY_DESKTOP_ARM64.md)
 
 That loop passes automated tests with a stand-in (fixture) model provider. It
 also passed 20 consecutive real-model runs from a freshly built ARM64 image:
@@ -102,13 +104,12 @@ input, and model-proposed actions can never be allowed automatically.
   inputs on macOS and Linux with no crashes. That shows malformed input does
   not crash this boundary; it does **not** show that the system is secure.
 - There has been **no independent security review**.
-- Self-approval without authentication is proven to fail closed; the
-  interactive password path is pending manual verification. The remaining
-  check is maintained in
-  [trusted approval manual evidence](docs/TRUSTED_APPROVAL_MANUAL_EVIDENCE.md).
-  Overlay phishing and same-user authentication-agent substitution remain
-  documented risks; see
-  [ADR-0034](docs/decisions/0034-trusted-approval-authentication.md).
+- One tester saw the graphical password prompt and completed a workspace
+  creation. The earlier preview obscured a mistaken model proposal. A later
+  installed-package gate reproduced the original typed request, verified all
+  35 requested bytes and passed eight real PAM cases. The full human-run
+  checklist is still incomplete. Overlay phishing and same-user agent
+  substitution remain risks. [Manual observations](docs/TRUSTED_APPROVAL_MANUAL_EVIDENCE.md) · [Package evidence](docs/EXACT_EFFECT_INSTALLED_PACKAGE_EVIDENCE.md) · [ADR-0034](docs/decisions/0034-trusted-approval-authentication.md)
 
 Security researchers are welcome to try to break these boundaries. Please
 report findings through the [security policy](SECURITY.md).
