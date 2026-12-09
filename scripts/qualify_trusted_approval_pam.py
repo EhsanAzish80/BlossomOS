@@ -16,8 +16,6 @@ import signal
 import threading
 import time
 
-from gi.repository import Gio, GLib
-
 BUS_NAME = "org.blossomos.Shell1"
 OBJECT_PATH = "/org/blossomos/Shell1"
 INTERFACE = "org.blossomos.Shell1"
@@ -82,33 +80,72 @@ def read_activity(connection: Gio.DBusConnection, after: int, timeout: int) -> t
             return records, cursor
 
 
-def process_start_time(stat: str) -> int:
-    try:
-        return int(stat.rsplit(")", 1)[1].lstrip().split()[19])
-    except (IndexError, ValueError) as error:
-        raise QualificationError("could not parse compositor start time") from error
+def active_session(sessions: list[tuple[str, dict]]) -> tuple[str, int]:
+    eligible = [
+        (session_id, props["Leader"])
+        for session_id, props in sessions
+        if props["Active"] and not props["Remote"] and props["Class"] == "user"
+        and props["Type"] in {"wayland", "x11"} and props["State"] == "active"
+    ]
+    if len(eligible) != 1 or eligible[0][1] <= 0:
+        raise QualificationError("expected one active, local graphical session with a leader")
+    return eligible[0]
 
 
-def compositor_identity() -> tuple[int, int]:
-    matches: list[tuple[int, int]] = []
-    for entry in Path("/proc").iterdir():
+def graphical_session(uid: int) -> tuple[str, int]:
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    def login_call(path, interface, method, arguments, signature):
+        return bus.call_sync(
+            "org.freedesktop.login1", path, interface, method, arguments,
+            GLib.VariantType.new(signature), Gio.DBusCallFlags.NONE, 5000, None,
+        ).unpack()[0]
+
+    listed = login_call(
+        "/org/freedesktop/login1", "org.freedesktop.login1.Manager",
+        "ListSessions", None, "(a(susso))",
+    )
+    sessions = []
+    for session_id, owner, _, seat, path in listed:
+        if owner == uid and seat:
+            props = login_call(
+                path, "org.freedesktop.DBus.Properties", "GetAll",
+                GLib.Variant("(s)", ("org.freedesktop.login1.Session",)), "(a{sv})",
+            )
+            sessions.append((session_id, props))
+    return active_session(sessions)
+
+
+def proc_identity(entry: Path) -> tuple[int, int]:
+    # /proc stat's comm field may contain spaces and closing parentheses.
+    fields = (entry / "stat").read_text().rsplit(")", 1)[1].split()
+    return int(fields[1]), int(fields[19])
+
+
+def owns_session_process(entry: Path, uid: int, session_id: str) -> bool:
+    status = (entry / "status").read_text().splitlines()
+    real_uid = int(next(line for line in status if line.startswith("Uid:")).split()[1])
+    scopes = (entry / "cgroup").read_text().splitlines()
+    return real_uid == uid and any(line.endswith(f"/session-{session_id}.scope") for line in scopes)
+
+
+def session_process_identity(proc: Path, uid: int, session_id: str, leader: int) -> tuple[int, int]:
+    leader_entry = proc / str(leader)
+    if not owns_session_process(leader_entry, 0, session_id):
+        raise QualificationError("session leader owner or scope mismatch")
+    matches = []
+    for entry in proc.iterdir():
         if not entry.name.isdecimal():
             continue
         try:
-            executable = (entry / "exe").resolve(strict=True)
-            status = (entry / "status").read_text()
-            real_uid = int(next(line for line in status.splitlines() if line.startswith("Uid:" )).split()[1])
-            if executable != Path("/usr/bin/Hyprland") or real_uid != os.getuid():
+            parent, start_time = proc_identity(entry)
+            if parent != leader or not owns_session_process(entry, uid, session_id):
                 continue
-            first = (entry / "stat").read_text()
-            start_time = process_start_time(first)
-            second = (entry / "stat").read_text()
-            if process_start_time(second) == start_time:
+            if proc_identity(entry) == (parent, start_time):
                 matches.append((int(entry.name), start_time))
-        except (FileNotFoundError, PermissionError, StopIteration, ValueError):
+        except (FileNotFoundError, ProcessLookupError, PermissionError, IndexError, StopIteration, ValueError):
             continue
     if len(matches) != 1:
-        raise QualificationError(f"expected one compositor process, found {len(matches)}")
+        raise QualificationError(f"expected one stable session leader child, found {len(matches)}")
     return matches[0]
 
 
@@ -283,7 +320,9 @@ def main() -> int:
 
     connection = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     _, baseline = read_activity(connection, 0, 10)
-    compositor = compositor_identity()
+    uid = os.getuid()
+    session_id, leader = graphical_session(uid)
+    compositor = session_process_identity(Path("/proc"), uid, session_id, leader)
     response = "cancel" if args.case == "cooldown_reset" else args.case
     iterations = 2 if args.case == "repeated" else (4 if args.case == "rate_limit" else 1)
     request_ids: set[str] = set()
@@ -356,4 +395,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    from gi.repository import Gio, GLib
+
     raise SystemExit(main())

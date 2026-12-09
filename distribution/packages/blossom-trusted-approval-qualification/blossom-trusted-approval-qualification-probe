@@ -72,5 +72,17 @@ missing_result=$(as_blossom /usr/lib/blossom-os/probe-trusted-approval --case mi
 
 echo "$self_result"
 echo "$missing_result"
+echo "BLOSSOM_ARM64_POLICY_CASES self_approval=challenged missing_agent=challenged effects=0 executor_starts=0"
+compositor=$(cat /usr/share/blossom-os/image-compositor) || fail compositor-marker
+case "$compositor" in
+  labwc)
+    # Probe gets the user's real graphical environment through the user manager.
+    desktop=$(as_blossom timeout 30 systemd-run --user --wait --pipe --quiet --collect \
+      /usr/lib/blossom-os/probe-labwc-desktop) || fail labwc-desktop
+    echo "BLOSSOM_ARM64_DESKTOP_READY $desktop"
+    ;;
+  hyprland) ;; # Existing trusted-policy gate. The pipeline gate checks Hyprland's layers.
+  *) fail unknown-compositor ;;
+esac
 echo "BLOSSOM_ARM64_TRUSTED_APPROVAL_READY session_active=yes self_approval=challenged missing_agent=challenged effects=0 executor_starts=0 bypass=absent seconds=$((SECONDS - started))"
 systemctl poweroff
