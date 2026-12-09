@@ -1,6 +1,6 @@
 pkgname=blossom-shell
 pkgver=0.9.0
-pkgrel=9
+pkgrel=10
 pkgdesc='Blossom OS narrow desktop shell surface'
 arch=('x86_64' 'aarch64')
 license=('Apache-2.0' 'OFL-1.1')
@@ -91,6 +91,12 @@ package() {
     "$pkgdir/usr/share/blossom-os/labwc/environment"
   install -Dm0644 "$repo_root/system/shell/labwc/Petal/openbox-3/themerc" \
     "$pkgdir/usr/share/themes/Petal/openbox-3/themerc"
+  # labwc colors these shared XBM masks for focused and unfocused windows.
+  local button
+  for button in close iconify max max_toggled; do
+    install -m0644 "$repo_root/system/shell/labwc/Petal/openbox-3/$button.xbm" \
+      "$pkgdir/usr/share/themes/Petal/openbox-3/$button.xbm"
+  done
   install -Dm0644 "$repo_root/system/shell/packaging/blossom-lock.pam" \
     "$pkgdir/etc/pam.d/blossom-lock"
   install -Dm0755 "$repo_root/system/shell/packaging/blossom-lock-delay" \

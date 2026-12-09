@@ -1,5 +1,6 @@
 <?xml version="1.0"?>
 <labwc_config>
+  <placement><policy>center</policy></placement>
   <theme>
     <name>Petal</name>
     <cornerRadius>10</cornerRadius>
