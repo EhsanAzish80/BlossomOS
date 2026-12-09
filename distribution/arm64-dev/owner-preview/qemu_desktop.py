@@ -14,6 +14,8 @@ def desktop_command(options):
         "-device", "virtio-gpu-pci,edid=on,xres=1280,yres=800",
         "-device", "virtio-keyboard-pci", "-device", "virtio-tablet-pci",
         "-device", "virtio-rng-pci", "-nic", network,
-        "-audiodev", "coreaudio,id=audio0", "-device", "virtio-sound-pci,audiodev=audio0",
+        # The pinned ARM64 kernel includes snd_hda_intel and omits snd_virtio.
+        "-audiodev", "coreaudio,id=audio0", "-device", "ich9-intel-hda",
+        "-device", "hda-output,audiodev=audio0",
         "-serial", "none", "-monitor", "none", "-display", "cocoa,gl=off,zoom-to-fit=off",
     ]

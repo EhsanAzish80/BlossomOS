@@ -23,6 +23,13 @@ class OwnerVmLaunchTests(unittest.TestCase):
         for flag in ("-serial", "-monitor"):
             self.assertEqual(offline[offline.index(flag) + 1], "none")
 
+    def test_emulated_audio_matches_the_pinned_arm_kernel_and_is_output_only(self):
+        command = launcher.desktop_command([])
+        devices = [command[i+1] for i, arg in enumerate(command) if arg == "-device"]
+        self.assertIn("ich9-intel-hda", devices)
+        self.assertIn("hda-output,audiodev=audio0", devices)
+        self.assertFalse(any(dev.startswith(("virtio-sound", "hda-duplex", "hda-micro")) for dev in devices))
+
     def test_unknown_or_repeated_arguments_do_not_launch(self):
         for options in (["--network", "--network"], ["-drive"], ["--bridged"]):
             with self.subTest(options=options), self.assertRaises(ValueError):
