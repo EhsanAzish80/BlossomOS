@@ -1,6 +1,6 @@
 pkgname=blossom-trusted-approval-qualification
 pkgver=0.1.0
-pkgrel=4
+pkgrel=5
 pkgdesc='Blossom OS VM-only production-policy approval probe'
 arch=('aarch64')
 license=('Apache-2.0')

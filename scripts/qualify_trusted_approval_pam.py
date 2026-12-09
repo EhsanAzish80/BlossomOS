@@ -250,12 +250,14 @@ def start_request(connection: Gio.DBusConnection, name: str) -> dict:
     target = WORKSPACE / name
     target.unlink(missing_ok=True)
     payload = json.dumps(
-        {"version": PROTOCOL_VERSION, "prompt": f"Create {name} containing exactly: blossom pam gate."},
+        {"version": PROTOCOL_VERSION, "prompt": f"create {name} containing blossom pam gate."},
         separators=(",", ":"),
     ).encode()
     outcome = call_bytes(connection, "StartAgentTurn1", payload, 30)
     if outcome.get("status") != "awaiting_approval" or not isinstance(outcome.get("preview"), dict):
-        raise QualificationError("model turn did not produce an approval preview")
+        raise QualificationError("direct create did not produce an approval preview")
+    if outcome["preview"].get("proposal_source") != "parsed_directly":
+        raise QualificationError("unexpected approval source")
     return outcome["preview"]
 
 

@@ -2,10 +2,11 @@
 use blossom_core::executor::bubblewrap::BubblewrapExecutor;
 use blossom_core::{
     AgentTurnError, ApplicationCatalogue, ApplicationCatalogueQuery, BatterySummaryProvider,
-    BrokerCommandStore, CommandActivation, Executor, LocalApplication, SHELL_INTERFACE,
-    SHELL_PROTOCOL_VERSION, ShellClientRequest, ShellDiagnosticService, ShellPeerId, WorkspaceFile,
-    decode_command_activation, decode_command_query, decode_shell_agent_turn_request,
-    decode_shell_client_request, read_desktop_entry, route_command, suggest_commands,
+    BrokerCommandStore, CommandActivation, CommandRoute, CommandRow, DirectWorkspaceCreateParse,
+    Executor, LocalApplication, SHELL_INTERFACE, SHELL_PROTOCOL_VERSION, ShellClientRequest,
+    ShellDiagnosticService, ShellPeerId, WorkspaceFile, decode_command_activation,
+    decode_command_query, decode_shell_agent_turn_request, decode_shell_client_request,
+    parse_obvious_workspace_create, read_desktop_entry, route_command, suggest_commands,
 };
 #[cfg(feature = "production-dbus-service")]
 use blossom_core::{
@@ -34,6 +35,8 @@ const DBUS_PATH: &str = "/org/freedesktop/DBus";
 const DBUS_INTERFACE: &str = "org.freedesktop.DBus";
 const MAX_CATALOGUE_RESULT_BYTES: usize = 512 * 1024;
 const MAX_WIRE_RESULT_BYTES: usize = 32 * 1024;
+const MODEL_ROUTING_DISABLED: &str =
+    "Local model requests are disabled. You can open an app or use create NAME containing CONTENT.";
 
 #[derive(Default)]
 struct CommandBridgeState {
@@ -376,6 +379,7 @@ pub struct ShellBusService {
     handler: Arc<Mutex<Box<dyn ShellRequestHandler>>>,
     authorizer: Arc<Mutex<Box<dyn TrustedApprovalAuthorizer>>>,
     commands: Arc<Mutex<CommandBridgeState>>,
+    model_routing_enabled: bool,
 }
 
 impl ShellBusService {
@@ -391,7 +395,14 @@ impl ShellBusService {
             handler: Arc::new(Mutex::new(Box::new(handler))),
             authorizer: Arc::new(Mutex::new(Box::new(authorizer))),
             commands: Arc::new(Mutex::new(CommandBridgeState::default())),
+            model_routing_enabled: false,
         }
+    }
+
+    #[cfg(any(feature = "production-dbus-service", test))]
+    fn with_model_routing_enabled(mut self, enabled: bool) -> Self {
+        self.model_routing_enabled = enabled;
+        self
     }
 
     pub fn with_command_sources(
@@ -483,6 +494,7 @@ impl ShellBusService {
             commands.catalogue.applications(),
             &commands.workspace_files,
         );
+        let route = restrict_model_rows(route, self.model_routing_enabled);
         let rows = commands
             .store
             .replace(peer, &request.query, route)
@@ -535,6 +547,9 @@ impl ShellBusService {
                 let prompt = format!("create {} containing {}", proposal.name, proposal.content);
                 start_agent_from_command(&self.handler, peer, &prompt)
             }
+            CommandActivation::BeginAgentTurn { .. } if !self.model_routing_enabled => {
+                Err(model_routing_disabled())
+            }
             CommandActivation::BeginAgentTurn { prompt } => {
                 start_agent_from_command(&self.handler, peer, &prompt)
             }
@@ -557,6 +572,16 @@ impl ShellBusService {
             return Err(denied());
         }
         let peer = authenticated_peer(&header, connection).await?;
+        if !self.model_routing_enabled {
+            let request = decode_shell_agent_turn_request(&input).map_err(|_| denied())?;
+            match parse_obvious_workspace_create(&request.prompt) {
+                DirectWorkspaceCreateParse::Valid(_) => {}
+                DirectWorkspaceCreateParse::Invalid(_) => {
+                    return Err(handler_error(HandlerError::InvalidDirectRequest));
+                }
+                DirectWorkspaceCreateParse::NoMatch => return Err(model_routing_disabled()),
+            }
+        }
         self.handler
             .lock()
             .map_err(|_| failed())?
@@ -765,6 +790,26 @@ fn now_ms() -> u64 {
         .map_or(0, |duration| {
             duration.as_millis().try_into().unwrap_or(u64::MAX)
         })
+}
+
+fn restrict_model_rows(mut route: CommandRoute, enabled: bool) -> CommandRoute {
+    if enabled || route.rows.is_empty() {
+        return route;
+    }
+    route
+        .rows
+        .retain(|row| !matches!(row, CommandRow::AskBlossom { .. }));
+    if route.rows.is_empty() {
+        route.rows.push(CommandRow::Unsupported {
+            message: MODEL_ROUTING_DISABLED,
+        });
+    }
+    route.selected_index = Some(0);
+    route
+}
+
+fn model_routing_disabled() -> zbus::fdo::Error {
+    zbus::fdo::Error::AccessDenied(MODEL_ROUTING_DISABLED.into())
 }
 
 fn denied() -> zbus::fdo::Error {
@@ -1000,8 +1045,16 @@ pub fn run_production() -> Result<(), ShellProcessError> {
         NetworkManagerConnectivityProvider,
         u64::from_ne_bytes(nonce),
     )
-    .with_agent_turn_provider(InstalledGatewayAgentProvider)
     .with_agent_workspace(workspace);
+    // Only the system-managed broker's qualification drop-in opts in. Its
+    // session D-Bus clients cannot pass this switch in a request.
+    let model_routing_enabled =
+        std::env::var("BLOSSOM_MODEL_ROUTING").as_deref() == Ok("qualification-v1");
+    let service = if model_routing_enabled {
+        service.with_agent_turn_provider(InstalledGatewayAgentProvider)
+    } else {
+        service
+    };
     let application_directories = vec![
         (
             std::path::PathBuf::from("/usr/local/share/applications"),
@@ -1030,6 +1083,7 @@ pub fn run_production() -> Result<(), ShellProcessError> {
     )
     .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
     let interface = ShellBusService::with_authorizer(service, PolkitTrustedApproval::default())
+        .with_model_routing_enabled(model_routing_enabled)
         .with_command_sources(applications, Vec::new());
     let handler = interface.shared_handler();
     let commands = interface.shared_commands();
@@ -1197,6 +1251,105 @@ mod tests {
     }
 
     #[test]
+    fn default_routes_preserve_local_matches_and_empty_state() {
+        assert!(
+            restrict_model_rows(route_command("", &[], &[]), false)
+                .rows
+                .is_empty()
+        );
+        let route = || {
+            route_command(
+                "notes",
+                &[],
+                &[WorkspaceFile {
+                    relative_path: "notes.txt".into(),
+                    display_name: "notes".into(),
+                }],
+            )
+        };
+        let default = restrict_model_rows(route(), false);
+        assert!(matches!(
+            default.rows.as_slice(),
+            [CommandRow::OpenWorkspaceFile(_)]
+        ));
+        assert!(matches!(
+            restrict_model_rows(route(), true).rows.last(),
+            Some(CommandRow::AskBlossom { .. })
+        ));
+        let unknown = restrict_model_rows(route_command("organize my downloads", &[], &[]), false);
+        assert!(
+            matches!(unknown.rows.as_slice(), [CommandRow::Unsupported { message }] if *message == MODEL_ROUTING_DISABLED)
+        );
+    }
+
+    #[test]
+    fn default_bus_allows_exact_create_only_and_still_requires_authentication() {
+        let (_bus, address) = test_bus();
+        let workspace = std::env::temp_dir().join(format!(
+            "blossom-default-routing-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        std::fs::create_dir(&workspace).unwrap();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let handler = ShellDiagnosticService::new(
+            CountingExecutor {
+                calls: Arc::clone(&calls),
+            },
+            49,
+        )
+        .with_agent_workspace(workspace.to_str().unwrap().into());
+        let _service = zbus::blocking::connection::Builder::address(address.as_str())
+            .unwrap()
+            .name(SHELL_BUS_NAME)
+            .unwrap()
+            .serve_at(SHELL_OBJECT_PATH, ShellBusService::new(handler))
+            .unwrap()
+            .build()
+            .unwrap();
+        let client = zbus::blocking::connection::Builder::address(address.as_str())
+            .unwrap()
+            .build()
+            .unwrap();
+        let proxy =
+            zbus::blocking::Proxy::new(&client, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                .unwrap();
+        let turn = |prompt: &str| -> Result<Vec<u8>, zbus::Error> {
+            let bytes =
+                serde_json::to_vec(&serde_json::json!({"version": 1, "prompt": prompt})).unwrap();
+            proxy.call("StartAgentTurn1", &(bytes,))
+        };
+        for prompt in [
+            "organize my downloads",
+            blossom_core::shell_service::INDIRECT_VALID_PROMPT,
+        ] {
+            assert!(
+                turn(prompt)
+                    .unwrap_err()
+                    .to_string()
+                    .contains(MODEL_ROUTING_DISABLED)
+            );
+        }
+        assert!(
+            turn("create ../escape containing hi")
+                .unwrap_err()
+                .to_string()
+                .contains("InvalidArgs")
+        );
+        let preview: serde_json::Value =
+            serde_json::from_slice(&turn("create notes.txt containing hi").unwrap()).unwrap();
+        assert_eq!(preview["status"], "awaiting_approval");
+        assert_eq!(preview["preview"]["proposal_source"], "parsed_directly");
+        assert_eq!(preview["preview"]["content"], "hi");
+        let approve = decision_bytes(&preview["preview"], "approve_once");
+        let denied: Result<Vec<u8>, _> = proxy.call("SubmitDecision1", &(approve,));
+        assert!(denied.is_err());
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        assert!(!workspace.join("notes.txt").exists());
+        std::fs::remove_dir(workspace).unwrap();
+    }
+
+    #[test]
     fn derives_real_peer_and_exports_only_closed_versioned_surface() {
         let (_bus, address) = test_bus();
         let client = zbus::blocking::connection::Builder::address(address.as_str())
@@ -1221,7 +1374,7 @@ mod tests {
                     agent_calls: Arc::clone(&agent_calls),
                     disconnects: Arc::new(AtomicUsize::new(0)),
                     expected_peer: sender,
-                }).with_command_sources(vec![blossom_core::parse_desktop_entry(
+                }).with_model_routing_enabled(true).with_command_sources(vec![blossom_core::parse_desktop_entry(
                     "checked.desktop", std::path::Path::new("/usr/share/applications/checked.desktop"),
                     b"[Desktop Entry]\nType=Application\nName=Checked app\nIcon=checked\nExec=/usr/bin/true\n",
                     blossom_core::ApplicationOrigin::System,"en","Blossom",|s|Some(s.into()),

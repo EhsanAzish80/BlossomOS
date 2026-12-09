@@ -224,16 +224,34 @@ pub fn serve() -> io::Result<()> {
     let path = account.dir.join(".local/share/applications");
     let mut input = stdin.lock();
     let mut output = io::BufWriter::new(stdout.lock());
+    serve_request(&path, &mut input, &mut output)
+}
+
+fn serve_request(path: &Path, mut input: impl Read, output: &mut impl Write) -> io::Result<()> {
     let mut op = [0];
-    input.read_exact(&mut op)?;
+    if input.read(&mut op)? == 0 {
+        return Ok(());
+    }
     match op[0] {
-        WATCH => watch(&path, &mut output),
+        WATCH => match watch(path, output) {
+            // The subscriber owns this stream's lifetime. Its normal exit,
+            // e.g. a broker restart, ends an otherwise successful watch.
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::BrokenPipe | io::ErrorKind::ConnectionReset
+                ) =>
+            {
+                Ok(())
+            }
+            result => result,
+        },
         READ => {
             let name = name_from(&mut input)?;
-            let dir = open_directory(&path)?;
+            let dir = open_directory(path)?;
             let bytes = entry(&dir, &name)?;
-            write_identity(&mut output, identity(&dir)?)?;
-            write_bytes(&mut output, &bytes)?;
+            write_identity(output, identity(&dir)?)?;
+            write_bytes(output, &bytes)?;
             output.flush()
         }
         _ => Err(invalid()),
@@ -388,6 +406,29 @@ mod tests {
             getsockopt(&socket, SendTimeout).unwrap().num_milliseconds(),
             2000
         );
+    }
+
+    #[test]
+    fn watch_peer_shutdown_succeeds_but_other_io_and_incomplete_requests_fail() {
+        let unavailable = Path::new("/nonexistent/blossom-application-reader-test");
+        let (mut writer, peer) = UnixStream::pair().unwrap();
+        drop(peer);
+        serve_request(unavailable, &[WATCH][..], &mut writer).unwrap();
+        serve_request(unavailable, io::empty(), &mut writer).unwrap();
+        for invalid in [&[0][..], &[READ], &[READ, 0, 4, b'a']] {
+            assert!(serve_request(unavailable, invalid, &mut io::sink()).is_err());
+        }
+        struct FailedOutput;
+        impl Write for FailedOutput {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::Error::from(io::ErrorKind::PermissionDenied))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let error = serve_request(unavailable, &[WATCH][..], &mut FailedOutput).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
     }
 
     #[test]

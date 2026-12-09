@@ -15,7 +15,7 @@ For example, enter `create notes.txt containing Interview at 10` in the command 
 
 In the separate approval window, compare **You asked** with **Blossom will**. For this example, the destination should end in `Workspace/notes.txt` and the complete file contents should read `Interview at 10`. Choose **Deny** if either differs. To proceed, choose **Approve once** and enter your own Blossom account password in the separate authentication dialog. A rejection or expired preview ends that attempt. Start a fresh request if you still want the file. After **Completed and verified**, open **Files → Workspace** to inspect it. An existing file with the same name is preserved. [Installed exact-effect check](EXACT_EFFECT_INSTALLED_PACKAGE_EVIDENCE.md)
 
-The **Ask Blossom** row takes a different route. On an image with the model enabled, selecting it sends the request to the local model. Typing alone leaves the model idle. A model-generated proposal still goes through the separate approval window. The current agent action is creating one file. For ordinary browsing, editing or moving files yourself, use the file manager and editor.
+The default desktop offers local app launch and directly parsed file creation. On a qualification image with model routing enabled, selecting **Ask Blossom** sends the request to the local model. Typing alone leaves the model idle. A model-generated proposal still goes through the separate approval window. The current agent action is creating one file. For ordinary browsing, editing or moving files yourself, use the file manager and editor.
 
 ## Change desktop settings
 

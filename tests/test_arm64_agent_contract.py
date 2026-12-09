@@ -189,6 +189,19 @@ class Arm64AgentContractTests(unittest.TestCase):
         self.assertIn(qualification_copy, builder)
         self.assertGreaterEqual(builder.count('if [[ "$mode" == vm-qualification ]]'), 3)
 
+    def test_only_the_model_qualification_package_enables_model_routing(self):
+        packages = ROOT / "distribution/packages"
+        config = "50-model-routing.conf"
+        qualification = (packages / "blossom-qualification" / "PKGBUILD").read_text()
+        self.assertIn("systemd/system/blossom-shell-broker@.service.d/" + config, qualification)
+        self.assertEqual((packages / "blossom-qualification" / config).read_text().splitlines(),
+                         ["[Service]", "Environment=BLOSSOM_MODEL_ROUTING=qualification-v1"])
+        for pkgbuild in packages.glob("*/PKGBUILD"):
+            if pkgbuild.parent.name != "blossom-qualification":
+                self.assertNotIn(config, pkgbuild.read_text(), pkgbuild)
+                self.assertNotIn("BLOSSOM_MODEL_ROUTING", pkgbuild.read_text(), pkgbuild)
+        self.assertNotIn("BLOSSOM_MODEL_ROUTING", (ROOT / "system/shell/packaging/blossom-shell-broker@.service").read_text())
+
     def test_gateway_accepts_the_closed_profiles_available_on_this_architecture(self):
         gateway = (ROOT / "system/model-gateway/src/lib.rs").read_text()
         self.assertIn(".map(production_provider_profile)", gateway)
