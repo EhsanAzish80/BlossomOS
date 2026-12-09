@@ -19,7 +19,10 @@ ShellRoot {
     property bool installerOpened: false
     property string installerFeedback: ""
     property string powerAction: ""
+    readonly property bool approvalBusy: ["waiting", "submitting", "cancelling"].includes(BlossomBroker.state)
+    property var dockWindowMenuOwner: null
     property var dockWindowTarget: null
+    onDockWindowTargetChanged: if (dockWindowTarget === null) dockWindowMenuOwner = null
     property real dockWindowMenuX: 0
     property string clockText: Qt.formatDateTime(new Date(), "ddd HH:mm")
     // QEMU Cocoa can briefly publish the same virtio scanout twice while
@@ -318,6 +321,10 @@ ShellRoot {
         model: root.desktopScreens
         PanelWindow {
             id: dock
+            Component.onDestruction: {
+                if (root.dockWindowMenuOwner === dock)
+                    root.dockWindowTarget = null
+            }
             required property var modelData
             screen: modelData
             anchors { bottom: true }
@@ -353,7 +360,10 @@ ShellRoot {
                             required property var modelData
                             toplevel: modelData
                             onMenuRequested: {
+                                if (root.approvalBusy)
+                                    return
                                 root.dockWindowMenuX = openWindows.x + x + width / 2
+                                root.dockWindowMenuOwner = dock
                                 root.dockWindowTarget = modelData
                             }
                         }
@@ -363,23 +373,38 @@ ShellRoot {
                     Item { Layout.fillWidth: true }
                 }
             }
-            PopupWindow {
-                anchor.window: dock
-                anchor.rect.x: Math.max(8, Math.min(dock.width - width - 8,
-                    root.dockWindowMenuX - width / 2))
-                anchor.rect.y: -height - 10
-                width: 226
-                height: 94
-                visible: root.dockWindowTarget !== null
-                grabFocus: true
+            // A layer-shell window publishes its Qt Quick tree through AT-SPI.
+            // Keep this below the approval cue and dismiss on outside clicks.
+            PanelWindow {
+                id: dockMenu
+                screen: dock.screen
+                anchors { top: true; bottom: true; left: true; right: true }
+                exclusionMode: ExclusionMode.Ignore
+                exclusiveZone: 0
+                WlrLayershell.layer: WlrLayer.Top
+                WlrLayershell.namespace: "blossom-window-menu"
+                WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+                visible: root.dockWindowTarget !== null && root.dockWindowMenuOwner === dock && !root.approvalBusy
                 color: "transparent"
                 onVisibleChanged: {
                     if (visible)
                         minimizeWindowItem.forceActiveFocus(Qt.PopupFocusReason)
                 }
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.AllButtons
+                    onPressed: root.dockWindowTarget = null
+                }
                 Rectangle {
                     id: dockWindowMenuSurface
-                    anchors.fill: parent
+                    width: 226
+                    height: 94
+                    x: Math.max(8, Math.min(dockMenu.width - width - 8,
+                        (dockMenu.width - dock.width) / 2 + root.dockWindowMenuX - width / 2))
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: dock.margins.bottom + dock.height + 10
+                    Accessible.role: Accessible.PopupMenu
+                    Accessible.name: "Window controls"
                     radius: Theme.radiusControl
                     color: Theme.panelFill
                     border { color: Theme.lineStrong; width: 1 }

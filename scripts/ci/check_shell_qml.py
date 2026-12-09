@@ -173,6 +173,13 @@ def main() -> None:
             "dock window menu must remain compact")
     require("Accessible.role: Accessible.MenuItem" in menu_item,
             "context-menu rows must expose their menu role to AT-SPI")
+    require("visible: root.dockWindowTarget !== null && root.dockWindowMenuOwner === dock && !root.approvalBusy" in shell
+            and "if (root.approvalBusy)" in shell,
+            "dock menu must never open or hold keyboard focus during approval")
+    require(re.search(r'PanelWindow\s*\{\s*id:\s*dockMenu\b', shell) is not None
+            and "Accessible.role: Accessible.PopupMenu" in shell
+            and 'Accessible.name: "Window controls"' in shell,
+            "dock menu needs an AT-SPI-visible window and a named menu container")
     for required in (
         "Qt.Key_Down",
         "Qt.Key_Up",
