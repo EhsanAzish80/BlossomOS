@@ -108,6 +108,30 @@ repair. It can select only a verified slot belonging to that installation. An
 attached device or label proves only that recovery media is present; physical
 bootability remains a separate observed qualification gate.
 
+Before its first filesystem format, the installer requires exactly four
+unmounted direct partition leaves beneath the held GPT disk. It checks their
+role, partition type, size, distinct GUIDs and device numbers, opens all four
+block devices, compares each descriptor's kernel device number, then repeats
+the full topology observation. Format and mount subprocesses receive the
+selected descriptor by inheritance. If the observed map changes, formatting
+does not start. This source path still requires a disposable installation
+gate before any hardware claim.
+
+The installer records the fresh GPT disk GUID and one partition GUID plus
+filesystem UUID for each of the ESP, root A, root B and state. It compares
+the parent and all four observed device numbers to the block devices held
+open during installation. The checked filesystem UUIDs also supply fstab
+and the UKI root arguments. Before completion it re-observes the layout and
+publishes the canonical, owner-only marker once under a verified mount of
+the state filesystem at `/state/blossom-installation.json`. Both roots mount
+that state filesystem at the same path.
+
+The marker can detect mismatch against a fresh observed layout. A complete
+clone can duplicate every ID and the marker. Recovery still requires
+independent installation selection, artifact verification, and rejection
+of ambiguous devices. The current automated coverage uses synthetic
+inventories and local regular files. A physical install, dual-root boot and
+verified recovery remain open gates.
 
 ### Offline streaming evidence boundary
 

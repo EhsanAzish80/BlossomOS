@@ -73,6 +73,14 @@ def check_unit() -> None:
                 if line.strip().startswith(("BindPaths=", "BindReadOnlyPaths=", "ReadWritePaths=", "ReadOnlyPaths=", "ProtectHome="))]
     require(exposure == ["ProtectHome=tmpfs", "BindReadOnlyPaths=/run/user/%i/bus", "BindPaths=/home/blossom/Workspace"],
             "shell may expose only the session bus and bounded workspace through hidden homes")
+    reader = (PACKAGE / "blossom-application-reader@.service").read_text()
+    socket = (PACKAGE / "blossom-application-reader.socket").read_text()
+    for setting in ("User=blossom", "ProtectHome=read-only", "ProtectSystem=strict",
+                    "NoNewPrivileges=yes", "CapabilityBoundingSet=", "RestrictAddressFamilies=AF_UNIX"):
+        require(setting in reader.splitlines(), f"application reader sandbox drift: {setting}")
+    for setting in ("ListenStream=/run/blossom-applications/reader.sock", "SocketMode=0600",
+                    "SocketUser=blossom", "DirectoryMode=0755", "Accept=yes", "MaxConnections=8"):
+        require(setting in socket.splitlines(), f"application reader socket drift: {setting}")
     require("[Install]" not in text, "checkpoint must not be enableable")
     families = [line.strip() for line in text.splitlines()
                 if line.strip().startswith("RestrictAddressFamilies=")]
@@ -393,6 +401,7 @@ def check_policy() -> None:
 def main() -> None:
     expected = {
         "README.md", UNIT, UI_UNIT, DESKTOP_UNIT, RECOVERY_UNIT, RECOVERY,
+        "blossom-application-reader.socket", "blossom-application-reader@.service", "firefox-policies.json",
         POLKIT_AGENT_UNIT, LOCK_UNIT, SLEEP_LOCK_UNIT, "50-blossom-core.preset", POLICY,
         "blossom-lock.pam", "blossom-lock-delay", "50-blossom-lock.conf",
     }

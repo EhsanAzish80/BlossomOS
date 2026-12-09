@@ -12,6 +12,7 @@ explicitly labeled future work. A target design is not an implementation claim.
 
 | Document | Purpose |
 | --- | --- |
+| [Using the desktop](USING_THE_DESKTOP.md) | Open apps, create a workspace file, change Settings and lock the ARM64 desktop |
 | [Vision](../VISION.md) | Product purpose and principles |
 | [Architecture](../ARCHITECTURE.md) | Target components and trust boundaries |
 | [Security model](../SECURITY_MODEL.md) | Assets, threats, controls, and required tests |

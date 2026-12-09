@@ -170,7 +170,9 @@ class AgentQualificationDriverTests(unittest.TestCase):
         environment = os.environ.copy()
         environment["PATH"] = f"{self.bin}:{environment['PATH']}"
         environment["BLOSSOM_FIXTURE_MARKER"] = str(self.marker)
-        environment["BLOSSOM_QUALIFICATION_TIMEOUT_SECONDS"] = "1"
+        # Keep the production deadline for functional cases. Each fake bus call
+        # starts Python from the filesystem, which can be slow on a busy disk.
+        environment["BLOSSOM_QUALIFICATION_TIMEOUT_SECONDS"] = "30"
         environment["BLOSSOM_QUALIFICATION_FORCE_BUSCTL"] = "1"
         environment.update(extra_environment or {})
         return subprocess.run(
@@ -265,7 +267,7 @@ class AgentQualificationDriverTests(unittest.TestCase):
             " time.sleep(5)\n"
         )
         fake.chmod(0o755)
-        result = self.run_driver()
+        result = self.run_driver({"BLOSSOM_QUALIFICATION_TIMEOUT_SECONDS": "1"})
         self.assertNotEqual(result.returncode, 0)
         entries = [json.loads(line) for line in self.ledger.read_text().splitlines()]
         self.assertEqual(len(entries), 1)

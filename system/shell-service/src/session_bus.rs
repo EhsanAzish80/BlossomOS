@@ -1,11 +1,11 @@
 #[cfg(feature = "production-dbus-service")]
 use blossom_core::executor::bubblewrap::BubblewrapExecutor;
 use blossom_core::{
-    AgentTurnError, BatterySummaryProvider, BrokerCommandStore, CommandActivation, Executor,
-    LocalApplication, SHELL_INTERFACE, SHELL_PROTOCOL_VERSION, ShellClientRequest,
-    ShellDiagnosticService, ShellPeerId, WorkspaceFile, decode_command_activation,
-    decode_command_query, decode_shell_agent_turn_request, decode_shell_client_request,
-    route_command, suggest_commands,
+    AgentTurnError, ApplicationCatalogue, ApplicationCatalogueQuery, BatterySummaryProvider,
+    BrokerCommandStore, CommandActivation, Executor, LocalApplication, SHELL_INTERFACE,
+    SHELL_PROTOCOL_VERSION, ShellClientRequest, ShellDiagnosticService, ShellPeerId, WorkspaceFile,
+    decode_command_activation, decode_command_query, decode_shell_agent_turn_request,
+    decode_shell_client_request, read_desktop_entry, route_command, suggest_commands,
 };
 #[cfg(feature = "production-dbus-service")]
 use blossom_core::{
@@ -32,13 +32,34 @@ use crate::trusted_approval::{
 const DBUS_DESTINATION: &str = "org.freedesktop.DBus";
 const DBUS_PATH: &str = "/org/freedesktop/DBus";
 const DBUS_INTERFACE: &str = "org.freedesktop.DBus";
+const MAX_CATALOGUE_RESULT_BYTES: usize = 512 * 1024;
 const MAX_WIRE_RESULT_BYTES: usize = 32 * 1024;
 
 #[derive(Default)]
 struct CommandBridgeState {
     store: BrokerCommandStore,
-    applications: Vec<LocalApplication>,
+    catalogue: ApplicationCatalogue,
+    system_apps: Vec<LocalApplication>,
+    user_apps: Vec<LocalApplication>,
     workspace_files: Vec<WorkspaceFile>,
+}
+
+impl CommandBridgeState {
+    fn update_catalogue(&mut self) {
+        let mut apps = self.system_apps.clone();
+        let system_ids: std::collections::HashSet<_> = self
+            .system_apps
+            .iter()
+            .map(|a| a.desktop_id.as_str())
+            .collect();
+        apps.extend(
+            self.user_apps
+                .iter()
+                .filter(|a| !system_ids.contains(a.desktop_id.as_str()))
+                .cloned(),
+        );
+        self.catalogue.replace_snapshot(apps);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -247,6 +268,33 @@ fn start_agent_from_command(
         .map_err(handler_error)
 }
 
+async fn launch_application(
+    connection: &Connection,
+    action: &CommandActivation,
+) -> zbus::fdo::Result<Vec<u8>> {
+    let path = action.application_entry_path().ok_or_else(denied)?;
+    let current = match action {
+        CommandActivation::OpenApplication {
+            origin: blossom_core::ApplicationOrigin::UserInstalled,
+            desktop_id,
+            directory_identity: Some(id),
+            ..
+        } => crate::application_reader::reread(desktop_id, *id),
+        CommandActivation::OpenApplication {
+            origin: blossom_core::ApplicationOrigin::System,
+            ..
+        } => read_desktop_entry(std::path::Path::new(path)),
+        _ => return Err(denied()),
+    }
+    .map_err(|_| denied())?;
+    let (desktop_id, argv) = action
+        .verified_application_launch(&current)
+        .ok_or_else(denied)?;
+    verify_absolute_executable(argv).map_err(|_| denied())?;
+    start_transient_application(connection, desktop_id, argv).await?;
+    Ok(br#"{"status":"launched"}"#.to_vec())
+}
+
 fn verify_absolute_executable(argv: &[String]) -> Result<(), ()> {
     use std::os::unix::fs::PermissionsExt;
 
@@ -352,7 +400,8 @@ impl ShellBusService {
         workspace_files: Vec<WorkspaceFile>,
     ) -> Self {
         if let Ok(mut commands) = self.commands.lock() {
-            commands.applications = applications;
+            commands.system_apps = applications;
+            commands.update_catalogue();
             commands.workspace_files = workspace_files;
         }
         self
@@ -371,6 +420,51 @@ impl ShellBusService {
 
 #[zbus::interface(name = "org.blossomos.Shell1")]
 impl ShellBusService {
+    #[zbus(name = "QueryApplications1")]
+    async fn query_applications1(
+        &self,
+        input: Vec<u8>,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> zbus::fdo::Result<Vec<u8>> {
+        let request = ApplicationCatalogueQuery::decode(&input).map_err(|_| denied())?;
+        let peer = authenticated_peer(&header, connection).await?;
+        let reply = self
+            .commands
+            .lock()
+            .map_err(|_| failed())?
+            .catalogue
+            .query(peer, &request)
+            .map_err(|_| denied())?;
+        let bytes = serde_json::to_vec(&reply).map_err(|_| failed())?;
+        if bytes.len() > MAX_CATALOGUE_RESULT_BYTES {
+            return Err(failed());
+        }
+        Ok(bytes)
+    }
+
+    #[zbus(name = "ActivateApplication1")]
+    async fn activate_application1(
+        &self,
+        input: Vec<u8>,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> zbus::fdo::Result<Vec<u8>> {
+        if input.len() > blossom_core::MAX_SHELL_MESSAGE_BYTES {
+            return Err(denied());
+        }
+        let peer = authenticated_peer(&header, connection).await?;
+        let request = decode_command_activation(&input).map_err(|_| denied())?;
+        let action = self
+            .commands
+            .lock()
+            .map_err(|_| failed())?
+            .catalogue
+            .activate(&peer, &request.row_id)
+            .map_err(|_| denied())?;
+        launch_application(connection, &action).await
+    }
+
     #[zbus(name = "QueryCommandBar1")]
     async fn query_command_bar1(
         &self,
@@ -386,7 +480,7 @@ impl ShellBusService {
         let mut commands = self.commands.lock().map_err(|_| failed())?;
         let route = route_command(
             &request.query,
-            &commands.applications,
+            commands.catalogue.applications(),
             &commands.workspace_files,
         );
         let rows = commands
@@ -406,7 +500,7 @@ impl ShellBusService {
         check_version(version)?;
         let peer = authenticated_peer(&header, connection).await?;
         let mut commands = self.commands.lock().map_err(|_| failed())?;
-        let route = suggest_commands(&commands.applications);
+        let route = suggest_commands(commands.catalogue.applications());
         let rows = commands
             .store
             .replace(peer, "<trusted-suggestions>", route)
@@ -435,14 +529,7 @@ impl ShellBusService {
             .map_err(|_| denied())?;
         match action {
             action @ CommandActivation::OpenApplication { .. } => {
-                let path = action.application_entry_path().ok_or_else(denied)?;
-                let current = std::fs::read(path).map_err(|_| denied())?;
-                let (desktop_id, argv) = action
-                    .verified_application_launch(&current)
-                    .ok_or_else(denied)?;
-                verify_absolute_executable(argv).map_err(|_| denied())?;
-                start_transient_application(connection, desktop_id, argv).await?;
-                Ok(br#"{"status":"launched"}"#.to_vec())
+                launch_application(connection, &action).await
             }
             CommandActivation::BeginWorkspaceCreate(proposal) => {
                 let prompt = format!("create {} containing {}", proposal.name, proposal.content);
@@ -740,11 +827,13 @@ fn monitor_disconnects(
         let old_owner = args.old_owner().as_ref().map(|owner| owner.as_str());
         let new_owner = args.new_owner().as_ref().map(|owner| owner.as_str());
         if let Some(peer) = lost_unique_owner(args.name().as_str(), old_owner, new_owner) {
-            commands
-                .lock()
-                .map_err(|_| ShellProcessError::SessionBusUnavailable)?
-                .store
-                .disconnect(&peer);
+            {
+                let mut commands = commands
+                    .lock()
+                    .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
+                commands.store.disconnect(&peer);
+                commands.catalogue.disconnect(&peer);
+            }
             handler
                 .lock()
                 .map_err(|_| ShellProcessError::SessionBusUnavailable)?
@@ -801,7 +890,8 @@ fn monitor_application_directories(
                 "/usr/local/bin:/usr/bin",
             );
             if let Ok(mut state) = commands.lock() {
-                state.applications = applications;
+                state.system_apps = applications;
+                state.update_catalogue();
             }
             last_rescan = Instant::now();
         }
@@ -921,10 +1011,6 @@ pub fn run_production() -> Result<(), ShellProcessError> {
             std::path::PathBuf::from("/usr/share/applications"),
             blossom_core::ApplicationOrigin::System,
         ),
-        (
-            account.dir.join(".local/share/applications"),
-            blossom_core::ApplicationOrigin::UserInstalled,
-        ),
     ];
     let locale = std::env::var("LANG").unwrap_or_else(|_| "C".into());
     let applications = discover_local_applications(
@@ -947,6 +1033,19 @@ pub fn run_production() -> Result<(), ShellProcessError> {
         .with_command_sources(applications, Vec::new());
     let handler = interface.shared_handler();
     let commands = interface.shared_commands();
+    let user_commands = Arc::clone(&commands);
+    let user_locale = locale.clone();
+    std::thread::Builder::new()
+        .name("blossom-user-applications".into())
+        .spawn(move || {
+            crate::application_reader::monitor(&user_locale, |apps| {
+                if let Ok(mut state) = user_commands.lock() {
+                    state.user_apps = apps;
+                    state.update_catalogue();
+                }
+            })
+        })
+        .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
     let watcher_commands = Arc::clone(&commands);
     std::thread::Builder::new()
         .name("blossom-application-watcher".into())
@@ -1122,7 +1221,11 @@ mod tests {
                     agent_calls: Arc::clone(&agent_calls),
                     disconnects: Arc::new(AtomicUsize::new(0)),
                     expected_peer: sender,
-                }),
+                }).with_command_sources(vec![blossom_core::parse_desktop_entry(
+                    "checked.desktop", std::path::Path::new("/usr/share/applications/checked.desktop"),
+                    b"[Desktop Entry]\nType=Application\nName=Checked app\nIcon=checked\nExec=/usr/bin/true\n",
+                    blossom_core::ApplicationOrigin::System,"en","Blossom",|s|Some(s.into()),
+                ).unwrap()],Vec::new()),
             )
             .expect("serve")
             .build()
@@ -1130,6 +1233,35 @@ mod tests {
         let proxy =
             zbus::blocking::Proxy::new(&client, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
                 .expect("proxy");
+        let query = br#"{"version":1,"query":"Ch","known_generation":""}"#.to_vec();
+        let catalogue: Vec<u8> = proxy.call("QueryApplications1", &(query,)).unwrap();
+        let data: serde_json::Value = serde_json::from_slice(&catalogue).unwrap();
+        assert_eq!(data["rows"][0]["name"], "Checked app");
+        assert_eq!(data["rows"][0]["origin"], "system");
+        let id = data["rows"][0]["id"].as_str().unwrap();
+        let other = zbus::blocking::connection::Builder::address(address.as_str())
+            .unwrap()
+            .build()
+            .unwrap();
+        let other_proxy =
+            zbus::blocking::Proxy::new(&other, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                .unwrap();
+        let activation = serde_json::to_vec(&serde_json::json!({"version":1,"row_id":id})).unwrap();
+        let wrong_peer: Result<Vec<u8>, _> =
+            other_proxy.call("ActivateApplication1", &(activation.clone(),));
+        assert!(wrong_peer.is_err());
+        let poll = serde_json::to_vec(
+            &serde_json::json!({"version":1,"query":"Ch","known_generation":data["generation"]}),
+        )
+        .unwrap();
+        let unchanged: Vec<u8> = proxy.call("QueryApplications1", &(poll,)).unwrap();
+        let same: serde_json::Value = serde_json::from_slice(&unchanged).unwrap();
+        assert_eq!(same["unchanged"], true);
+        // No such .desktop file is installed. The service must check the
+        // current bytes before trying a transient user-manager launch.
+        let changed: Result<Vec<u8>, _> = proxy.call("ActivateApplication1", &(activation,));
+        assert!(changed.is_err());
+        assert_eq!(agent_calls.load(Ordering::SeqCst), 0);
         let bytes: Vec<u8> = proxy
             .call("StartSystemUname1", &(SHELL_PROTOCOL_VERSION,))
             .expect("fixed call");

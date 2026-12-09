@@ -55,3 +55,20 @@ unit, and a terminal recovery surface. Hyprland owns the session and imports its
 fixed environment before starting the UI unit. The recovery unit is activated
 only after repeated UI failure and can show status or restart that one unit; it
 does not gain privileges or provide arbitrary command execution.
+
+## User application discovery
+
+The public broker keeps its home namespace hidden. A system-owned Unix socket
+at `/run/blossom-applications/reader.sock` (0600, owned by the desktop account)
+starts one unprivileged application reader per connection. systemd owns the
+listening socket and its parent directory. The reader accepts only the effective
+user's peers, derives its sole directory from that account's home, and accepts
+only watch or read-by-desktop-ID. It opens components with Linux `openat2`
+beneath the filesystem root, refusing symlinks. Reads are limited to regular,
+single-link desktop entries up to 64 KiB. The protocol transfers bounded entry
+bytes, with no file descriptors, commands or paths selected by the shell.
+
+The reader monitors the application directory for writes and replacement,
+including creation after login. The broker parses the entries and checks the
+current directory identity, entry digest and executable again on launch.
+Reader failure removes user rows; system applications remain available.

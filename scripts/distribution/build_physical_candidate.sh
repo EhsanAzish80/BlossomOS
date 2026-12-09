@@ -37,7 +37,7 @@ mkdir -p "$rootfs" "$profile" "$packages" "$iso"
 
 useradd -m builder
 mkdir -p "$build/source"
-cp -a "$repo/Cargo.toml" "$repo/Cargo.lock" "$repo/apps" "$repo/core" \
+cp -a "$repo/Cargo.toml" "$repo/Cargo.lock" "$repo/LICENSE" "$repo/apps" "$repo/core" \
   "$repo/system" "$repo/distribution" "$build/source/"
 chown -R builder:builder "$build/source" "$packages"
 runuser -u builder -- env HOME=/home/builder \
@@ -101,7 +101,7 @@ install -m 0644 /dev/null "$rootfs/opt/blossom/scripts/distribution/__init__.py"
 # lifecycle service. Tests, workflows, build tools, and repository metadata
 # are deliberately excluded.
 runtime_modules=(
-  blossom_lifecycle.py graphical_install_backend.py installation_profile.py
+  blossom_lifecycle.py graphical_install_backend.py installation_profile.py installation_identity.py
   physical_device_observer.py physical_install_context.py
   physical_install_backend.py physical_install_guard.py physical_install_harness.py
   physical_preflight.py provision_installed_identity.py
@@ -158,6 +158,7 @@ if [[ "$mode" == vm-qualification ]]; then
 fi
 sed -i -E 's/^#?Storage=.*/Storage=persistent/' "$rootfs/etc/systemd/journald.conf"
 install -d -m 2755 "$rootfs/var/log/journal"
+systemctl --root="$rootfs" preset fstrim.timer
 # Published rootfs archives must never contain a build-machine identity.
 install -d -m 0755 "$rootfs/etc"
 : > "$rootfs/etc/machine-id"

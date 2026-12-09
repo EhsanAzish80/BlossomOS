@@ -247,3 +247,29 @@ Tests and evidence must prove:
 - pinned Arch/Hyprland/Quickshell installed evidence exercises both unprivileged
   presentation processes and the complete fixed diagnostic slice before Phase
   6 is marked complete.
+
+
+### Phase 12.3 application catalogue
+
+`QueryApplications1` accepts protocol version 1, a search string of up to
+4096 UTF-8 bytes, and the catalogue generation the caller has displayed for
+that query. An empty query lists the eligible desktop applications. The reply
+is bounded to 512 rows and 512 KiB. Each row contains an opaque ID, a display
+name, a theme icon name and a system or user-installed origin. Queries use the
+command bar's prefix matching against plain and localized desktop names. The
+client polls while the panel is visible. An unchanged response preserves its
+current selection and IDs.
+
+`ActivateApplication1` accepts version 1 and a row ID. One live set belongs
+to each authenticated session-bus peer, up to 32 peers. Activating a row,
+changing the query, disconnecting or publishing a changed catalogue
+invalidates the relevant IDs. The command bar has its own set. Both surfaces
+verify fresh desktop-entry bytes and use the same systemd transient-service
+launcher. An update to a user entry's directory identity also invalidates the
+selection. This surface provides no route to model inference, file effects or
+approval decisions.
+
+The broker can read system entries inside its sandbox. A separate unprivileged
+socket-activated reader observes the current desktop account's application
+directory and supplies bounded entry bytes. Its interface, permissions and
+limits are recorded in the [shell packaging notes](../../system/shell/packaging/README.md#user-application-discovery).

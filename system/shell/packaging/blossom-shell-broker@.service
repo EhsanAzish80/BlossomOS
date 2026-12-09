@@ -2,7 +2,8 @@
 Description=Blossom OS shell broker for user %i
 Documentation=https://github.com/EhsanAzish80/BlossomOS
 BindsTo=user@%i.service
-After=user@%i.service
+Wants=blossom-application-reader.socket
+After=user@%i.service blossom-application-reader.socket
 RequiresMountsFor=/run/user/%i
 
 [Service]

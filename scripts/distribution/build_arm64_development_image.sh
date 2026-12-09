@@ -128,7 +128,7 @@ chroot "$work/root" pacman -Syu --noconfirm --needed "${packages[@]}"
 
 tar -C "$repo" \
   --exclude=.git --exclude='.local-*' --exclude=.worktrees \
-  -cf - Cargo.toml Cargo.lock apps core distribution/packages scripts system |
+  -cf - Cargo.toml Cargo.lock LICENSE apps core distribution/packages distribution/storage scripts system |
   tar -C "$work/source" -xf -
 cp -a "$work/source/." "$work/root/opt/blossom-source/"
 
@@ -296,8 +296,9 @@ linux /Image
 initrd /initramfs-linux.img
 options root=UUID=$root_uuid rw quiet loglevel=3 console=tty1 console=ttyAMA0,115200
 EOF
+systemctl --root="$work/root" preset fstrim.timer
 cat >"$work/root/etc/fstab" <<EOF
-UUID=$root_uuid / ext4 defaults,noatime 0 1
+UUID=$root_uuid / ext4 defaults,noatime,errors=remount-ro 0 1
 LABEL=BLOSSOM_EFI /boot vfat umask=0077 0 2
 EOF
 printf 'blossom-arm64-dev\n' >"$work/root/etc/hostname"

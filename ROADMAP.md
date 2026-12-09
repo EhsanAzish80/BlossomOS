@@ -520,10 +520,7 @@ implied.
 
 ## Phase 12: Desktop fine-tuning
 
-Status: planned. Starts after the folder-authority resolver and the compositor
-decision (12.0). Phase 12 turns the qualified security core into a desktop a
-non-technical user can live in every day. It adds no new agent capability and
-widens no trust boundary.
+Status: in progress. The single-output ARM64 labwc guest has passed window management (12.2). The remaining desktop and physical gates are tracked below. Desktop settings remain direct user actions.
 
 Rules for every Phase 12 item:
 
@@ -624,6 +621,14 @@ Verified on the single-output ARM64 guest with the follow-up shell packages. The
   target; the approval and password dialogs never appear above the lock screen.
 
 ### 12.6 Display
+
+Settings can enumerate connected outputs, resolution, refresh rate, scale and
+position from the compositor. Display changes are still pending. The packaged
+`wlr-randr` command re-enumerates outputs for each apply and cannot bind a
+rollback to the previous compositor serial. A reconnect can reuse the same
+connector name for a different display. Mode changes need an output-management
+client and a rollback service with verified timeout, hotplug and client-exit
+behaviour before Settings can safely offer them.
 
 - [ ] Resolution, refresh rate, and scaling (including fractional HiDPI) per
   output, applied live with a 15-second "keep these settings?" revert.

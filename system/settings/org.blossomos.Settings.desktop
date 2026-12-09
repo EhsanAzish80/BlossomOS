@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Comment=Manage desktop devices and view system information
+Icon=preferences-system
+TryExec=/usr/lib/blossom-os/blossom-settings
+Exec=/usr/lib/blossom-os/blossom-settings
+Terminal=false
+Categories=Settings;

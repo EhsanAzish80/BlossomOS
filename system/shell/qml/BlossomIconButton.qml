@@ -5,6 +5,7 @@ import "Petal"
 Button {
     id: control
     property string symbol: ""
+    property url iconSource
     property string description: text
     property bool selected: false
 
@@ -18,14 +19,24 @@ Button {
     ToolTip.text: description
     ToolTip.delay: 450
 
-    contentItem: Text {
-        text: control.symbol
-        color: control.enabled ? Theme.text : Theme.textDisabled
-        font.family: Theme.sans
-        font.pixelSize: 17
-        font.weight: Font.Medium
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
+    contentItem: Item {
+        Image {
+            anchors.centerIn: parent
+            width: 21
+            height: 21
+            visible: control.iconSource.toString().length > 0
+            source: control.iconSource
+            Accessible.ignored: true
+        }
+        Text {
+            anchors.centerIn: parent
+            visible: control.iconSource.toString().length === 0
+            text: control.symbol
+            color: control.enabled ? Theme.text : Theme.textDisabled
+            font.family: Theme.sans
+            font.pixelSize: 17
+            font.weight: Font.Medium
+        }
     }
 
     background: Rectangle {

@@ -10,6 +10,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Arm64DevelopmentImageTests(unittest.TestCase):
+    def test_both_builders_stage_the_licence_and_storage_defaults_needed_by_packages(self):
+        scripts = ROOT / "scripts/distribution"
+        arm = (scripts / "build_arm64_development_image.sh").read_text()
+        physical = (scripts / "build_physical_candidate.sh").read_text()
+        self.assertIn("Cargo.lock LICENSE apps core distribution/packages distribution/storage", arm)
+        self.assertIn('"$repo/LICENSE"', physical)
+        self.assertIn('"$repo/distribution" "$build/source/"', physical)
+        for name in ("60-blossom-limits.conf", "60-blossom-storage.preset"):
+            self.assertTrue((ROOT / "distribution/storage" / name).is_file())
+        self.assertIn("preset fstrim.timer", arm)
+        self.assertIn("preset fstrim.timer", physical)
+
     def test_blossom_packages_are_native_on_both_release_architectures(self):
         for relative in (
             "distribution/packages/blossom-core/PKGBUILD",

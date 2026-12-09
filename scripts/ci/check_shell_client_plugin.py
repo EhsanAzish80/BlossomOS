@@ -23,6 +23,8 @@ def main() -> None:
         '"StartSystemUname1"',
         '"StartAgentTurn1"',
         '"QueryCommandBar1"',
+        '"QueryApplications1"',
+        '"ActivateApplication1"',
         '"QueryCommandSuggestions1"',
         '"ActivateCommandRow1"',
         '"SubmitDecision1"',
@@ -33,7 +35,7 @@ def main() -> None:
         '"org.blossomos.Desktop1"',
         '"/org/blossomos/Desktop1"',
         'QStringLiteral("Launch1")',
-        'QStringLiteral("QuickStatus1")',
+        'QStringLiteral("QuickStatus2")',
         'constexpr quint16 ProtocolVersion = 1',
         'constexpr quint16 ActivityLimit = 64',
     ]:
@@ -53,7 +55,7 @@ def main() -> None:
     ]:
         require(forbidden not in text, f"forbidden client authority: {forbidden}")
     header = (PLUGIN / "blossombroker.h").read_text()
-    require(header.count("Q_INVOKABLE") == 30, "client invokable surface drift")
+    require(header.count("Q_INVOKABLE") == 36, "client invokable surface drift")
     require("Q_INVOKABLE void lockScreen();" in header and
             'launchDesktop(QStringLiteral("lock"))' in text,
             "lock request must use the fixed desktop-launcher bridge")
@@ -81,7 +83,7 @@ def main() -> None:
     require("&BlossomBroker::refreshNetwork" in client,
             "network projection must refresh only on its code-owned expiry timer")
     require("m_quickStatusTimer.setInterval(5000)" in client and
-            "object.size() != 5" in client and "volume < -1 || volume > 150" in client,
+            "object.size() != 6" in client and "volume < -1 || volume > 150" in client,
             "desktop quick status must be bounded and exact-schema validated")
     require("QDBusServiceWatcher::WatchForUnregistration" in client,
             "native client must watch for loss of the fixed service owner")
@@ -95,6 +97,10 @@ def main() -> None:
     require("MaxCommandRows" in client and "validRowId" in client and
             "safeDisplayText" in client and "m_commandGeneration" in client,
             "command rows must be bounded, opaque, and stale-reply safe")
+    require(all(field in client for field in ("CatalogueReplyLimit", "CatalogueRowLimit",
+                "m_applicationRevision", "m_catalogueGeneration", "m_applicationCallPending",
+                "iconName.match", "m_applicationTimer", "known_generation")),
+            "catalogue must bound rows, validate icons and serialize stale-safe queries")
     require('setState(QStringLiteral("requesting"))' in client,
             "request start must close the rapid-click race")
     require("MaxFailureReasonCharacters" in client and "boundedFailureReason" in client,

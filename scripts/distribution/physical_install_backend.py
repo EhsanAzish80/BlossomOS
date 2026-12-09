@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 import fcntl
 import hashlib
 import json
@@ -11,8 +12,11 @@ import secrets
 import shutil
 import stat
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any, Callable
+
+from scripts.distribution import installation_identity as identity
 
 
 TARGET = {
@@ -288,23 +292,68 @@ def command_plan(disk: str | None = None) -> list[list[str]]:
     ]
 
 
-def _partitions(run: Callable[..., subprocess.CompletedProcess[Any]], disk: str) -> dict[str, str]:
-    result = run(
-        ["lsblk", "--raw", "--noheadings", "--paths", "--output", "PATH,PARTLABEL", disk],
-        check=True, capture_output=True, text=True, timeout=5,
-    )
-    found: dict[str, str] = {}
-    for line in result.stdout.splitlines():
-        fields = line.split(None, 1)
-        if len(fields) == 2 and fields[1] in {
-            "BLOSSOM_EFI", "BLOSSOM_ROOT_A", "BLOSSOM_ROOT_B", "BLOSSOM_STATE"
-        }:
-            if fields[1] in found:
-                raise BackendError("duplicate installed partition label")
-            found[fields[1]] = fields[0]
-    if set(found) != {"BLOSSOM_EFI", "BLOSSOM_ROOT_A", "BLOSSOM_ROOT_B", "BLOSSOM_STATE"}:
-        raise BackendError("installed partition identity is incomplete")
-    return found
+def _partition_inventory(run: Callable, disk: str, columns: str) -> dict:
+    # lsblk is restricted to one known disk; never buffer its output unbounded in memory.
+    limit = 64 * 1024
+    with tempfile.TemporaryFile() as output:
+        run(["lsblk", "--bytes", "--json", "--tree", "--paths", "--output", columns, disk],
+            check=True, stdout=output, stderr=subprocess.DEVNULL, timeout=5)
+        output.seek(0)
+        raw = output.read(limit + 1)
+    if len(raw) > limit:
+        raise BackendError("oversized formatted partition inventory")
+    try:
+        return json.loads(raw)
+    except (ValueError, RecursionError) as exc:
+        raise BackendError("invalid partition inventory JSON") from exc
+
+
+def _observe_installation_identity(
+    run: Callable, disk: str, expected_path: str, parts: dict[str, str],
+    disk_rdev: int, partition_rdevs: dict[str, int],
+) -> dict:
+    columns = "PATH,MAJ:MIN,TYPE,PTTYPE,PTUUID,PARTLABEL,PARTUUID,PARTTYPE,FSTYPE,LABEL,UUID"
+    inventory = _partition_inventory(run, disk, columns)
+    try:
+        return identity.record_from_inventory(inventory, expected_path, parts, disk_rdev, partition_rdevs)
+    except identity.IdentityError as exc:
+        raise BackendError("formatted partition identity does not match retained devices") from exc
+
+
+def _retain_partitions(targets: dict[str, identity.PartitionTarget], resources: ExitStack) -> dict[str, int]:
+    descriptors = {}
+    for label, target in targets.items():
+        flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK | os.O_NOFOLLOW
+        fd = os.open(target.path, flags)
+        resources.callback(os.close, fd)
+        info = os.fstat(fd)
+        if not stat.S_ISBLK(info.st_mode) or info.st_rdev != target.rdev:
+            raise BackendError("format descriptor must match a block device on the held disk")
+        descriptors[label] = fd
+    return descriptors
+
+
+def _prepare_format_targets(run, disk_fd: int, disk: str, disk_rdev: int, resources: ExitStack):
+    columns = "PATH,MAJ:MIN,TYPE,SIZE,PTTYPE,PTUUID,PARTLABEL,PARTUUID,PARTTYPE,MOUNTPOINTS"
+    def observe():
+        _recheck_disk_identity(disk_fd, disk, disk_rdev)
+        return identity.format_targets(_partition_inventory(run, disk, columns), TARGET["path"], disk_rdev)
+
+    before = observe()
+    guid, targets = before
+    descriptors = _retain_partitions(targets, resources)
+    if observe() != before:
+        raise BackendError("partition topology changed before first filesystem format")
+    return guid, targets, descriptors
+
+
+def _format_partition(run, label: str, fd: int) -> None:
+    # Pass the selected open device to the child. Reopening a udev name here
+    # would let an intervening rename select a different device.
+    device = f"/proc/self/fd/{fd}"
+    command = (["mkfs.fat", "-F", "32", "-n"] if label == "BLOSSOM_EFI"
+               else ["mkfs.ext4", "-F", "-L"])
+    run([*command, label, device], pass_fds=(fd,), check=True, timeout=900)
 
 
 def _inventory() -> dict[str, Any]:
@@ -355,26 +404,45 @@ def install(
         os.close(fd)
         raise
     mounted: list[Path] = []
+    retained = ExitStack()
     try:
         for command in command_plan(disk):
             _recheck_disk_identity(fd, disk, expected_rdev)
             run(command, check=True, timeout=900)
         _recheck_disk_identity(fd, disk, expected_rdev)
-        parts = _partitions(run, disk)
-        _recheck_disk_identity(fd, disk, expected_rdev)
-        run(["mkfs.fat", "-F", "32", "-n", "BLOSSOM_EFI", parts["BLOSSOM_EFI"]], check=True, timeout=900)
-        for label in ("BLOSSOM_ROOT_A", "BLOSSOM_ROOT_B", "BLOSSOM_STATE"):
+        disk_guid, targets, descriptors = _prepare_format_targets(run, fd, disk, expected_rdev, retained)
+        parts = {label: target.path for label, target in targets.items()}
+        partition_rdevs = {label: target.rdev for label, target in targets.items()}
+        for label in identity.ROLES:
             _recheck_disk_identity(fd, disk, expected_rdev)
-            run(["mkfs.ext4", "-F", "-L", label, parts[label]], check=True, timeout=900)
-        for device, destination in (
-            (parts["BLOSSOM_ROOT_A"], MOUNT),
-            (parts["BLOSSOM_ROOT_B"], MOUNT_B),
-            (parts["BLOSSOM_STATE"], MOUNT / "state"),
-            (parts["BLOSSOM_EFI"], MOUNT / "efi"),
+            _format_partition(run, label, descriptors[label])
+        run(["udevadm", "settle"], check=True, timeout=60)
+        _recheck_disk_identity(fd, disk, expected_rdev)
+        installed_identity = _observe_installation_identity(
+            run, disk, TARGET["path"], parts, expected_rdev, partition_rdevs
+        )
+        if (disk_guid != installed_identity["disk_guid"] or any(
+            targets[label].partuuid != installed_identity["partitions"][role]["partuuid"]
+            for label, (role, _, _) in identity.ROLES.items()
+        )):
+            raise BackendError("GPT identities changed during filesystem format")
+        for label, destination in (
+            ("BLOSSOM_ROOT_A", MOUNT),
+            ("BLOSSOM_ROOT_B", MOUNT_B),
+            ("BLOSSOM_STATE", MOUNT / "state"),
+            ("BLOSSOM_EFI", MOUNT / "efi"),
         ):
+            partition_fd = descriptors[label]
+            device = f"/proc/self/fd/{partition_fd}"
             destination.mkdir(parents=True, exist_ok=True)
-            run(["mount", device, str(destination)], check=True, timeout=60)
+            run(["mount", "--no-canonicalize", device, str(destination)], pass_fds=(partition_fd,), check=True, timeout=60)
             mounted.append(destination)
+            if destination.stat().st_dev != partition_rdevs[label]:
+                raise BackendError("new mount is not the retained partition")
+        state_fd = os.open(MOUNT / "state", os.O_RDONLY | os.O_CLOEXEC | os.O_DIRECTORY | os.O_NOFOLLOW)
+        retained.callback(os.close, state_fd)
+        if os.fstat(state_fd).st_dev != partition_rdevs["BLOSSOM_STATE"]:
+            raise BackendError("persistent state mount changed")
         for destination in (MOUNT, MOUNT_B):
             run(["tar", "--xattrs", "--numeric-owner", "-I", "zstd", "-xf", str(ROOTFS), "-C", str(destination)], check=True, timeout=900)
         state = MOUNT / "state"
@@ -392,18 +460,10 @@ def install(
             run(["mount", "--bind", str(persistent), str(destination)], check=True, timeout=60)
             mounted.append(destination)
 
-        uuids: dict[str, str] = {}
-        for name, label in (("efi", "BLOSSOM_EFI"), ("a", "BLOSSOM_ROOT_A"), ("b", "BLOSSOM_ROOT_B"), ("state", "BLOSSOM_STATE")):
-            value = run(
-                ["blkid", "-s", "UUID", "-o", "value", parts[label]],
-                check=True,
-                capture_output=True,
-                timeout=5,
-                text=True,
-            ).stdout.strip()
-            if not value or len(value) > 64 or any(character.isspace() for character in value):
-                raise BackendError(f"installed {name} UUID is invalid")
-            uuids[name] = value
+        roles = installed_identity["partitions"]
+        uuids = {name: roles[role]["fs_uuid"] for name, role in (
+            ("efi", "esp"), ("a", "root_a"), ("b", "root_b"), ("state", "state")
+        )}
         run(["bootctl", f"--esp-path={MOUNT / 'efi'}", "install"], check=True, timeout=60)
         assets = MOUNT / "efi/EFI/Linux"
         assets.mkdir(parents=True, exist_ok=True)
@@ -440,9 +500,9 @@ def install(
             for root_relative in STATE_DIRECTORIES:
                 (root / root_relative).mkdir(parents=True, exist_ok=True)
             (root / "etc/fstab").write_text(
-                f"UUID={uuids[slot]} / ext4 rw,relatime 0 1\n"
+                f"UUID={uuids[slot]} / ext4 rw,noatime,errors=remount-ro 0 1\n"
                 f"UUID={uuids['efi']} /efi vfat umask=0077 0 2\n"
-                f"UUID={uuids['state']} /state ext4 rw,relatime 0 2\n"
+                f"UUID={uuids['state']} /state ext4 rw,noatime,errors=remount-ro 0 2\n"
                 + "".join(
                     f"/state/{state_relative} /{root_relative} none bind,x-systemd.requires-mounts-for=/state 0 0\n"
                     for root_relative, state_relative in STATE_DIRECTORIES.items()
@@ -453,8 +513,15 @@ def install(
             provision(MOUNT)
         _install_machine_id(MOUNT)
         sync_slot_state(MOUNT, MOUNT_B)
+        _recheck_disk_identity(fd, disk, expected_rdev)
+        if _observe_installation_identity(
+            run, disk, TARGET["path"], parts, expected_rdev, partition_rdevs
+        ) != installed_identity:
+            raise BackendError("installed partition identities changed before publication")
+        identity.publish(state_fd, installed_identity)
         run(["sync"], check=True, timeout=60)
     finally:
+        retained.close()
         for destination in reversed(mounted):
             run(["umount", str(destination)], check=False, timeout=60)
         os.close(fd)

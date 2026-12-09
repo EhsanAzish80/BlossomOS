@@ -143,8 +143,11 @@ class PhysicalCandidateTests(unittest.TestCase):
         self.assertIn("Welcome to Blossom OS", shell_qml)
         self.assertIn("Install Blossom OS", shell_qml)
         self.assertIn("External disks are excluded", shell_qml)
-        for surface in ("Applications", "Files", "Web Browser", "Text Editor", "Network Settings", "Audio Settings"):
-            self.assertIn(surface, shell_qml)
+        catalogue = (repository / "system/shell/qml/ApplicationsPanel.qml").read_text()
+        self.assertIn("ApplicationsPanel {", shell_qml)
+        self.assertIn("model: BlossomBroker.applicationRows", catalogue)
+        self.assertIn("BlossomBroker.activateApplication(", catalogue)
+        self.assertIn("visible: BlossomBroker.liveEnvironment", catalogue)
         self.assertIn("liveEnvironment", broker_header)
         self.assertIn('/usr/lib/blossom-os/blossom-installer', desktop_launcher)
         for method in ("openFiles", "openBrowser", "openEditor", "openNetworkSettings", "openAudioSettings"):

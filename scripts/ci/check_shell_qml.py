@@ -27,7 +27,7 @@ def contrast_ratio(first: str, second: str) -> float:
 
 
 def main() -> None:
-    expected = {"shell.qml", "quickshell.qml", "CommandBar.qml", "SecurityHost.qml", "wallpaper.svg", "ApprovalPanel.qml", "ActivityPanel.qml", "SecurityField.qml", "BlossomButton.qml", "BlossomIconButton.qml", "BlossomDockItem.qml", "BlossomWindowDockItem.qml", "BlossomMenuItem.qml", "icon-apps.svg", "icon-files.svg", "icon-browser.svg", "icon-terminal.svg", "icon-agent.svg", "README.md", "Petal"}
+    expected = {"shell.qml", "quickshell.qml", "CommandBar.qml", "ApplicationsPanel.qml", "Settings.qml", "SecurityHost.qml", "wallpaper.svg", "ApprovalPanel.qml", "ActivityPanel.qml", "SecurityField.qml", "BlossomButton.qml", "BlossomIconButton.qml", "BlossomDockItem.qml", "BlossomWindowDockItem.qml", "BlossomMenuItem.qml", "icon-apps.svg", "icon-files.svg", "icon-browser.svg", "icon-terminal.svg", "icon-agent.svg", "README.md", "Petal"}
     require({path.name for path in QML.iterdir()} == expected, "unexpected QML surface")
     qml = "\n".join((QML / name).read_text() for name in expected if name.endswith(".qml"))
     petal = QML / "Petal"
@@ -82,7 +82,6 @@ def main() -> None:
         "BlossomBroker.refreshActivity()",
         "BlossomBroker.openFiles()",
         "BlossomBroker.openBrowser()",
-        "BlossomBroker.openEditor()",
         "BlossomBroker.openNetworkSettings()",
         "BlossomBroker.openAudioSettings()",
     ]:
@@ -298,7 +297,7 @@ def main() -> None:
             "the pinned Quickshell runtime must remain independently loadable")
     require("Accessible.defaultButton: true" in qml,
             "denial must be the accessible default action")
-    require(qml.count("Accessible.onPressAction") == 2,
+    require(security_qml.count("Accessible.onPressAction") == 2,
             "both approval actions must support assistive activation")
     for snippet in [
         'Accessible.name: "Approval required"',
@@ -315,8 +314,16 @@ def main() -> None:
                 f"missing deterministic keyboard navigation to {target}")
     require("Accessible.AlertMessage" in qml,
             "authoritative outcome state must be exposed as an accessibility alert")
-    require('text: "Applications"' in qml and 'text: "Files"' in qml,
-            "desktop application launcher is incomplete")
+    catalogue = (QML / "ApplicationsPanel.qml").read_text()
+    for required in ("ApplicationsPanel {", "visible: root.launcherVisible && !root.approvalBusy"):
+        require(required in shell, f"application panel wiring missing: {required}")
+    for required in ("BlossomBroker.searchApplications(", "BlossomBroker.closeApplications()",
+                     "BlossomBroker.activateApplication(", "model: BlossomBroker.applicationRows",
+                     "icon.name: tile.modelData.icon", "Accessible.name: tile.modelData.name",
+                     "Text.PlainText", "user_installed", "Keys.onDownPressed", "Keys.onEscapePressed"):
+        require(required in catalogue, f"catalogue display contract missing: {required}")
+    require("source: tile.modelData" not in catalogue and "requestAgentTurn" not in catalogue,
+            "the app catalogue accepts only theme names and launches broker-issued rows")
     require(qml.count("Accessible.ignored: false") >= 6,
             "interactive and security content must remain in the accessibility tree")
     accessibility_test = (ROOT / "system" / "shell" / "tests" / "check_accessibility.py").read_text()
