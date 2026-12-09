@@ -1,3 +1,6 @@
+import os
+import tempfile
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -143,8 +146,11 @@ class PhysicalCandidateTests(unittest.TestCase):
         self.assertIn("Welcome to Blossom OS", shell_qml)
         self.assertIn("Install Blossom OS", shell_qml)
         self.assertIn("External disks are excluded", shell_qml)
-        for surface in ("Applications", "Files", "Web Browser", "Text Editor", "Network Settings", "Audio Settings"):
-            self.assertIn(surface, shell_qml)
+        catalogue = (repository / "system/shell/qml/ApplicationsPanel.qml").read_text()
+        self.assertIn("ApplicationsPanel {", shell_qml)
+        self.assertIn("model: BlossomBroker.applicationRows", catalogue)
+        self.assertIn("BlossomBroker.activateApplication(", catalogue)
+        self.assertIn("visible: BlossomBroker.liveEnvironment", catalogue)
         self.assertIn("liveEnvironment", broker_header)
         self.assertIn('/usr/lib/blossom-os/blossom-installer', desktop_launcher)
         for method in ("openFiles", "openBrowser", "openEditor", "openNetworkSettings", "openAudioSettings"):
@@ -199,6 +205,38 @@ class PhysicalCandidateTests(unittest.TestCase):
         self.assertIn("ExecCondition=/usr/bin/grep -qw blossom.desktop-probe=1 /proc/cmdline", desktop_probe_unit)
         self.assertTrue(desktop_probe_link.is_symlink())
         self.assertEqual(desktop_probe_link.readlink(), Path("../blossom-desktop-probe.service"))
+
+    def test_x86_candidate_builders_preserve_prior_artifacts_before_startup(self):
+        source = Path(__file__).resolve().parents[1] / "scripts/distribution"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / "source/scripts/distribution"
+            scripts.mkdir(parents=True)
+            tools = root / "tools"
+            tools.mkdir()
+            for name in ("colima", "docker", "shasum", "uname"):
+                stub = tools / name
+                answer = ('case "$1" in -s) echo Darwin;; -m) echo arm64;; esac'
+                          if name == "uname" else "exit 90")
+                stub.write_text("#!/bin/sh\n" + answer + "\n")
+                stub.chmod(0o755)
+            env = {**os.environ, "PATH": str(tools) + os.pathsep + os.environ["PATH"],
+                   "BLOSSOM_CANDIDATE_MODE": "vm-qualification",
+                   "BLOSSOM_LLAMA_CPP_RUNTIME_ROOT": str(root)}
+            for name in ("build_physical_candidate.sh", "build_physical_candidate_macos.sh"):
+                with self.subTest(builder=name):
+                    wrapper = scripts / name
+                    wrapper.write_bytes((source / name).read_bytes())
+                    output = root / "source" / ("gate-" + name)
+                    iso = output / "iso/previous.iso"
+                    iso.parent.mkdir(parents=True)
+                    iso.write_bytes(b"original candidate")
+                    result = subprocess.run(["bash", str(wrapper), str(output)], env=env,
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("preserving existing candidate", result.stderr)
+                    self.assertEqual(iso.read_bytes(), b"original candidate")
+                    self.assertFalse((output / "diagnostics").exists())
 
     def test_macos_builder_uses_an_isolated_x86_64_vm(self):
         repository = Path(__file__).resolve().parents[1]

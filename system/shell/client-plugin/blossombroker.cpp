@@ -9,6 +9,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStringList>
+#include <QRegularExpression>
+#include <QSet>
+#include <utility>
 
 #include <chrono>
 
@@ -34,10 +37,21 @@ bool safeDisplayText(const QString &text, qsizetype limit) {
     return true;
 }
 
+bool safeWorkspaceText(const QString &content) {
+    if (content.toUtf8().size() > 8 * 1024) return false;
+    for (const auto code : content.toUcs4()) {
+        if ((QChar::category(code) == QChar::Other_Control && code != '\n' && code != '\t') ||
+            code == 0x00ad || code == 0x061c || (code >= 0x200b && code <= 0x200f) ||
+            (code >= 0x2028 && code <= 0x202e) || (code >= 0x2060 && code <= 0x206f) ||
+            code == 0xfeff || (code >= 0xe0000 && code <= 0xe007f)) return false;
+    }
+    return true;
+}
+
 bool validRowId(const QString &id) {
     if (id.size() != 32) return false;
     for (const auto character : id) {
-        if (!character.isDigit() && !(character >= QLatin1Char('a') && character <= QLatin1Char('f')))
+        if (!(character >= QLatin1Char('0') && character <= QLatin1Char('9')) && !(character >= QLatin1Char('a') && character <= QLatin1Char('f')))
             return false;
     }
     return true;
@@ -98,12 +112,15 @@ BlossomBroker::BlossomBroker(QObject *parent) : QObject(parent) {
     connect(&m_serviceWatcher, &QDBusServiceWatcher::serviceUnregistered,
             this, [this](const QString &) {
                 ++m_serviceGeneration;
+                applicationServiceLost();
                 ++m_commandGeneration;
                 m_commandRows.clear();
                 emit commandRowsChanged();
                 setCommandState(QStringLiteral("error"), QStringLiteral("The Blossom service became unavailable."));
                 failClosed();
             });
+    m_applicationTimer.setSingleShot(true);
+    connect(&m_applicationTimer, &QTimer::timeout, this, &BlossomBroker::fetchApplications);
     m_expiryTimer.setSingleShot(true);
     connect(&m_expiryTimer, &QTimer::timeout, this, &BlossomBroker::cancelPending);
     m_batteryExpiryTimer.setSingleShot(true);
@@ -113,6 +130,10 @@ BlossomBroker::BlossomBroker(QObject *parent) : QObject(parent) {
     m_quickStatusTimer.setInterval(5000);
     connect(&m_quickStatusTimer, &QTimer::timeout, this, &BlossomBroker::refreshQuickStatus);
     m_quickStatusTimer.start();
+    QDBusConnection::sessionBus().connect(QStringLiteral("org.blossomos.Desktop1"),
+        QStringLiteral("/org/blossomos/Desktop1"), QStringLiteral("org.blossomos.Desktop1"),
+        QStringLiteral("ClockPreferencesChanged1"), this, SLOT(refreshClockPreferences()));
+    refreshClockPreferences();
     refreshOnboarding();
 }
 
@@ -131,6 +152,205 @@ bool BlossomBroker::onboardingRequired() const { return m_onboardingRequired; }
 QVariantList BlossomBroker::commandRows() const { return m_commandRows; }
 QString BlossomBroker::commandState() const { return m_commandState; }
 QString BlossomBroker::commandMessage() const { return m_commandMessage; }
+
+
+namespace {
+constexpr qsizetype CatalogueReplyLimit = 512 * 1024;
+constexpr qsizetype CatalogueRowLimit = 512;
+
+bool decodeApplications(const QByteArray &bytes, const QString &known, QString &generation,
+                        QVariantList &rows, bool &unchanged) {
+    if (bytes.size() > CatalogueReplyLimit) return false;
+    const auto object = QJsonDocument::fromJson(bytes).object();
+    generation = object.value(QStringLiteral("generation")).toString();
+    bool validGeneration = false;
+    const auto number = generation.toULongLong(&validGeneration);
+    const auto same = object.value(QStringLiteral("unchanged"));
+    const auto items = object.value(QStringLiteral("rows"));
+    if (object.size() != 3 || !validGeneration || number == 0 ||
+        QString::number(number) != generation || !same.isBool() || !items.isArray()) return false;
+    unchanged = same.toBool();
+    if (unchanged) return generation == known && items.toArray().isEmpty();
+    const auto array = items.toArray();
+    if (array.size() > CatalogueRowLimit) return false;
+    static const QRegularExpression iconName(QStringLiteral("\\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\\z"));
+    QSet<QString> ids;
+    for (const auto value : array) {
+        const auto row = value.toObject();
+        const auto id = row.value(QStringLiteral("id")).toString();
+        const auto name = row.value(QStringLiteral("name")).toString();
+        const auto origin = row.value(QStringLiteral("origin")).toString();
+        const auto icon = row.value(QStringLiteral("icon"));
+        if (row.size() != 4 || !validRowId(id) || ids.contains(id) || name.isEmpty() ||
+            name.toUtf8().size() > 255 || !icon.isString() ||
+            !(origin == QStringLiteral("system") || origin == QStringLiteral("user_installed")) ||
+            !(icon.toString().isEmpty() || iconName.match(icon.toString()).hasMatch())) return false;
+        auto scalars = name.toStdU32String();
+        for (auto &scalar : scalars) {
+            if (!QChar::isPrint(scalar)) scalar = QChar::ReplacementCharacter;
+        }
+        auto displayed = row.toVariantMap();
+        displayed.insert(QStringLiteral("name"), QString::fromStdU32String(scalars));
+        ids.insert(id);
+        rows.append(displayed);
+    }
+    return true;
+}
+} // namespace
+
+void BlossomBroker::setApplicationStatus(const QString &state, const QString &message) {
+    if (m_applicationState == state && m_applicationMessage == message) return;
+    m_applicationState = state;
+    m_applicationMessage = message;
+    emit applicationStatusChanged();
+}
+
+void BlossomBroker::invalidateApplicationRows() {
+    m_catalogueGeneration.clear();
+    if (!m_applicationRows.isEmpty()) {
+        m_applicationRows.clear();
+        emit applicationRowsChanged();
+    }
+}
+
+void BlossomBroker::closeApplications() {
+    m_applicationsOpen = false;
+    ++m_applicationRevision;
+    m_applicationTimer.stop();
+    m_applicationQuery.clear();
+    m_queuedApplication.clear();
+    m_applicationLaunchNotice.clear();
+    invalidateApplicationRows();
+    setApplicationStatus(QStringLiteral("closed"));
+}
+
+void BlossomBroker::applicationServiceLost() {
+    if (!m_applicationsOpen) return;
+    ++m_applicationRevision;
+    m_queuedApplication.clear();
+    m_applicationLaunchNotice.clear();
+    invalidateApplicationRows();
+    setApplicationStatus(QStringLiteral("error"), QStringLiteral("Applications are unavailable. Reconnecting…"));
+    m_applicationTimer.start(2000);
+}
+
+void BlossomBroker::searchApplications(const QString &query) {
+    const bool opening = !m_applicationsOpen;
+    if (!opening && query == m_applicationQuery) return;
+    ++m_applicationRevision;
+    m_applicationsOpen = true;
+    m_applicationQuery = query;
+    m_queuedApplication.clear();
+    m_applicationLaunchNotice.clear();
+    m_applicationTimer.stop();
+    invalidateApplicationRows();
+    if (query.toUtf8().size() > MaxAgentPromptBytes || query.contains(QChar::Null)) {
+        setApplicationStatus(QStringLiteral("invalid"), QStringLiteral("Shorten the search to 4096 bytes."));
+        return;
+    }
+    setApplicationStatus(QStringLiteral("loading"));
+    m_applicationTimer.start(opening ? 0 : 140);
+}
+
+void BlossomBroker::finishApplicationCall(quint64 revision) {
+    m_applicationCallPending = false;
+    if (!m_applicationsOpen || m_applicationState == QStringLiteral("invalid")) return;
+    if (revision != m_applicationRevision) {
+        m_applicationTimer.start(0);
+    } else if (!m_queuedApplication.isEmpty()) {
+        const QString selected = std::exchange(m_queuedApplication, {});
+        activateApplication(selected);
+    } else {
+        m_applicationTimer.start(2000);
+    }
+}
+
+void BlossomBroker::fetchApplications() {
+    if (!m_applicationsOpen || m_applicationCallPending || m_applicationState == QStringLiteral("invalid")) return;
+    const auto revision = m_applicationRevision;
+    const auto known = m_catalogueGeneration;
+    const QJsonObject request{{QStringLiteral("version"), ProtocolVersion},
+                              {QStringLiteral("query"), m_applicationQuery},
+                              {QStringLiteral("known_generation"), known}};
+    m_applicationCallPending = true;
+    auto *watcher = new QDBusPendingCallWatcher(fixedInterface().asyncCall(
+        QStringLiteral("QueryApplications1"), QJsonDocument(request).toJson(QJsonDocument::Compact)), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, revision, known] {
+        const QDBusPendingReply<QByteArray> reply = *watcher;
+        watcher->deleteLater();
+        if (revision == m_applicationRevision && m_applicationsOpen) {
+            QString generation;
+            QVariantList rows;
+            bool unchanged = false;
+            if (reply.isError() || !decodeApplications(reply.value(), known, generation, rows, unchanged)) {
+                m_queuedApplication.clear();
+                invalidateApplicationRows();
+                setApplicationStatus(QStringLiteral("error"), QStringLiteral("Could not read installed applications. Retrying…"));
+            } else {
+                m_catalogueGeneration = generation;
+                if (!unchanged) {
+                    m_applicationRows = rows;
+                    emit applicationRowsChanged();
+                }
+                if (m_queuedApplication.isEmpty())
+                    setApplicationStatus(QStringLiteral("ready"), m_applicationLaunchNotice);
+            }
+        }
+        finishApplicationCall(revision);
+    });
+}
+
+void BlossomBroker::activateApplication(const QString &rowId) {
+    if (!m_applicationsOpen || !validRowId(rowId) ||
+        !(m_applicationState == QStringLiteral("ready") || m_applicationState == QStringLiteral("opening"))) return;
+    bool listed = false;
+    for (const auto &item : std::as_const(m_applicationRows)) {
+        if (item.toMap().value(QStringLiteral("id")).toString() == rowId) {
+            listed = true;
+            break;
+        }
+    }
+    if (!listed) {
+        m_applicationLaunchNotice = QStringLiteral("Applications changed. Choose an app again.");
+        setApplicationStatus(QStringLiteral("ready"), m_applicationLaunchNotice);
+        m_applicationTimer.start(2000);
+        return;
+    }
+    if (m_applicationCallPending) {
+        if (m_applicationState == QStringLiteral("opening")) return;
+        m_queuedApplication = rowId;
+        setApplicationStatus(QStringLiteral("opening"));
+        return;
+    }
+    m_applicationTimer.stop();
+    setApplicationStatus(QStringLiteral("opening"));
+    m_applicationCallPending = true;
+    const auto revision = m_applicationRevision;
+    const QJsonObject request{{QStringLiteral("version"), ProtocolVersion},
+                              {QStringLiteral("row_id"), rowId}};
+    auto *watcher = new QDBusPendingCallWatcher(fixedInterface().asyncCall(
+        QStringLiteral("ActivateApplication1"), QJsonDocument(request).toJson(QJsonDocument::Compact)), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, revision] {
+        const QDBusPendingReply<QByteArray> reply = *watcher;
+        watcher->deleteLater();
+        if (revision == m_applicationRevision && m_applicationsOpen) {
+            bool ok = false;
+            if (!reply.isError()) {
+                const auto result = boundedObject(reply.value(), &ok);
+                ok = ok && result.size() == 1 && result.value(QStringLiteral("status")).toString() == QStringLiteral("launched");
+            }
+            if (ok) {
+                closeApplications();
+                emit applicationLaunched();
+            } else {
+                invalidateApplicationRows();
+                m_applicationLaunchNotice = QStringLiteral("Could not open that app. Choose it again after the list refreshes.");
+                setApplicationStatus(QStringLiteral("error"), m_applicationLaunchNotice);
+            }
+        }
+        finishApplicationCall(revision);
+    });
+}
 
 void BlossomBroker::setCommandState(const QString &state, const QString &message) {
     if (m_commandState != state) {
@@ -244,6 +464,17 @@ void BlossomBroker::watchCommandRows(
 
 void BlossomBroker::activateCommandRow(const QString &rowId) {
     if (!validRowId(rowId) || m_commandState != QStringLiteral("ready")) return;
+    QVariantMap selected;
+    for (const auto &value : std::as_const(m_commandRows)) {
+        const auto row = value.toMap();
+        if (row.value(QStringLiteral("id")).toString() == rowId) {
+            selected = row;
+            break;
+        }
+    }
+    if (selected.isEmpty()) return;
+    const bool previewFile = selected.value(QStringLiteral("kind")).toString() == QStringLiteral("workspace_file");
+    const QString expectedName = selected.value(QStringLiteral("title")).toString();
     const QJsonObject request{{QStringLiteral("version"), ProtocolVersion},
                               {QStringLiteral("row_id"), rowId}};
     const quint64 commandGeneration = ++m_commandGeneration;
@@ -252,16 +483,31 @@ void BlossomBroker::activateCommandRow(const QString &rowId) {
             QJsonDocument(request).toJson(QJsonDocument::Compact)), this);
     setCommandState(QStringLiteral("activating"));
     connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, watcher, commandGeneration] {
+            [this, watcher, commandGeneration, previewFile, expectedName] {
         const QDBusPendingReply<QByteArray> reply = *watcher;
         watcher->deleteLater();
         if (commandGeneration != m_commandGeneration) return;
         if (reply.isError()) {
-            setCommandState(QStringLiteral("error"), QStringLiteral("That result expired or could not be opened."));
+            setCommandState(QStringLiteral("error"), previewFile
+                ? QStringLiteral("This file changed or cannot be previewed. Search for it again.")
+                : QStringLiteral("That result expired or could not be opened."));
             return;
         }
         bool parsed = false;
         const auto object = boundedObject(reply.value(), &parsed);
+        if (previewFile) {
+            const auto content = object.value(QStringLiteral("content"));
+            if (!parsed || object.size() != 3 ||
+                object.value(QStringLiteral("status")) != QStringLiteral("workspace_text") ||
+                object.value(QStringLiteral("name")) != expectedName ||
+                !content.isString() || !safeWorkspaceText(content.toString())) {
+                setCommandState(QStringLiteral("error"), QStringLiteral("This file cannot be previewed."));
+                return;
+            }
+            setCommandState(QStringLiteral("completed"));
+            emit workspaceTextReady(expectedName, content.toString());
+            return;
+        }
         if (parsed && object.size() == 1 && object.value(QStringLiteral("status")) == QStringLiteral("launched")) {
             setCommandState(QStringLiteral("completed"), QStringLiteral("Opened."));
             return;
@@ -302,6 +548,10 @@ void BlossomBroker::openEditor() {
     launchDesktop(QStringLiteral("editor"));
 }
 
+void BlossomBroker::openSettings() {
+    launchDesktop(QStringLiteral("settings"));
+}
+
 void BlossomBroker::openNetworkSettings() {
     launchDesktop(QStringLiteral("network"));
 }
@@ -322,12 +572,31 @@ void BlossomBroker::lowerVolume() {
     launchDesktop(QStringLiteral("audio-down"));
 }
 
+void BlossomBroker::setOutputVolume(int percent) {
+    if (percent < 0 || percent > 100) return;
+    auto *watcher = new QDBusPendingCallWatcher(
+        desktopInterface().asyncCall(QStringLiteral("SetOutputVolume1"), percent), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
+        const QDBusPendingReply<bool> reply = *watcher;
+        watcher->deleteLater();
+        if (reply.isError() || !reply.value()) {
+            m_desktopMessage = QStringLiteral("Could not change the output volume.");
+            emit desktopMessageChanged();
+        }
+        refreshQuickStatus();
+    });
+}
+
 void BlossomBroker::raiseVolume() {
     launchDesktop(QStringLiteral("audio-up"));
 }
 
 void BlossomBroker::toggleDoNotDisturb() {
     launchDesktop(QStringLiteral("notifications"));
+}
+
+void BlossomBroker::lockScreen() {
+    launchDesktop(QStringLiteral("lock"));
 }
 
 void BlossomBroker::logOut() {
@@ -342,10 +611,75 @@ void BlossomBroker::powerOff() {
     launchDesktop(QStringLiteral("poweroff"));
 }
 
+namespace {
+bool validClockPreference(const QString &time, const QString &date) {
+    return (time == QStringLiteral("12h") || time == QStringLiteral("24h")) &&
+           (date == QStringLiteral("weekday") || date == QStringLiteral("iso") || date == QStringLiteral("local"));
+}
+}
+
+void BlossomBroker::refreshClockPreferences() {
+    if (m_clockWritePending) return;
+    const auto revision = ++m_clockRevision;
+    auto *watcher = new QDBusPendingCallWatcher(desktopInterface().asyncCall(
+        QStringLiteral("ReadClockPreferences1")), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, revision, watcher] {
+        const QDBusPendingReply<QByteArray> reply = *watcher;
+        watcher->deleteLater();
+        if (revision != m_clockRevision) return;
+        const auto value = !reply.isError() && reply.value().size() <= 128
+            ? QJsonDocument::fromJson(reply.value()).object() : QJsonObject{};
+        const bool valid = value.size() == 2 && validClockPreference(
+            value.value("time").toString(), value.value("date").toString());
+        if (valid && value.toVariantMap() != m_clockPreferences) {
+            m_clockPreferences = value.toVariantMap();
+            emit clockPreferencesChanged();
+        }
+        if (!valid && !m_clockWritePending) {
+            m_clockStatus = QStringLiteral("Could not read clock preferences.");
+            emit clockStatusChanged();
+        }
+    });
+}
+
+void BlossomBroker::setClockPreferences(const QString &timeFormat, const QString &dateFormat) {
+    if (!validClockPreference(timeFormat, dateFormat)) return;
+    const QVariantMap requested{{QStringLiteral("time"), timeFormat}, {QStringLiteral("date"), dateFormat}};
+    if (m_clockPreferences == requested) return;
+    ++m_clockRevision;
+    m_clockPreferences = requested;
+    emit clockPreferencesChanged();
+    if (!m_clockWritePending) writeClockPreferences();
+}
+
+void BlossomBroker::writeClockPreferences() {
+    const auto requested = m_clockPreferences;
+    m_clockWritePending = true;
+    m_clockStatus = QStringLiteral("Saving…");
+    emit clockStatusChanged();
+    auto *watcher = new QDBusPendingCallWatcher(desktopInterface().asyncCall(
+        QStringLiteral("SetClockPreferences1"), requested.value("time").toString(),
+        requested.value("date").toString()), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, requested, watcher] {
+        const QDBusPendingReply<bool> reply = *watcher;
+        watcher->deleteLater();
+        if (m_clockPreferences != requested) {
+            // A later edit already includes the user's latest choice in both fields.
+            writeClockPreferences();
+            return;
+        }
+        m_clockWritePending = false;
+        m_clockStatus = reply.isError() || !reply.value() ? QStringLiteral("Could not save clock preferences.")
+                                                          : QStringLiteral("Clock preferences saved.");
+        emit clockStatusChanged();
+        refreshClockPreferences();
+    });
+}
+
 void BlossomBroker::refreshQuickStatus() {
     const quint64 generation = ++m_quickStatusGeneration;
     auto *watcher = new QDBusPendingCallWatcher(
-        desktopInterface().asyncCall(QStringLiteral("QuickStatus1")), this);
+        desktopInterface().asyncCall(QStringLiteral("QuickStatus2")), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, generation] {
         const QDBusPendingReply<QByteArray> reply = *watcher;
         watcher->deleteLater();
@@ -359,7 +693,9 @@ void BlossomBroker::refreshQuickStatus() {
         const QString network = object.value(QStringLiteral("network")).toString();
         const QString bluetooth = object.value(QStringLiteral("bluetooth")).toString();
         const int volume = object.value(QStringLiteral("volume_percent")).toInt(-1);
-        if (!parsed || object.size() != 5 || object.value(QStringLiteral("schema")).toInt() != 1 ||
+        const QString notifications = object.value(QStringLiteral("notifications")).toString();
+        if (!parsed || object.size() != 6 || object.value(QStringLiteral("schema")).toInt() != 2 ||
+            !QStringList{QStringLiteral("on"), QStringLiteral("quiet"), QStringLiteral("unavailable")}.contains(notifications) ||
             !QStringList{QStringLiteral("wifi"), QStringLiteral("ethernet"), QStringLiteral("disconnected"), QStringLiteral("unavailable")}.contains(network) ||
             !QStringList{QStringLiteral("on"), QStringLiteral("off"), QStringLiteral("unavailable")}.contains(bluetooth) ||
             !object.value(QStringLiteral("muted")).isBool() || volume < -1 || volume > 150) {
@@ -386,7 +722,7 @@ void BlossomBroker::launchDesktop(const QString &action) {
             : QStringLiteral("Opened %1.").arg(action);
         emit desktopMessageChanged();
         if (action.startsWith(QStringLiteral("audio")) || action == QStringLiteral("bluetooth") ||
-            action == QStringLiteral("network")) refreshQuickStatus();
+            action == QStringLiteral("network") || action == QStringLiteral("notifications")) refreshQuickStatus();
     });
 }
 

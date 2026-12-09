@@ -54,6 +54,9 @@ def main() -> None:
         f'"{OBJECT}"',
         "bool Launch1(const QString &action)",
         "QByteArray QuickStatus1() const",
+        "QByteArray QuickStatus2() const",
+        "bool SetOutputVolume1(int percent)",
+        "if (percent < 0 || percent > 100) return false;",
         "bool OnboardingRequired1() const",
         "bool CompleteOnboarding1()",
         'QStringLiteral("/onboarding-complete")',
@@ -72,16 +75,18 @@ def main() -> None:
         'output.size() > 16 * 1024',
     ]:
         require(value in source, f"missing fixed desktop launcher binding: {value}")
-    actions = ["terminal", "files", "browser", "editor", "network", "audio",
-               "bluetooth", "audio-mute", "audio-down", "audio-up", "notifications",
+    actions = ["terminal", "files", "browser", "editor", "settings", "network", "audio",
+               "bluetooth", "audio-mute", "audio-down", "audio-up", "notifications", "lock",
                "logout", "installer", "restart", "poweroff"]
     for action in actions:
         require(source.count(f'action == QStringLiteral("{action}")') == 1,
                 f"desktop action drift: {action}")
-    require(source.count("QProcess::startDetached") == 1,
-            "desktop launcher must have exactly one process boundary")
-    require("QProcess::startDetached(program, launchArguments)" in source,
-            "desktop launcher must report whether the selected executable started")
+    for value in ('QStringLiteral("--property=Type=exec")', "launchJob.start(program, launchArguments)",
+                  "launchJob.waitForFinished(4000)", "launchJob.exitCode() == 0"):
+        require(value in source, f"desktop launcher must observe the user manager's result: {value}")
+    for value in ('session.contains(QStringLiteral("labwc"))', 'QStringLiteral("/usr/bin/labwc"), QStringLiteral("--exit")',
+                  'session.contains(QStringLiteral("hyprland"))'):
+        require(value in source, f"logout must target the current desktop: {value}")
     for value in ["m_installerProcess", "waitForStarted(2000)", "waitForFinished(1500)",
                   "Blossom installer exited during startup"]:
         require(value in source, f"installer launch observation is incomplete: {value}")
@@ -90,8 +95,8 @@ def main() -> None:
             "desktop status probes must use one bounded process boundary")
     require("else return false;" in source,
             "unknown desktop actions must fail closed")
-    require(source.count("STATE_DIRECTORY") == 2,
-            "onboarding state must use only the systemd-owned state directory")
+    require(source.count("STATE_DIRECTORY") == 3 and "/clock-preferences.json" in source,
+            "clock and onboarding state must use only the systemd-owned state directory")
     for value in ["system(", "popen(", "/bin/sh", "sh -c", "bash -c", "QDBusMessage"]:
         require(value not in source, f"forbidden desktop launcher authority: {value}")
 

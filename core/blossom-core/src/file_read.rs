@@ -52,6 +52,7 @@ pub enum FileReadError {
     IdentityChanged,
     ReadFailed,
     InvalidUtf8,
+    InvalidPreviewText,
 }
 
 impl fmt::Display for FileReadError {
@@ -64,6 +65,7 @@ impl fmt::Display for FileReadError {
             Self::FileTooLarge => "the selected file exceeds the content bound",
             Self::IdentityChanged => "the selected file identity changed",
             Self::ReadFailed => "the selected file could not be read",
+            Self::InvalidPreviewText => "the file contains unsupported display controls",
             Self::InvalidUtf8 => "the selected file is not valid UTF-8 text",
         })
     }
@@ -188,7 +190,10 @@ impl Openat2FileReader {
                     | ResolveFlag::RESOLVE_NO_MAGICLINKS,
             );
         let descriptor = openat2(&root, relative, how).map_err(|_| FileReadError::OpenFailed)?;
-        let file = File::from(descriptor);
+        Self::from_open_file(path, File::from(descriptor))
+    }
+
+    fn from_open_file(path: &str, file: std::fs::File) -> Result<Self, FileReadError> {
         let identity = identity_from_file(&file)?;
         if identity.size > MAX_FILE_CONTENT_BYTES as u64 {
             return Err(FileReadError::FileTooLarge);
@@ -272,6 +277,127 @@ fn digest(bytes: &[u8]) -> String {
     hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// Read-only launcher preview. Querying resolves a single name and retains metadata only.
+pub const MAX_WORKSPACE_PREVIEW_BYTES: usize = 8 * 1024;
+
+pub fn workspace_text_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    bytes.len() <= 128
+        && bytes.first().is_some_and(u8::is_ascii_alphanumeric)
+        && bytes
+            .iter()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b' ' | b'.' | b'_' | b'-'))
+        && (name.ends_with(".txt") || name.ends_with(".md"))
+}
+
+#[cfg(target_os = "linux")]
+pub struct WorkspaceTextRoot {
+    path: String,
+    directory: std::fs::File,
+}
+
+#[cfg(target_os = "linux")]
+impl WorkspaceTextRoot {
+    pub fn open(path: &str) -> Result<Self, FileReadError> {
+        Ok(Self {
+            path: path.into(),
+            directory: Self::directory_at(path)?,
+        })
+    }
+
+    fn directory_at(path: &str) -> Result<std::fs::File, FileReadError> {
+        use nix::fcntl::{OFlag, OpenHow, ResolveFlag, openat2};
+        validate_selected_path(path)?;
+        let root = std::fs::File::open("/").map_err(|_| FileReadError::OpenFailed)?;
+        let how = OpenHow::new()
+            .flags(OFlag::O_PATH | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC)
+            .resolve(
+                ResolveFlag::RESOLVE_BENEATH
+                    | ResolveFlag::RESOLVE_NO_SYMLINKS
+                    | ResolveFlag::RESOLVE_NO_MAGICLINKS,
+            );
+        openat2(&root, &path[1..], how)
+            .map(std::fs::File::from)
+            .map_err(|_| FileReadError::OpenFailed)
+    }
+
+    fn checked_entry(&self, name: &str) -> Result<(std::fs::File, FileIdentity), FileReadError> {
+        use nix::fcntl::{OFlag, OpenHow, ResolveFlag, openat2};
+        use std::os::unix::fs::MetadataExt;
+        if !workspace_text_name(name) {
+            return Err(FileReadError::InvalidPath);
+        }
+        let current = Self::directory_at(&self.path)?
+            .metadata()
+            .map_err(|_| FileReadError::OpenFailed)?;
+        let held = self
+            .directory
+            .metadata()
+            .map_err(|_| FileReadError::OpenFailed)?;
+        if (current.dev(), current.ino()) != (held.dev(), held.ino()) {
+            return Err(FileReadError::IdentityChanged);
+        }
+        // O_PATH examines the entry without opening a device/FIFO for reading.
+        let how = OpenHow::new()
+            .flags(OFlag::O_PATH | OFlag::O_CLOEXEC)
+            .resolve(
+                ResolveFlag::RESOLVE_BENEATH
+                    | ResolveFlag::RESOLVE_NO_SYMLINKS
+                    | ResolveFlag::RESOLVE_NO_MAGICLINKS
+                    | ResolveFlag::RESOLVE_NO_XDEV,
+            );
+        let file = openat2(&self.directory, name, how)
+            .map(std::fs::File::from)
+            .map_err(|_| FileReadError::OpenFailed)?;
+        let identity = identity_from_file(&file)?;
+        let metadata = file.metadata().map_err(|_| FileReadError::ReadFailed)?;
+        if metadata.nlink() != 1 || metadata.mode() & 0o111 != 0 {
+            return Err(FileReadError::NotRegularFile);
+        }
+        if identity.size > MAX_WORKSPACE_PREVIEW_BYTES as u64 {
+            return Err(FileReadError::FileTooLarge);
+        }
+        Ok((file, identity))
+    }
+
+    pub fn identify(&self, name: &str) -> Result<FileIdentity, FileReadError> {
+        self.checked_entry(name).map(|(_, identity)| identity)
+    }
+
+    pub fn preview(&self, name: &str, expected: &FileIdentity) -> Result<String, FileReadError> {
+        use std::os::fd::AsRawFd;
+        let (entry, identity) = self.checked_entry(name)?;
+        if identity != *expected {
+            return Err(FileReadError::IdentityChanged);
+        }
+        // Reopen only our verified, still-held O_PATH descriptor. Reading the name
+        // again here could open a substitute device between metadata and open.
+        let file = std::fs::File::open(format!("/proc/self/fd/{}", entry.as_raw_fd()))
+            .map_err(|_| FileReadError::OpenFailed)?;
+        let mut reader =
+            Openat2FileReader::from_open_file(&format!("{}/{}", self.path, name), file)?;
+        let selection = reader.selection().clone();
+        if selection.identity != *expected {
+            return Err(FileReadError::IdentityChanged);
+        }
+        let content = reader.read_selected_file(&selection)?.content;
+        if content.len() > MAX_WORKSPACE_PREVIEW_BYTES || self.identify(name)? != *expected {
+            return Err(FileReadError::IdentityChanged);
+        }
+        if content.chars().any(|c| {
+            (c.is_control() && !matches!(c, '\n' | '\t'))
+                || crate::workspace_create::unsafe_display_character(c)
+                || matches!(
+                    c,
+                    '\u{00ad}' | '\u{2028}' | '\u{2029}' | '\u{e0000}'..='\u{e007f}'
+                )
+        }) {
+            return Err(FileReadError::InvalidPreviewText);
+        }
+        Ok(content)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -327,6 +453,88 @@ mod tests {
             fn drop(&mut self) {
                 let _ = fs::remove_dir_all(&self.0);
             }
+        }
+
+        #[test]
+        fn workspace_preview_binds_both_names_to_regular_single_link_files() {
+            use std::os::unix::fs::PermissionsExt;
+            let parent = Root::new("text");
+            let workspace = parent.child("Workspace");
+            fs::create_dir(&workspace).unwrap();
+            let directory = WorkspaceTextRoot::open(workspace.to_str().unwrap()).unwrap();
+            let path = workspace.join("notes.txt");
+            let body = "<b>literal</b>\n[link](file:///etc/passwd)\t🌸";
+            fs::write(&path, body).unwrap();
+            let expected = directory.identify("notes.txt").unwrap();
+            assert_eq!(directory.preview("notes.txt", &expected).unwrap(), body);
+            fs::rename(&path, workspace.join("old.txt")).unwrap();
+            fs::write(&path, body).unwrap();
+            assert_eq!(
+                directory.preview("notes.txt", &expected),
+                Err(FileReadError::IdentityChanged)
+            );
+            let before_write = directory.identify("notes.txt").unwrap();
+            fs::write(&path, "updated").unwrap();
+            assert_eq!(
+                directory.preview("notes.txt", &before_write),
+                Err(FileReadError::IdentityChanged)
+            );
+            fs::hard_link(&path, workspace.join("other.md")).unwrap();
+            assert!(directory.identify("notes.txt").is_err());
+            fs::remove_file(workspace.join("other.md")).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(directory.identify("notes.txt").is_err());
+            symlink(&path, workspace.join("link.txt")).unwrap();
+            assert!(directory.identify("link.txt").is_err());
+            nix::unistd::mkfifo(&workspace.join("fifo.txt"), nix::sys::stat::Mode::S_IRUSR)
+                .unwrap();
+            assert!(directory.identify("fifo.txt").is_err());
+            fs::rename(&workspace, parent.child("moved")).unwrap();
+            fs::create_dir(&workspace).unwrap();
+            fs::write(&path, body).unwrap();
+            assert_eq!(
+                directory.identify("notes.txt"),
+                Err(FileReadError::IdentityChanged)
+            );
+        }
+
+        #[test]
+        fn workspace_preview_rejects_unbounded_names_bytes_and_display_controls() {
+            let root = Root::new("text-limits");
+            let directory = WorkspaceTextRoot::open(root.0.to_str().unwrap()).unwrap();
+            for name in [
+                "../file.txt",
+                "sub/x.txt",
+                ".hidden.txt",
+                "app.desktop",
+                "https://host/n.txt",
+                "file\n.txt",
+            ] {
+                assert!(!workspace_text_name(name));
+            }
+            assert!(!workspace_text_name(&format!("{}.txt", "a".repeat(125))));
+            let path = root.child("note.md");
+            for bytes in [
+                b"a\0b".as_slice(),
+                &[0xff],
+                "\u{202e}x".as_bytes(),
+                "\u{2066}".as_bytes(),
+                b"\x1b[2J",
+                b"\r",
+            ] {
+                fs::write(&path, bytes).unwrap();
+                let id = directory.identify("note.md").unwrap();
+                assert!(directory.preview("note.md", &id).is_err());
+            }
+            let maximum = "\n".repeat(MAX_WORKSPACE_PREVIEW_BYTES);
+            fs::write(&path, &maximum).unwrap();
+            let id = directory.identify("note.md").unwrap();
+            assert_eq!(directory.preview("note.md", &id).unwrap(), maximum);
+            fs::write(&path, vec![b'a'; MAX_WORKSPACE_PREVIEW_BYTES + 1]).unwrap();
+            assert_eq!(
+                directory.identify("note.md"),
+                Err(FileReadError::FileTooLarge)
+            );
         }
 
         #[test]

@@ -1,14 +1,15 @@
 pkgname=blossom-shell
 pkgver=0.9.0
-pkgrel=3
+pkgrel=18
 pkgdesc='Blossom OS narrow desktop shell surface'
 arch=('x86_64' 'aarch64')
 license=('Apache-2.0' 'OFL-1.1')
-depends=('blossom-core' 'grim' 'hyprland' 'lxqt-policykit' 'libnotify' 'mako'
+depends=('blossom-core' 'glib2' 'grim' 'hyprland' 'lxqt-policykit' 'libnotify' 'mako'
          'quickshell' 'qt6-base' 'qt6-declarative' 'qt6-wayland' 'ttf-ibm-plex'
+         'swayidle'
          'xdg-desktop-portal' 'xdg-desktop-portal-gtk'
          'xdg-desktop-portal-hyprland')
-makedepends=('cmake' 'ninja')
+makedepends=('cmake' 'ninja' 'pkgconf')
 source=()
 sha256sums=()
 
@@ -27,11 +28,22 @@ build() {
 
 package() {
   local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
+  install -Dm0644 "$repo_root/system/shell/packaging/firefox-policies.json" \
+    "$pkgdir/usr/lib/firefox/distribution/policies.json"
   install -d "$pkgdir/usr/share/blossom-os/shell"
   cp -a "$repo_root/system/shell/qml/." \
     "$pkgdir/usr/share/blossom-os/shell/"
+  install -d "$pkgdir/usr/share/blossom-os/lock"
+  cp -a "$repo_root/system/shell/lock/." \
+    "$pkgdir/usr/share/blossom-os/lock/"
+  cp -a "$repo_root/system/shell/qml/Petal" \
+    "$pkgdir/usr/share/blossom-os/lock/Petal"
   install -Dm0755 "$srcdir/client-build/blossom-shell-ui" \
     "$pkgdir/usr/lib/blossom-os/blossom-shell-ui"
+  install -Dm0755 "$srcdir/client-build/blossom-settings" \
+    "$pkgdir/usr/lib/blossom-os/blossom-settings"
+  install -Dm0644 "$repo_root/system/settings/org.blossomos.Settings.desktop" \
+    "$pkgdir/usr/share/applications/org.blossomos.Settings.desktop"
   install -Dm0755 "$srcdir/launcher-build/blossom-desktop-launcher" \
     "$pkgdir/usr/lib/blossom-os/blossom-desktop-launcher"
   install -Dm0755 "$srcdir/installer-build/blossom-installer" \
@@ -47,6 +59,13 @@ package() {
   find "$pkgdir/usr/lib/qt6/qml/Blossom/Shell" -type f -name '*.so' -exec chmod 0755 {} +
   install -Dm0644 "$repo_root/system/shell/packaging/blossom-shell-ui.service" \
     "$pkgdir/usr/lib/systemd/user/blossom-shell-ui.service"
+  install -Dm0644 "$repo_root/system/shell/packaging/blossom-lock.service" \
+    "$pkgdir/usr/lib/systemd/user/blossom-lock.service"
+  install -Dm0644 "$repo_root/system/shell/packaging/blossom-lock-before-sleep.service" \
+    "$pkgdir/usr/lib/systemd/system/blossom-lock-before-sleep.service"
+  install -d "$pkgdir/usr/lib/systemd/system/sleep.target.requires"
+  ln -s ../blossom-lock-before-sleep.service \
+    "$pkgdir/usr/lib/systemd/system/sleep.target.requires/blossom-lock-before-sleep.service"
   install -Dm0644 "$repo_root/system/shell/packaging/blossom-desktop-shell.service" \
     "$pkgdir/usr/lib/systemd/user/blossom-desktop-shell.service"
   install -Dm0644 "$repo_root/system/shell/packaging/blossom-shell-recovery.service" \
@@ -68,8 +87,32 @@ package() {
   install -d "$pkgdir/etc/fonts/conf.d"
   ln -s ../../../usr/share/fontconfig/conf.avail/50-blossom-fonts.conf \
     "$pkgdir/etc/fonts/conf.d/50-blossom-fonts.conf"
+  printf '%s-%s\n' "$pkgver" "$pkgrel" > "$pkgdir/usr/share/blossom-os/shell-version"
+  install -Dm0644 "$repo_root/LICENSE" \
+    "$pkgdir/usr/share/licenses/blossom-shell/Apache-2.0.txt"
   install -Dm0644 "$repo_root/system/shell/fonts/IBM-Plex-OFL.txt" \
     "$pkgdir/usr/share/licenses/blossom-shell/IBM-Plex-OFL.txt"
+  install -Dm0644 "$repo_root/system/shell/labwc/rc.xml" \
+    "$pkgdir/usr/share/blossom-os/labwc/rc.xml"
+  install -Dm0755 "$repo_root/system/shell/labwc/autostart" \
+    "$pkgdir/usr/share/blossom-os/labwc/autostart"
+  install -Dm0644 "$repo_root/system/shell/labwc/environment" \
+    "$pkgdir/usr/share/blossom-os/labwc/environment"
+  install -Dm0644 "$repo_root/system/shell/labwc/Petal/openbox-3/themerc" \
+    "$pkgdir/usr/share/themes/Petal/openbox-3/themerc"
+  # labwc colors these shared XBM masks for focused and unfocused windows.
+  local button
+  for button in close iconify max max_toggled; do
+    install -m0644 "$repo_root/system/shell/labwc/Petal/openbox-3/$button.xbm" \
+      "$pkgdir/usr/share/themes/Petal/openbox-3/$button.xbm"
+  done
+  install -Dm0644 "$repo_root/system/shell/packaging/blossom-lock.pam" \
+    "$pkgdir/etc/pam.d/blossom-lock"
+  install -Dm0755 "$repo_root/system/shell/packaging/blossom-lock-delay" \
+    "$pkgdir/usr/lib/blossom-os/blossom-lock-delay"
+  install -Dm0644 "$repo_root/system/shell/packaging/50-blossom-lock.conf" \
+    "$pkgdir/usr/lib/systemd/logind.conf.d/50-blossom-lock.conf"
   find "$pkgdir/usr/share/blossom-os/shell" -type f -exec chmod 0644 {} +
+  find "$pkgdir/usr/share/blossom-os/lock" -type f -exec chmod 0644 {} +
   find "$pkgdir/usr/share/blossom-os/installer" -type f -exec chmod 0644 {} +
 }

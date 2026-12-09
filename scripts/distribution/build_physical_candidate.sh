@@ -17,7 +17,7 @@ if [[ -e "$repo/distribution/DESKTOP_BUILD_LOCK" && "$mode" != vm-qualification 
   echo "only BLOSSOM_CANDIDATE_MODE=vm-qualification is allowed; do not bypass this lock" >&2
   exit 1
 fi
-output=$(realpath -m "$1")
+output=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$1")
 rootfs_compressor='zstd -19 -T0'
 if [[ "$mode" == vm-qualification ]]; then
   rootfs_compressor='zstd -3 -T0'
@@ -32,12 +32,17 @@ rootfs="$build/rootfs"
 profile="$build/profile"
 packages="$build/packages"
 iso="$output/iso"
-rm -rf "$build" "$iso"
-mkdir -p "$rootfs" "$profile" "$packages" "$iso"
+if [[ -e $build || -L $build || -e $iso || -L $iso ]]; then
+  echo "error: preserving existing candidate output; use a fresh build directory" >&2
+  exit 1
+fi
+mkdir -p "$output"
+mkdir "$build" "$iso"
+mkdir "$rootfs" "$profile" "$packages"
 
 useradd -m builder
 mkdir -p "$build/source"
-cp -a "$repo/Cargo.toml" "$repo/Cargo.lock" "$repo/apps" "$repo/core" \
+cp -a "$repo/Cargo.toml" "$repo/Cargo.lock" "$repo/LICENSE" "$repo/apps" "$repo/core" \
   "$repo/system" "$repo/distribution" "$build/source/"
 chown -R builder:builder "$build/source" "$packages"
 runuser -u builder -- env HOME=/home/builder \
@@ -88,12 +93,12 @@ python "$repo/scripts/package_llama_cpp_runtime.py" \
   --gateway-binary "$rootfs/usr/lib/blossom-os/blossom-model-gateway"
 cp -a "$model_root/." "$rootfs/"
 install -d -m 0755 "$rootfs/etc/systemd/system/multi-user.target.wants"
-ln -sf ../blossom-model-netns.service \
-  "$rootfs/etc/systemd/system/multi-user.target.wants/blossom-model-netns.service"
-ln -sf ../blossom-model-llama-cpp.service \
-  "$rootfs/etc/systemd/system/multi-user.target.wants/blossom-model-llama-cpp.service"
-ln -sf ../blossom-model-gateway.service \
-  "$rootfs/etc/systemd/system/multi-user.target.wants/blossom-model-gateway.service"
+# Only the opt-in qualification image runs inference at boot. The package
+# installs the units in /usr/lib; systemctl resolves their real locations.
+if [[ $mode == vm-qualification ]]; then
+  systemctl --root="$rootfs" add-wants multi-user.target \
+    blossom-model-netns.service blossom-model-llama-cpp.service blossom-model-gateway.service
+fi
 install -d -m 0755 "$rootfs/opt/blossom/scripts/distribution" "$rootfs/etc/blossom-os"
 install -m 0644 /dev/null "$rootfs/opt/blossom/scripts/__init__.py"
 install -m 0644 /dev/null "$rootfs/opt/blossom/scripts/distribution/__init__.py"
@@ -101,8 +106,8 @@ install -m 0644 /dev/null "$rootfs/opt/blossom/scripts/distribution/__init__.py"
 # lifecycle service. Tests, workflows, build tools, and repository metadata
 # are deliberately excluded.
 runtime_modules=(
-  blossom_lifecycle.py graphical_install_backend.py installation_profile.py
-  physical_device_observer.py physical_install_context.py
+  blossom_lifecycle.py graphical_install_backend.py installation_profile.py installation_identity.py
+  physical_boot_observation.py physical_device_observer.py physical_install_context.py
   physical_install_backend.py physical_install_guard.py physical_install_harness.py
   physical_preflight.py provision_installed_identity.py
 )
@@ -110,6 +115,8 @@ for module in "${runtime_modules[@]}"; do
   install -m 0644 "$repo/scripts/distribution/$module" \
     "$rootfs/opt/blossom/scripts/distribution/$module"
 done
+install -Dm0755 "$repo/distribution/archiso/airootfs/usr/local/bin/blossom-boot-observe" \
+  "$rootfs/usr/local/bin/blossom-boot-observe"
 install -d -m 0755 "$rootfs/usr/share/blossom-os/default-home/.config/hypr"
 install -m 0600 "$rootfs/usr/share/blossom-os/physical-home/hyprland.conf" \
   "$rootfs/usr/share/blossom-os/default-home/.config/hypr/hyprland.conf"
@@ -158,6 +165,7 @@ if [[ "$mode" == vm-qualification ]]; then
 fi
 sed -i -E 's/^#?Storage=.*/Storage=persistent/' "$rootfs/etc/systemd/journald.conf"
 install -d -m 2755 "$rootfs/var/log/journal"
+systemctl --root="$rootfs" preset fstrim.timer
 # Published rootfs archives must never contain a build-machine identity.
 install -d -m 0755 "$rootfs/etc"
 : > "$rootfs/etc/machine-id"

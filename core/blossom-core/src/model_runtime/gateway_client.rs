@@ -138,8 +138,14 @@ impl PrivateGatewayClient {
 }
 
 fn map_failure_category(category: super::ProviderFailureCategory) -> PrivateGatewayClientError {
-    let _ = category;
-    PrivateGatewayClientError::InferenceFailed
+    match category {
+        super::ProviderFailureCategory::Unavailable
+        | super::ProviderFailureCategory::TimedOut
+        | super::ProviderFailureCategory::Disconnected
+        | super::ProviderFailureCategory::Malformed
+        | super::ProviderFailureCategory::ProviderFailed
+        | super::ProviderFailureCategory::OutputLimit => PrivateGatewayClientError::InferenceFailed,
+    }
 }
 
 #[derive(Default)]

@@ -144,13 +144,12 @@ async fn read_network_manager_connectivity(
     address: &str,
     expected_uid: u32,
 ) -> Result<NetworkConnectivityObservation, NetworkConnectivityReadError> {
+    use zbus::OwnedVariant;
     use zbus::connection;
     use zbus::proxy::MethodFlags;
-    use zbus::zvariant::OwnedValue;
 
     let connection = connection::Builder::address(address)
-        .map_err(|_| NetworkConnectivityReadError::ConnectionFailed)?
-        .max_queued(8)
+        .max_queued(std::num::NonZeroUsize::new(8).expect("fixed nonzero queue bound"))
         .build()
         .await
         .map_err(|_| NetworkConnectivityReadError::ConnectionFailed)?;
@@ -171,10 +170,10 @@ async fn read_network_manager_connectivity(
         DBUS_PROPERTIES_INTERFACE,
     )
     .await?;
-    let value: OwnedValue = properties
+    let value: OwnedVariant = properties
         .call_with_flags(
             "Get",
-            MethodFlags::NoAutoStart.into(),
+            MethodFlags::NO_AUTO_START,
             &(NETWORK_MANAGER_INTERFACE, "Connectivity"),
         )
         .await
@@ -201,9 +200,8 @@ async fn fixed_proxy<'a>(
 
     ProxyBuilder::new(connection)
         .destination(destination)
-        .and_then(|builder| builder.path(path))
-        .and_then(|builder| builder.interface(interface))
-        .map_err(|_| NetworkConnectivityReadError::ProtocolViolation)?
+        .path(path)
+        .interface(interface)
         .cache_properties(CacheProperties::No)
         .build()
         .await
@@ -217,14 +215,10 @@ async fn resolve_owner(
 ) -> Result<zbus::names::OwnedUniqueName, NetworkConnectivityReadError> {
     use zbus::proxy::MethodFlags;
 
-    bus.call_with_flags(
-        "GetNameOwner",
-        MethodFlags::NoAutoStart.into(),
-        &(destination,),
-    )
-    .await
-    .map_err(|_| NetworkConnectivityReadError::OwnerUnavailable)?
-    .ok_or(NetworkConnectivityReadError::OwnerUnavailable)
+    bus.call_with_flags("GetNameOwner", MethodFlags::NO_AUTO_START, &(destination,))
+        .await
+        .map_err(|_| NetworkConnectivityReadError::OwnerUnavailable)?
+        .ok_or(NetworkConnectivityReadError::OwnerUnavailable)
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -238,7 +232,7 @@ async fn require_owner_uid(
     let uid: u32 = bus
         .call_with_flags(
             "GetConnectionUnixUser",
-            MethodFlags::NoAutoStart.into(),
+            MethodFlags::NO_AUTO_START,
             &(owner.as_str(),),
         )
         .await
@@ -505,64 +499,64 @@ mod tests {
 
         #[test]
         fn fixed_property_owner_and_timeout_are_enforced() {
-            let (_bus, address) = start_bus();
-            let connectivity = Arc::new(AtomicU32::new(4));
-            let slow = Arc::new(AtomicBool::new(false));
-            let _service = zbus::blocking::connection::Builder::address(address.as_str())
-                .expect("test address")
-                .name(NETWORK_MANAGER_DESTINATION)
-                .expect("fixed destination")
-                .serve_at(
-                    NETWORK_MANAGER_PATH,
-                    FixedNetworkManager {
-                        connectivity: Arc::clone(&connectivity),
-                        slow: Arc::clone(&slow),
-                    },
+            async_io::block_on(async {
+                let (_bus, address) = start_bus();
+                let connectivity = Arc::new(AtomicU32::new(4));
+                let slow = Arc::new(AtomicBool::new(false));
+                let _service = zbus::connection::Builder::address(address.as_str())
+                    .name(NETWORK_MANAGER_DESTINATION)
+                    .serve_at(
+                        NETWORK_MANAGER_PATH,
+                        FixedNetworkManager {
+                            connectivity: Arc::clone(&connectivity),
+                            slow: Arc::clone(&slow),
+                        },
+                    )
+                    .build()
+                    .await
+                    .expect("mock NetworkManager service");
+
+                let uid = nix::unistd::geteuid().as_raw();
+                let observation = read_network_manager_connectivity_at(
+                    &address,
+                    std::time::Duration::from_secs(2),
+                    uid,
                 )
-                .expect("fixed object")
-                .build()
-                .expect("mock NetworkManager service");
+                .expect("fixed connectivity read");
+                assert_eq!(
+                    observation.observation,
+                    ContextValue::Present(NetworkConnectivity::Online)
+                );
 
-            let uid = nix::unistd::geteuid().as_raw();
-            let observation = read_network_manager_connectivity_at(
-                &address,
-                std::time::Duration::from_secs(2),
-                uid,
-            )
-            .expect("fixed connectivity read");
-            assert_eq!(
-                observation.observation,
-                ContextValue::Present(NetworkConnectivity::Online)
-            );
+                connectivity.store(9, Ordering::SeqCst);
+                assert_eq!(
+                    read_network_manager_connectivity_at(
+                        &address,
+                        std::time::Duration::from_secs(2),
+                        uid,
+                    ),
+                    Err(NetworkConnectivityReadError::ProtocolViolation)
+                );
+                assert_eq!(
+                    read_network_manager_connectivity_at(
+                        &address,
+                        std::time::Duration::from_secs(2),
+                        uid.wrapping_add(1),
+                    ),
+                    Err(NetworkConnectivityReadError::UntrustedOwner)
+                );
 
-            connectivity.store(9, Ordering::SeqCst);
-            assert_eq!(
-                read_network_manager_connectivity_at(
-                    &address,
-                    std::time::Duration::from_secs(2),
-                    uid,
-                ),
-                Err(NetworkConnectivityReadError::ProtocolViolation)
-            );
-            assert_eq!(
-                read_network_manager_connectivity_at(
-                    &address,
-                    std::time::Duration::from_secs(2),
-                    uid.wrapping_add(1),
-                ),
-                Err(NetworkConnectivityReadError::UntrustedOwner)
-            );
-
-            connectivity.store(4, Ordering::SeqCst);
-            slow.store(true, Ordering::SeqCst);
-            assert_eq!(
-                read_network_manager_connectivity_at(
-                    &address,
-                    std::time::Duration::from_millis(20),
-                    uid,
-                ),
-                Err(NetworkConnectivityReadError::Timeout)
-            );
+                connectivity.store(4, Ordering::SeqCst);
+                slow.store(true, Ordering::SeqCst);
+                assert_eq!(
+                    read_network_manager_connectivity_at(
+                        &address,
+                        std::time::Duration::from_millis(20),
+                        uid,
+                    ),
+                    Err(NetworkConnectivityReadError::Timeout)
+                );
+            })
         }
 
         #[test]

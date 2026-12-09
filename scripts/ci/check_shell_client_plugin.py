@@ -23,6 +23,8 @@ def main() -> None:
         '"StartSystemUname1"',
         '"StartAgentTurn1"',
         '"QueryCommandBar1"',
+        '"QueryApplications1"',
+        '"ActivateApplication1"',
         '"QueryCommandSuggestions1"',
         '"ActivateCommandRow1"',
         '"SubmitDecision1"',
@@ -33,7 +35,7 @@ def main() -> None:
         '"org.blossomos.Desktop1"',
         '"/org/blossomos/Desktop1"',
         'QStringLiteral("Launch1")',
-        'QStringLiteral("QuickStatus1")',
+        'QStringLiteral("QuickStatus2")',
         'constexpr quint16 ProtocolVersion = 1',
         'constexpr quint16 ActivityLimit = 64',
     ]:
@@ -53,7 +55,10 @@ def main() -> None:
     ]:
         require(forbidden not in text, f"forbidden client authority: {forbidden}")
     header = (PLUGIN / "blossombroker.h").read_text()
-    require(header.count("Q_INVOKABLE") == 29, "client invokable surface drift")
+    require(header.count("Q_INVOKABLE") == 36, "client invokable surface drift")
+    require("Q_INVOKABLE void lockScreen();" in header and
+            'launchDesktop(QStringLiteral("lock"))' in text,
+            "lock request must use the fixed desktop-launcher bridge")
     require("onboardingRequired" in header and "dismissOnboarding" in header,
             "fixed onboarding surface is missing")
     client = (PLUGIN / "blossombroker.cpp").read_text()
@@ -78,7 +83,7 @@ def main() -> None:
     require("&BlossomBroker::refreshNetwork" in client,
             "network projection must refresh only on its code-owned expiry timer")
     require("m_quickStatusTimer.setInterval(5000)" in client and
-            "object.size() != 5" in client and "volume < -1 || volume > 150" in client,
+            "object.size() != 6" in client and "volume < -1 || volume > 150" in client,
             "desktop quick status must be bounded and exact-schema validated")
     require("QDBusServiceWatcher::WatchForUnregistration" in client,
             "native client must watch for loss of the fixed service owner")
@@ -92,6 +97,10 @@ def main() -> None:
     require("MaxCommandRows" in client and "validRowId" in client and
             "safeDisplayText" in client and "m_commandGeneration" in client,
             "command rows must be bounded, opaque, and stale-reply safe")
+    require(all(field in client for field in ("CatalogueReplyLimit", "CatalogueRowLimit",
+                "m_applicationRevision", "m_catalogueGeneration", "m_applicationCallPending",
+                "iconName.match", "m_applicationTimer", "known_generation")),
+            "catalogue must bound rows, validate icons and serialize stale-safe queries")
     require('setState(QStringLiteral("requesting"))' in client,
             "request start must close the rapid-click race")
     require("MaxFailureReasonCharacters" in client and "boundedFailureReason" in client,
@@ -119,6 +128,8 @@ def main() -> None:
     ]:
         require(setting in cmake, f"missing relocatable plugin packaging: {setting}")
     host = (PLUGIN / "shellmain.cpp").read_text()
+    require('setDesktopFileName(QStringLiteral("org.blossomos.ShellApproval"))' in host,
+            "approval host must expose the fixed labwc application identity")
     require('file:///usr/share/blossom-os/shell/SecurityHost.qml' in host,
             "security host must load only the fixed installed accessibility entrypoint")
     require("QApplication application" in host,
@@ -131,8 +142,10 @@ def main() -> None:
             "real client bus test must exercise the agent method and fail closed without a model")
     require('queryCommandBar(QStringLiteral("fixture"))' in bus_test and
             "queryCommandSuggestions()" in bus_test and
-            'QStringLiteral("ask_blossom")' in bus_test,
-            "real client bus test must validate broker-authored opaque command rows")
+            all(f'QStringLiteral("{field}")' in bus_test for field in
+                ("kind", "unsupported", "disabled", "id", "badges")) and
+            re.search(r'commandRow\.value\(QStringLiteral\("id"\)\)\.toString\(\)\.size\(\)\s*!=\s*32', bus_test),
+            "real client bus test must validate the default-off model row, badges and opaque ID")
 
 
 if __name__ == "__main__":

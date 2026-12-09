@@ -14,6 +14,13 @@ PanelWindow {
     property int selectedIndex: 0
     property bool agentRequestActive: false
     property bool lastActivationWasAgent: false
+    property string previewName: ""
+    property string previewText: ""
+
+    function clearPreview() {
+        previewText = ""
+        previewName = ""
+    }
     readonly property var rows: BlossomBroker.commandRows
     readonly property string message: BlossomBroker.commandMessage
     readonly property string displayMessage: agentRequestActive
@@ -24,6 +31,7 @@ PanelWindow {
     readonly property bool panelVisible: rows.length > 0 || displayMessage.length > 0
 
     function show() {
+        clearPreview()
         queryDebounce.stop()
         input.clear()
         BlossomBroker.queryCommandBar("")
@@ -35,6 +43,7 @@ PanelWindow {
     }
 
     function hide() {
+        clearPreview()
         queryDebounce.stop()
         open = false
         input.clear()
@@ -55,11 +64,12 @@ PanelWindow {
         if (rows.length === 0)
             return
         const selected = rows[Math.min(selectedIndex, rows.length - 1)]
+        if (selected.kind === "unsupported" || selected.kind === "invalid_create") return
         const id = selected.id
         lastActivationWasAgent = selected.kind === "ask_blossom"
         agentRequestActive = lastActivationWasAgent
         BlossomBroker.activateCommandRow(id)
-        if (!lastActivationWasAgent)
+        if (!lastActivationWasAgent && selected.kind !== "workspace_file")
             closeForActivation()
     }
 
@@ -69,6 +79,14 @@ PanelWindow {
 
     Connections {
         target: BlossomBroker
+        function onWorkspaceTextReady(name, content) {
+            if (!bar.open)
+                return
+            bar.previewName = name
+            bar.previewText = content
+            previewScroll.contentY = 0
+            previewScroll.forceActiveFocus()
+        }
         function onStateChanged() {
             if (BlossomBroker.state === "waiting" && bar.agentRequestActive) {
                 bar.agentRequestActive = false
@@ -76,6 +94,7 @@ PanelWindow {
             }
         }
         function onCommandStateChanged() {
+            if (BlossomBroker.commandState === "error") bar.clearPreview()
             if (bar.agentRequestActive && ["result", "error", "completed"].includes(BlossomBroker.commandState))
                 bar.agentRequestActive = false
             if (!bar.open && ["result", "error"].includes(BlossomBroker.commandState)
@@ -107,8 +126,81 @@ PanelWindow {
         MouseArea { anchors.fill: parent; onClicked: bar.hide() }
     }
 
+    Rectangle {
+        id: previewPanel
+        visible: bar.previewName.length > 0
+        anchors.centerIn: parent
+        width: Math.min(720, parent.width - 48)
+        height: Math.min(440, parent.height - 32)
+        color: Theme.panelFill
+        border.color: Theme.lineStrong
+        radius: Theme.radiusPanel
+        MouseArea { anchors.fill: parent }
+        Keys.onEscapePressed: bar.hide()
+
+        Text {
+            id: location
+            anchors { top: parent.top; left: parent.left; margins: Theme.s5 }
+            text: "Workspace · read-only preview"
+            textFormat: Text.PlainText
+            color: Theme.textSecondary
+            font.family: Theme.sans
+            font.pixelSize: Theme.caption
+        }
+        BlossomButton {
+            id: closePreview
+            anchors { right: parent.right; top: parent.top; margins: Theme.s4 }
+            text: "Close"
+            Accessible.name: "Close file preview"
+            onClicked: bar.hide()
+        }
+        Text {
+            id: previewTitle
+            anchors { left: location.left; right: closePreview.left; top: location.bottom; rightMargin: Theme.s3 }
+            text: bar.previewName
+            textFormat: Text.PlainText
+            wrapMode: Text.WrapAnywhere
+            color: Theme.text
+            font.family: Theme.sans
+            font.pixelSize: Theme.title
+        }
+        Flickable {
+            id: previewScroll
+            anchors { left: parent.left; right: parent.right; top: previewTitle.bottom; bottom: parent.bottom; margins: Theme.s5 }
+            clip: true
+            contentWidth: width
+            contentHeight: previewBody.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            activeFocusOnTab: true
+            function scrollBy(amount) {
+                contentY = Math.max(0, Math.min(contentY + amount, contentHeight - height))
+            }
+            Keys.onDownPressed: scrollBy(36)
+            Keys.onUpPressed: scrollBy(-36)
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_PageDown || event.key === Qt.Key_PageUp) {
+                    scrollBy(event.key === Qt.Key_PageDown ? height : -height)
+                    event.accepted = true
+                }
+            }
+            Text {
+                id: previewBody
+                width: previewScroll.width
+                text: bar.previewText
+                textFormat: Text.PlainText
+                wrapMode: Text.WrapAnywhere
+                color: Theme.text
+                font.family: Theme.mono
+                font.pixelSize: Theme.body
+                Accessible.role: Accessible.StaticText
+                Accessible.name: bar.previewText
+            }
+        }
+    }
+
     Item {
         id: column
+        visible: !previewPanel.visible
         width: Math.min(720, parent.width - 48)
         x: Math.round((parent.width - width) / 2)
         y: Math.round(parent.height * 0.22)
@@ -176,10 +268,11 @@ PanelWindow {
                     queryDebounce.stop()
                     if (bar.suppressClearQuery)
                         return
+                    // Drop old IDs immediately so Enter during the debounce
+                    // cannot select a row left over from the previous query.
+                    BlossomBroker.queryCommandBar("")
                     if (text.length > 0)
                         queryDebounce.start()
-                    else
-                        BlossomBroker.queryCommandBar("")
                 }
 
                 Keys.onEscapePressed: bar.hide()
@@ -315,7 +408,8 @@ PanelWindow {
                     x: Theme.s4
                     topPadding: 6
                     bottomPadding: 2
-                    text: bar.rows.length > 0 ? "↑↓ to choose · Enter to run · Esc to close" : "Esc to close"
+                    text: bar.rows.length > 0 && bar.rows[bar.selectedIndex] && !["unsupported", "invalid_create"].includes(bar.rows[bar.selectedIndex].kind)
+                        ? "↑↓ to choose · Enter to run · Esc to close" : "Esc to close"
                     color: Theme.textSecondary
                     font.family: Theme.sans
                     font.pixelSize: Theme.caption

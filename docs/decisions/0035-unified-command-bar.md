@@ -50,6 +50,17 @@ approval. Opening an exact existing workspace file is also a direct user action
 and does not expand model authority. Any operation which changes files uses the
 existing trusted resolver, policy and separate exact-effect approval path.
 
+The first production file row previews one directly named UTF-8 note in the
+workspace root, up to 8 KiB. Its case-sensitive ASCII filename ends in
+`.txt` or `.md`. The name starts with a letter or digit and accepts spaces,
+letters, digits, dots, underscores and hyphens, up to 128 bytes. The broker
+checks regular-file type, one link, non-executable mode and the file's device,
+inode, size, mtime and ctime. It rechecks the workspace directory and file
+before returning content on activation of the opaque row ID. Invalid UTF-8,
+disallowed control characters, changed entries and symlinks fail closed. The
+view renders plain text and clears its contents when dismissed. Other formats
+remain available through the file manager.
+
 The deterministic create parser keeps its fail-closed contract. If its syntax
 matches but its arguments are invalid, the bar reports the validation failure;
 it never asks a model to repair or reinterpret the request.

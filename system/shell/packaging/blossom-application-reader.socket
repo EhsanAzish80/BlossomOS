@@ -1,0 +1,12 @@
+[Unit]
+Description=Blossom user application entries
+
+[Socket]
+ListenStream=/run/blossom-applications/reader.sock
+DirectoryMode=0755
+SocketUser=blossom
+SocketMode=0600
+Accept=yes
+MaxConnections=8
+MaxConnectionsPerSource=8
+RemoveOnStop=yes

@@ -83,13 +83,15 @@ def main() -> int:
     prompt = json.dumps(
         {
             "version": PROTOCOL_VERSION,
-            "prompt": "Create qualification-note.txt containing exactly: Blossom qualification passed.",
+            "prompt": "create qualification-note.txt containing Blossom qualification passed.",
         },
         separators=(",", ":"),
     ).encode()
     outcome = call_bytes(connection, "StartAgentTurn1", prompt, 30)
     if outcome.get("status") != "awaiting_approval" or not isinstance(outcome.get("preview"), dict):
-        raise ProbeError("model turn did not produce a bounded approval preview")
+        raise ProbeError("direct create did not produce a bounded approval preview")
+    if outcome["preview"].get("proposal_source") != "parsed_directly":
+        raise ProbeError("unexpected approval source")
     preview = outcome["preview"]
     request_id = preview.get("request_id")
     if not isinstance(request_id, str):

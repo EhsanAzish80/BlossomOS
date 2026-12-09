@@ -78,6 +78,7 @@ pub(crate) enum GatewayAuditEvent {
         instance_sha256: String,
         request_id_sha256: String,
         outcome: GatewayAuditOutcome,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<GatewayAuditReason>,
         elapsed_ms: u64,
         output_bytes: usize,
@@ -276,6 +277,28 @@ mod tests {
             instance_sha256: "b".repeat(64),
             profile_sha256: "c".repeat(64),
         }
+    }
+
+    #[test]
+    fn legacy_terminal_without_reason_preserves_its_hash_input() {
+        let legacy = concat!(
+            r#"{"kind":"request_terminal","instance_sha256":"instance","#,
+            r#""request_id_sha256":"request","outcome":"completed_text","#,
+            r#""elapsed_ms":4,"output_bytes":12,"proposed_intents":0,"#,
+            r#""prompt_tokens":3,"generated_tokens":2}"#,
+        );
+        let event: GatewayAuditEvent = serde_json::from_str(legacy).unwrap();
+        assert_eq!(serde_json::to_string(&event).unwrap(), legacy);
+        let previous = "0".repeat(64);
+        let mut expected = Sha256::new();
+        expected.update(b"blossom.gateway.audit.v1\0");
+        expected.update(previous.as_bytes());
+        expected.update([0]);
+        expected.update(legacy.as_bytes());
+        assert_eq!(
+            chain_digest(&previous, &event).unwrap(),
+            hex(&expected.finalize())
+        );
     }
 
     #[test]

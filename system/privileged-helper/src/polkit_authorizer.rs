@@ -4,8 +4,8 @@ use blossom_core::privileged::{
 };
 use std::collections::HashMap;
 use std::time::Duration;
+use zbus::Variant;
 use zbus::proxy::{Builder as ProxyBuilder, CacheProperties, MethodFlags};
-use zbus::zvariant::Value;
 use zbus::{Proxy, connection};
 
 const POLKIT_DESTINATION: &str = "org.freedesktop.PolicyKit1";
@@ -77,30 +77,27 @@ async fn check(
     caller: &AuthenticatedCaller,
     request: &BluetoothRestartRequest,
 ) -> AuthorizationDecision {
-    let connection = match connection::Builder::address(address) {
-        Ok(builder) => match builder
-            .max_queued(8)
-            .method_timeout(AUTHORIZATION_TIMEOUT)
-            .build()
-            .await
-        {
-            Ok(connection) => connection,
-            Err(_) => return AuthorizationDecision::Unavailable,
-        },
+    let connection = match connection::Builder::address(address)
+        .max_queued(std::num::NonZeroUsize::new(8).expect("fixed nonzero queue bound"))
+        .method_timeout(AUTHORIZATION_TIMEOUT)
+        .build()
+        .await
+    {
+        Ok(connection) => connection,
         Err(_) => return AuthorizationDecision::Unavailable,
     };
     let authority: Proxy<'_> = match ProxyBuilder::new(&connection)
         .destination(POLKIT_DESTINATION)
-        .and_then(|builder| builder.path(POLKIT_PATH))
-        .and_then(|builder| builder.interface(POLKIT_INTERFACE))
+        .path(POLKIT_PATH)
+        .interface(POLKIT_INTERFACE)
+        .cache_properties(CacheProperties::No)
+        .build()
+        .await
     {
-        Ok(builder) => match builder.cache_properties(CacheProperties::No).build().await {
-            Ok(proxy) => proxy,
-            Err(_) => return AuthorizationDecision::Unavailable,
-        },
+        Ok(proxy) => proxy,
         Err(_) => return AuthorizationDecision::Unavailable,
     };
-    let subject_details = HashMap::from([("name", Value::from(caller.system_bus_name.as_str()))]);
+    let subject_details = HashMap::from([("name", Variant::from(caller.system_bus_name.as_str()))]);
     let subject = ("system-bus-name", subject_details);
     let details = HashMap::from([
         ("blossom.operation", BLUETOOTH_METHOD),
@@ -110,7 +107,7 @@ async fn check(
     let response: Result<AuthorizationResponse, zbus::Error> = authority
         .call_with_flags(
             "CheckAuthorization",
-            MethodFlags::NoAutoStart.into(),
+            MethodFlags::NO_AUTO_START,
             &(
                 subject,
                 BLUETOOTH_POLKIT_ACTION,
@@ -132,19 +129,19 @@ async fn check(
 async fn sender_still_owned(connection: &zbus::Connection, caller: &AuthenticatedCaller) -> bool {
     let bus: Proxy<'_> = match ProxyBuilder::new(connection)
         .destination(DBUS_DESTINATION)
-        .and_then(|builder| builder.path(DBUS_PATH))
-        .and_then(|builder| builder.interface(DBUS_INTERFACE))
+        .path(DBUS_PATH)
+        .interface(DBUS_INTERFACE)
+        .cache_properties(CacheProperties::No)
+        .build()
+        .await
     {
-        Ok(builder) => match builder.cache_properties(CacheProperties::No).build().await {
-            Ok(proxy) => proxy,
-            Err(_) => return false,
-        },
+        Ok(proxy) => proxy,
         Err(_) => return false,
     };
     matches!(
         bus.call_with_flags::<_, _, bool>(
             "NameHasOwner",
-            MethodFlags::NoAutoStart.into(),
+            MethodFlags::NO_AUTO_START,
             &(caller.system_bus_name.as_str(),),
         )
         .await,
@@ -158,7 +155,7 @@ mod tests {
     use std::io::{BufRead, BufReader};
     use std::process::{Child, Command, Stdio};
     use std::sync::{Arc, Mutex};
-    use zbus::zvariant::OwnedValue;
+    use zbus::OwnedVariant;
 
     struct TestBus(Child);
 
@@ -202,7 +199,7 @@ mod tests {
         #[zbus(name = "CheckAuthorization")]
         async fn check_authorization(
             &self,
-            subject: (String, HashMap<String, OwnedValue>),
+            subject: (String, HashMap<String, OwnedVariant>),
             action: String,
             details: HashMap<String, String>,
             flags: u32,
@@ -272,64 +269,64 @@ mod tests {
 
     #[test]
     fn binds_the_fixed_action_and_details_to_the_system_bus_subject() {
-        let (_bus, address) = test_bus();
-        let client = zbus::blocking::connection::Builder::address(address.as_str())
-            .unwrap()
-            .build()
-            .unwrap();
-        let sender = client.inner().unique_name().unwrap().to_string();
-        let seen = Arc::new(Mutex::new(Seen {
-            expected_name: sender.clone(),
-            ..Seen::default()
-        }));
-        let _service = zbus::blocking::connection::Builder::address(address.as_str())
-            .unwrap()
-            .name(POLKIT_DESTINATION)
-            .unwrap()
-            .serve_at(POLKIT_PATH, Authority(seen.clone()))
-            .unwrap()
-            .build()
-            .unwrap();
-        let mut authorizer = PolkitAuthorizer {
-            address,
-            timeout: Duration::from_secs(2),
-        };
-        assert_eq!(
-            authorizer.authorize(&caller(&sender), &request(true)),
-            AuthorizationDecision::Authorized
-        );
-        let seen = seen.lock().unwrap();
-        assert_eq!(seen.calls, 1);
-        assert!(seen.valid);
-        drop(seen);
-        drop(client);
-        assert_eq!(
-            authorizer.authorize(&caller(&sender), &request(true)),
-            AuthorizationDecision::Unavailable
-        );
+        async_io::block_on(async {
+            let (_bus, address) = test_bus();
+            let client = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .unwrap();
+            let sender = client.unique_name().unwrap().to_string();
+            let seen = Arc::new(Mutex::new(Seen {
+                expected_name: sender.clone(),
+                ..Seen::default()
+            }));
+            let _service = zbus::connection::Builder::address(address.as_str())
+                .name(POLKIT_DESTINATION)
+                .serve_at(POLKIT_PATH, Authority(seen.clone()))
+                .build()
+                .await
+                .unwrap();
+            let mut authorizer = PolkitAuthorizer {
+                address,
+                timeout: Duration::from_secs(2),
+            };
+            assert_eq!(
+                authorizer.authorize(&caller(&sender), &request(true)),
+                AuthorizationDecision::Authorized
+            );
+            let seen = seen.lock().unwrap();
+            assert_eq!(seen.calls, 1);
+            assert!(seen.valid);
+            drop(seen);
+            drop(client);
+            assert_eq!(
+                authorizer.authorize(&caller(&sender), &request(true)),
+                AuthorizationDecision::Unavailable
+            );
+        })
     }
 
     fn authorize_with_behavior(behavior: Behavior, timeout: Duration) -> AuthorizationDecision {
-        let (_bus, address) = test_bus();
-        let client = zbus::blocking::connection::Builder::address(address.as_str())
-            .unwrap()
-            .build()
-            .unwrap();
-        let sender = client.inner().unique_name().unwrap().to_string();
-        let seen = Arc::new(Mutex::new(Seen {
-            expected_name: sender.clone(),
-            behavior,
-            ..Seen::default()
-        }));
-        let _service = zbus::blocking::connection::Builder::address(address.as_str())
-            .unwrap()
-            .name(POLKIT_DESTINATION)
-            .unwrap()
-            .serve_at(POLKIT_PATH, Authority(seen))
-            .unwrap()
-            .build()
-            .unwrap();
-        PolkitAuthorizer { address, timeout }.authorize(&caller(&sender), &request(true))
+        async_io::block_on(async {
+            let (_bus, address) = test_bus();
+            let client = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .unwrap();
+            let sender = client.unique_name().unwrap().to_string();
+            let seen = Arc::new(Mutex::new(Seen {
+                expected_name: sender.clone(),
+                behavior,
+                ..Seen::default()
+            }));
+            let _service = zbus::connection::Builder::address(address.as_str())
+                .name(POLKIT_DESTINATION)
+                .serve_at(POLKIT_PATH, Authority(seen))
+                .build()
+                .await
+                .unwrap();
+            PolkitAuthorizer { address, timeout }.authorize(&caller(&sender), &request(true))
+        })
     }
 
     #[test]

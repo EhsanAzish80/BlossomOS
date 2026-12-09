@@ -1,0 +1,20 @@
+[Unit]
+Description=Enroll the owner of this local desktop VM
+Conflicts=getty@tty1.service greetd.service
+After=systemd-user-sessions.service getty@tty1.service greetd.service
+Before=blossom-owner-setup.target
+ConditionPathExists=!/var/lib/blossom-os/owner-enrolled
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/blossom-owner-setup
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+UtmpIdentifier=tty1
+UtmpMode=user
+TimeoutStartSec=infinity
