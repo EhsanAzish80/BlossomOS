@@ -37,6 +37,17 @@ bool safeDisplayText(const QString &text, qsizetype limit) {
     return true;
 }
 
+bool safeWorkspaceText(const QString &content) {
+    if (content.toUtf8().size() > 8 * 1024) return false;
+    for (const auto code : content.toUcs4()) {
+        if ((QChar::category(code) == QChar::Other_Control && code != '\n' && code != '\t') ||
+            code == 0x00ad || code == 0x061c || (code >= 0x200b && code <= 0x200f) ||
+            (code >= 0x2028 && code <= 0x202e) || (code >= 0x2060 && code <= 0x206f) ||
+            code == 0xfeff || (code >= 0xe0000 && code <= 0xe007f)) return false;
+    }
+    return true;
+}
+
 bool validRowId(const QString &id) {
     if (id.size() != 32) return false;
     for (const auto character : id) {
@@ -453,6 +464,17 @@ void BlossomBroker::watchCommandRows(
 
 void BlossomBroker::activateCommandRow(const QString &rowId) {
     if (!validRowId(rowId) || m_commandState != QStringLiteral("ready")) return;
+    QVariantMap selected;
+    for (const auto &value : std::as_const(m_commandRows)) {
+        const auto row = value.toMap();
+        if (row.value(QStringLiteral("id")).toString() == rowId) {
+            selected = row;
+            break;
+        }
+    }
+    if (selected.isEmpty()) return;
+    const bool previewFile = selected.value(QStringLiteral("kind")).toString() == QStringLiteral("workspace_file");
+    const QString expectedName = selected.value(QStringLiteral("title")).toString();
     const QJsonObject request{{QStringLiteral("version"), ProtocolVersion},
                               {QStringLiteral("row_id"), rowId}};
     const quint64 commandGeneration = ++m_commandGeneration;
@@ -461,16 +483,31 @@ void BlossomBroker::activateCommandRow(const QString &rowId) {
             QJsonDocument(request).toJson(QJsonDocument::Compact)), this);
     setCommandState(QStringLiteral("activating"));
     connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, watcher, commandGeneration] {
+            [this, watcher, commandGeneration, previewFile, expectedName] {
         const QDBusPendingReply<QByteArray> reply = *watcher;
         watcher->deleteLater();
         if (commandGeneration != m_commandGeneration) return;
         if (reply.isError()) {
-            setCommandState(QStringLiteral("error"), QStringLiteral("That result expired or could not be opened."));
+            setCommandState(QStringLiteral("error"), previewFile
+                ? QStringLiteral("This file changed or cannot be previewed. Search for it again.")
+                : QStringLiteral("That result expired or could not be opened."));
             return;
         }
         bool parsed = false;
         const auto object = boundedObject(reply.value(), &parsed);
+        if (previewFile) {
+            const auto content = object.value(QStringLiteral("content"));
+            if (!parsed || object.size() != 3 ||
+                object.value(QStringLiteral("status")) != QStringLiteral("workspace_text") ||
+                object.value(QStringLiteral("name")) != expectedName ||
+                !content.isString() || !safeWorkspaceText(content.toString())) {
+                setCommandState(QStringLiteral("error"), QStringLiteral("This file cannot be previewed."));
+                return;
+            }
+            setCommandState(QStringLiteral("completed"));
+            emit workspaceTextReady(expectedName, content.toString());
+            return;
+        }
         if (parsed && object.size() == 1 && object.value(QStringLiteral("status")) == QStringLiteral("launched")) {
             setCommandState(QStringLiteral("completed"), QStringLiteral("Opened."));
             return;
@@ -582,6 +619,7 @@ bool validClockPreference(const QString &time, const QString &date) {
 }
 
 void BlossomBroker::refreshClockPreferences() {
+    if (m_clockWritePending) return;
     const auto revision = ++m_clockRevision;
     auto *watcher = new QDBusPendingCallWatcher(desktopInterface().asyncCall(
         QStringLiteral("ReadClockPreferences1")), this);
@@ -605,15 +643,31 @@ void BlossomBroker::refreshClockPreferences() {
 }
 
 void BlossomBroker::setClockPreferences(const QString &timeFormat, const QString &dateFormat) {
-    if (m_clockWritePending || !validClockPreference(timeFormat, dateFormat)) return;
+    if (!validClockPreference(timeFormat, dateFormat)) return;
+    const QVariantMap requested{{QStringLiteral("time"), timeFormat}, {QStringLiteral("date"), dateFormat}};
+    if (m_clockPreferences == requested) return;
+    ++m_clockRevision;
+    m_clockPreferences = requested;
+    emit clockPreferencesChanged();
+    if (!m_clockWritePending) writeClockPreferences();
+}
+
+void BlossomBroker::writeClockPreferences() {
+    const auto requested = m_clockPreferences;
     m_clockWritePending = true;
     m_clockStatus = QStringLiteral("Saving…");
     emit clockStatusChanged();
     auto *watcher = new QDBusPendingCallWatcher(desktopInterface().asyncCall(
-        QStringLiteral("SetClockPreferences1"), timeFormat, dateFormat), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
+        QStringLiteral("SetClockPreferences1"), requested.value("time").toString(),
+        requested.value("date").toString()), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, requested, watcher] {
         const QDBusPendingReply<bool> reply = *watcher;
         watcher->deleteLater();
+        if (m_clockPreferences != requested) {
+            // A later edit already includes the user's latest choice in both fields.
+            writeClockPreferences();
+            return;
+        }
         m_clockWritePending = false;
         m_clockStatus = reply.isError() || !reply.value() ? QStringLiteral("Could not save clock preferences.")
                                                           : QStringLiteral("Clock preferences saved.");

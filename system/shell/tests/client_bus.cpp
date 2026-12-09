@@ -70,7 +70,8 @@ int main(int argc, char **argv) {
             return broker.commandState() == "ready" && broker.commandRows().size() == 1;
         })) return 12;
     const auto commandRow = broker.commandRows().first().toMap();
-    if (commandRow.value(QStringLiteral("kind")) != QStringLiteral("ask_blossom") ||
+    if (commandRow.value(QStringLiteral("kind")) != QStringLiteral("unsupported") ||
+        !commandRow.value(QStringLiteral("title")).toString().contains(QStringLiteral("disabled")) ||
         commandRow.value(QStringLiteral("id")).toString().size() != 32 ||
         commandRow.value(QStringLiteral("badges")).toList().size() != 1) return 13;
     if (!observeCommand(broker, [&] { broker.queryCommandSuggestions(); }, [&] {

@@ -39,7 +39,7 @@ fn safe_model_name(name: &str) -> bool {
         })
 }
 
-fn unsafe_display_character(character: char) -> bool {
+pub(crate) fn unsafe_display_character(character: char) -> bool {
     character == '\0'
         || character == '\u{001b}'
         || matches!(

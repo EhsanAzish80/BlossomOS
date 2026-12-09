@@ -228,7 +228,6 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         spacing: Theme.s3
                         readonly property var prefs: BlossomBroker.clockPreferences
-                        readonly property bool saving: BlossomBroker.clockStatus === "Saving…"
                         id: clockPage
                         Fact { text: "Time format" }
                         RowLayout {
@@ -240,7 +239,7 @@ ApplicationWindow {
                                     primary: modelData.key === clockPage.prefs.time
                                     Accessible.checkable: true
                                     Accessible.checked: primary
-                                    enabled: !clockPage.saving
+                                    enabled: !!clockPage.prefs.time && !!clockPage.prefs.date
                                     onClicked: BlossomBroker.setClockPreferences(modelData.key, clockPage.prefs.date || "weekday")
                                 }
                             }
@@ -258,7 +257,7 @@ ApplicationWindow {
                                     primary: modelData.key === clockPage.prefs.date
                                     Accessible.checkable: true
                                     Accessible.checked: primary
-                                    enabled: !clockPage.saving
+                                    enabled: !!clockPage.prefs.time && !!clockPage.prefs.date
                                     onClicked: BlossomBroker.setClockPreferences(clockPage.prefs.time || "24h", modelData.key)
                                 }
                             }

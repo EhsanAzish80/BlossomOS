@@ -274,6 +274,12 @@ def main() -> None:
         require(required in command_bar, f"command-bar presentation contract missing: {required}")
     require('text: "Ask Blossom or open something"' not in command_bar,
             "command bar must not restore the obsolete heading")
+    preview = command_bar.split("id: previewPanel", 1)[1].split("id: column", 1)[0]
+    require("text: bar.previewText" in preview and "textFormat: Text.PlainText" in preview
+            and not any(token in preview for token in ("TextEdit", "TextInput", "openUrl", "clipboard", "linkActivated")),
+            "workspace file content must be an inert, read-only preview")
+    require("clearPreview()" in command_bar.split("function hide()", 1)[1].split("function toggle()", 1)[0],
+            "closing the command bar must discard its preview")
     require("selectAll()" not in command_bar,
             "command bar must not retain and select prompt history")
     require("#" not in command_bar and "Qt.rgba" not in command_bar,

@@ -387,6 +387,7 @@ fn is_executable_file(path: &Path) -> bool {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkspaceFile {
+    pub identity: Option<crate::file_read::FileIdentity>,
     pub relative_path: String,
     pub display_name: String,
 }
@@ -428,6 +429,7 @@ pub enum CommandActivation {
     },
     OpenWorkspaceFile {
         relative_path: String,
+        identity: Option<crate::file_read::FileIdentity>,
     },
     BeginWorkspaceCreate(ModelWorkspaceCreateProposal),
     BeginAgentTurn {
@@ -556,6 +558,7 @@ pub fn activate_command(row: &CommandRow) -> CommandActivation {
         },
         CommandRow::OpenWorkspaceFile(file) => CommandActivation::OpenWorkspaceFile {
             relative_path: file.relative_path.clone(),
+            identity: file.identity.clone(),
         },
         CommandRow::CreateWorkspaceFile(proposal) => {
             CommandActivation::BeginWorkspaceCreate(proposal.clone())
@@ -834,7 +837,7 @@ fn row_projection(row: &CommandRow) -> (&'static str, String, String, Vec<Broker
             "workspace_file",
             file.display_name.clone(),
             file.relative_path.clone(),
-            vec![badge("Workspace file · no model", "local")],
+            vec![badge("Read-only preview · no model", "local")],
         ),
         CommandRow::CreateWorkspaceFile(proposal) => (
             "workspace_create",
@@ -894,10 +897,12 @@ mod tests {
     fn files() -> Vec<WorkspaceFile> {
         vec![
             WorkspaceFile {
+                identity: None,
                 relative_path: "briefs/field-notes.txt".into(),
                 display_name: "Field notes.txt".into(),
             },
             WorkspaceFile {
+                identity: None,
                 relative_path: "briefs/final-notes.txt".into(),
                 display_name: "Final notes.txt".into(),
             },

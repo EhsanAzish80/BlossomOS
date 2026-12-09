@@ -105,6 +105,7 @@ signals:
     void applicationRowsChanged();
     void applicationStatusChanged();
     void applicationLaunched();
+    void workspaceTextReady(const QString &name, const QString &content);
     void commandRowsChanged();
     void commandStateChanged();
     void commandMessageChanged();
@@ -138,6 +139,7 @@ private:
     QVariantMap m_network{{QStringLiteral("connectivity"), QStringLiteral("unavailable")}};
     QVariantMap m_clockPreferences;
     QString m_clockStatus;
+    void writeClockPreferences();
     bool m_clockWritePending = false;
     quint64 m_clockRevision = 0;
     QVariantMap m_quickStatus{{QStringLiteral("network"), QStringLiteral("unavailable")},

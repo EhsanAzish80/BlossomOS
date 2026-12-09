@@ -44,7 +44,7 @@ struct CommandBridgeState {
     catalogue: ApplicationCatalogue,
     system_apps: Vec<LocalApplication>,
     user_apps: Vec<LocalApplication>,
-    workspace_files: Vec<WorkspaceFile>,
+    workspace_root: Option<Arc<blossom_core::file_read::WorkspaceTextRoot>>,
 }
 
 impl CommandBridgeState {
@@ -408,12 +408,14 @@ impl ShellBusService {
     pub fn with_command_sources(
         self,
         applications: Vec<LocalApplication>,
-        workspace_files: Vec<WorkspaceFile>,
+        workspace_path: Option<&str>,
     ) -> Self {
         if let Ok(mut commands) = self.commands.lock() {
             commands.system_apps = applications;
             commands.update_catalogue();
-            commands.workspace_files = workspace_files;
+            commands.workspace_root = workspace_path
+                .and_then(|p| blossom_core::file_read::WorkspaceTextRoot::open(p).ok())
+                .map(Arc::new);
         }
         self
     }
@@ -488,11 +490,24 @@ impl ShellBusService {
         }
         let peer = authenticated_peer(&header, connection).await?;
         let request = decode_command_query(&input).map_err(|_| denied())?;
+        let root = self
+            .commands
+            .lock()
+            .map_err(|_| failed())?
+            .workspace_root
+            .clone();
+        let workspace_file = root
+            .and_then(|root| root.identify(&request.query).ok())
+            .map(|identity| WorkspaceFile {
+                relative_path: request.query.clone(),
+                display_name: request.query.clone(),
+                identity: Some(identity),
+            });
         let mut commands = self.commands.lock().map_err(|_| failed())?;
         let route = route_command(
             &request.query,
             commands.catalogue.applications(),
-            &commands.workspace_files,
+            workspace_file.as_slice(),
         );
         let route = restrict_model_rows(route, self.model_routing_enabled);
         let rows = commands
@@ -556,8 +571,23 @@ impl ShellBusService {
             CommandActivation::ShowInvalidCreate(_) => Err(zbus::fdo::Error::InvalidArgs(
                 "direct create request has an invalid name or content".into(),
             )),
-            CommandActivation::OpenWorkspaceFile { .. }
-            | CommandActivation::ShowUnsupported { .. } => Err(denied()),
+            CommandActivation::OpenWorkspaceFile {
+                relative_path,
+                identity,
+            } => {
+                let root = self
+                    .commands
+                    .lock()
+                    .map_err(|_| failed())?
+                    .workspace_root
+                    .clone()
+                    .ok_or_else(denied)?;
+                let content = root
+                    .preview(&relative_path, &identity.ok_or_else(denied)?)
+                    .map_err(|_| denied())?;
+                encode(&serde_json::json!({"status":"workspace_text", "name":relative_path, "content":content})).map_err(handler_error)
+            }
+            CommandActivation::ShowUnsupported { .. } => Err(denied()),
         }
     }
 
@@ -1045,7 +1075,7 @@ pub fn run_production() -> Result<(), ShellProcessError> {
         NetworkManagerConnectivityProvider,
         u64::from_ne_bytes(nonce),
     )
-    .with_agent_workspace(workspace);
+    .with_agent_workspace(workspace.clone());
     // Only the system-managed broker's qualification drop-in opts in. Its
     // session D-Bus clients cannot pass this switch in a request.
     let model_routing_enabled =
@@ -1084,7 +1114,7 @@ pub fn run_production() -> Result<(), ShellProcessError> {
     .map_err(|_| ShellProcessError::SessionBusUnavailable)?;
     let interface = ShellBusService::with_authorizer(service, PolkitTrustedApproval::default())
         .with_model_routing_enabled(model_routing_enabled)
-        .with_command_sources(applications, Vec::new());
+        .with_command_sources(applications, Some(&workspace));
     let handler = interface.shared_handler();
     let commands = interface.shared_commands();
     let user_commands = Arc::clone(&commands);
@@ -1262,6 +1292,7 @@ mod tests {
                 "notes",
                 &[],
                 &[WorkspaceFile {
+                    identity: None,
                     relative_path: "notes.txt".into(),
                     display_name: "notes".into(),
                 }],
@@ -1350,6 +1381,86 @@ mod tests {
     }
 
     #[test]
+    fn public_workspace_row_discloses_text_only_to_its_current_peer_after_recheck() {
+        let (_bus, address) = test_bus();
+        let connect = || {
+            zbus::blocking::connection::Builder::address(address.as_str())
+                .unwrap()
+                .build()
+                .unwrap()
+        };
+        let client = connect();
+        let other = connect();
+        let workspace = std::env::temp_dir().join(format!(
+            "blossom-command-preview-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        std::fs::create_dir(&workspace).unwrap();
+        let path = workspace.join("notes.txt");
+        const BODY: &str = "<b>plain text</b> 🌸";
+        std::fs::write(&path, BODY).unwrap();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let _service = zbus::blocking::connection::Builder::address(address.as_str())
+            .unwrap()
+            .name(SHELL_BUS_NAME)
+            .unwrap()
+            .serve_at(
+                SHELL_OBJECT_PATH,
+                ShellBusService::new(Handler {
+                    expected_peer: client.inner().unique_name().unwrap().to_string(),
+                    calls: calls.clone(),
+                    agent_calls: calls.clone(),
+                    disconnects: Arc::new(AtomicUsize::new(0)),
+                })
+                .with_command_sources(Vec::new(), workspace.to_str()),
+            )
+            .unwrap()
+            .build()
+            .unwrap();
+        let proxy =
+            zbus::blocking::Proxy::new(&client, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                .unwrap();
+        let foreign =
+            zbus::blocking::Proxy::new(&other, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                .unwrap();
+        let query = || {
+            let result: Vec<u8> = proxy
+                .call(
+                    "QueryCommandBar1",
+                    &(br#"{"version":1,"query":"notes.txt"}"#.to_vec(),),
+                )
+                .unwrap();
+            assert!(!String::from_utf8_lossy(&result).contains(BODY));
+            let rows: serde_json::Value = serde_json::from_slice(&result).unwrap();
+            assert_eq!(rows.as_array().unwrap().len(), 1);
+            assert_eq!(rows[0]["kind"], "workspace_file");
+            serde_json::to_vec(&serde_json::json!({"version":1,"row_id":rows[0]["id"]})).unwrap()
+        };
+        let stale = query();
+        let id = query();
+        let denied: Result<Vec<u8>, _> = proxy.call("ActivateCommandRow1", &(stale,));
+        assert!(denied.is_err());
+        let denied: Result<Vec<u8>, _> = foreign.call("ActivateCommandRow1", &(id.clone(),));
+        assert!(denied.is_err());
+        std::fs::rename(&path, workspace.join("original.txt")).unwrap();
+        std::fs::write(&path, BODY).unwrap();
+        let denied: Result<Vec<u8>, _> = proxy.call("ActivateCommandRow1", &(id,));
+        assert!(denied.is_err());
+        let id = query();
+        let result: Vec<u8> = proxy.call("ActivateCommandRow1", &(id.clone(),)).unwrap();
+        let preview: serde_json::Value = serde_json::from_slice(&result).unwrap();
+        assert_eq!(
+            preview,
+            serde_json::json!({"status":"workspace_text","name":"notes.txt","content":BODY})
+        );
+        let replay: Result<Vec<u8>, _> = proxy.call("ActivateCommandRow1", &(id,));
+        assert!(replay.is_err());
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        std::fs::remove_dir_all(workspace).unwrap();
+    }
+
+    #[test]
     fn derives_real_peer_and_exports_only_closed_versioned_surface() {
         let (_bus, address) = test_bus();
         let client = zbus::blocking::connection::Builder::address(address.as_str())
@@ -1378,7 +1489,7 @@ mod tests {
                     "checked.desktop", std::path::Path::new("/usr/share/applications/checked.desktop"),
                     b"[Desktop Entry]\nType=Application\nName=Checked app\nIcon=checked\nExec=/usr/bin/true\n",
                     blossom_core::ApplicationOrigin::System,"en","Blossom",|s|Some(s.into()),
-                ).unwrap()],Vec::new()),
+                ).unwrap()],None),
             )
             .expect("serve")
             .build()
