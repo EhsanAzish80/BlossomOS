@@ -30,6 +30,7 @@ jobs:
             bubblewrap \
             dbus-daemon \
             libglib2.0-dev \
+            libarchive-tools \
             ninja-build \
             qt6-base-dev \
             qt6-declarative-dev \
