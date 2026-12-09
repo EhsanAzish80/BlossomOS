@@ -296,7 +296,7 @@ jobs:
                 "$qml_runner" system/shell/tests/exact_effect_accessibility.qml \
                 >"$XDG_RUNTIME_DIR/exact-effect-accessibility.log" 2>&1 &
               exact_effect_pid=$!
-              python3 system/shell/tests/check_exact_effect_accessibility.py
+              python3 system/shell/tests/check_exact_effect_accessibility.py --pid "$exact_effect_pid"
               kill "$exact_effect_pid"
               wait "$exact_effect_pid" 2>/dev/null || true
               exact_effect_pid=""
