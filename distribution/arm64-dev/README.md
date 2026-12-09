@@ -32,7 +32,8 @@ candidate selects the wlr portal for screenshots and screencasts.
 ```sh
 BLOSSOM_ARM64_COMPOSITOR=labwc BLOSSOM_ARM64_IMAGE_MODE=trusted-approval \
   scripts/distribution/build_arm64_development_image_macos.sh
-BLOSSOM_ARM64_TRUSTED_APPROVAL_STATE="$PWD/.local-arm64-labwc-trusted-approval/qualification" \
+BLOSSOM_ARM64_COMPOSITOR=labwc \
+  BLOSSOM_ARM64_TRUSTED_APPROVAL_STATE="$PWD/.local-arm64-labwc-trusted-approval/qualification" \
   scripts/distribution/qualify_arm64_trusted_approval_macos.sh \
   "$PWD/.local-arm64-labwc-trusted-approval/image/blossom-os-arm64-development.qcow2"
 ```
