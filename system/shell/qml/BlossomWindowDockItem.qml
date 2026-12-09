@@ -7,11 +7,16 @@ Button {
     required property var toplevel
     signal menuRequested()
 
+    readonly property string windowTitle: toplevel?.title ?? ""
+    readonly property string appId: toplevel?.appId ?? ""
+    readonly property bool windowActive: toplevel?.activated ?? false
+    enabled: !!toplevel
+
     implicitWidth: 52
     implicitHeight: 52
     padding: 0
-    Accessible.name: toplevel.title.length > 0 ? toplevel.title : toplevel.appId
-    Accessible.description: toplevel.activated
+    Accessible.name: windowTitle || appId
+    Accessible.description: windowActive
         ? "Active window. Click to minimize; right-click for window controls."
         : "Open window. Click to focus; right-click for window controls."
     ToolTip.visible: hovered
@@ -19,6 +24,8 @@ Button {
     ToolTip.delay: 350
 
     onClicked: {
+        if (!toplevel)
+            return
         if (toplevel.activated && !toplevel.minimized)
             toplevel.minimized = true
         else {
@@ -46,8 +53,7 @@ Button {
             anchors.centerIn: parent
             anchors.verticalCenterOffset: -2
             text: {
-                const label = control.toplevel.appId.length > 0
-                    ? control.toplevel.appId : control.toplevel.title
+                const label = control.appId || control.windowTitle
                 return label.length > 0 ? label.charAt(0).toUpperCase() : "□"
             }
             color: Theme.text
@@ -58,7 +64,7 @@ Button {
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            width: control.toplevel.activated ? 16 : 4
+            width: control.windowActive ? 16 : 4
             height: 4
             radius: 2
             color: Theme.blossom
@@ -68,7 +74,7 @@ Button {
     background: Rectangle {
         radius: Theme.radiusTile
         color: control.down ? Theme.pressed
-            : control.toplevel.activated ? Theme.blossomTint
+            : control.windowActive ? Theme.blossomTint
             : control.hovered ? Theme.hover : "transparent"
         border.color: Theme.blossom
         border.width: control.activeFocus ? Theme.focusRing : 0

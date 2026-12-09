@@ -145,6 +145,13 @@ def main() -> None:
         require(required in shell,
                 f"broker-backed approval trust cue missing: {required}")
     window_item = (QML / "BlossomWindowDockItem.qml").read_text()
+    require("implicitHeight: Math.min(powerActions.implicitHeight" in shell
+            and "topBar.screen.height - topBar.height" in shell
+            and "contentHeight: powerActions.implicitHeight" in shell,
+            "the power menu must fit its actions or scroll on small displays")
+    require("enabled: !!toplevel" in window_item and "if (!toplevel)" in window_item
+            and "control.toplevel." not in window_item,
+            "a closing window must disable its dock item and tolerate a missing toplevel")
     for required in (
         "model: ToplevelManager.toplevels",
         "toplevel.activate()",

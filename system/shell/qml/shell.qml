@@ -359,21 +359,33 @@ ShellRoot {
                 anchor.window: topBar
                 anchor.rect.x: Math.max(12, topBar.width - width - 12)
                 anchor.rect.y: topBar.height + 8
-                width: 340
-                height: 250
+                implicitWidth: Math.min(340, topBar.screen.width - 24)
+                implicitHeight: Math.min(powerActions.implicitHeight + 40,
+                                 Math.max(1, topBar.screen.height - topBar.height - 24))
                 visible: root.powerVisible
                 grabFocus: true
                 color: "transparent"
                 Rectangle {
                     anchors.fill: parent; radius: Theme.radiusPanel; color: Theme.panelFill; border { color: Theme.lineStrong; width: 1 }
-                    ColumnLayout {
-                        anchors { fill: parent; margins: 20 } spacing: 12
-                        Label { Layout.fillWidth: true; text: "System"; color: Theme.text; font.family: Theme.sans; font.pixelSize: Theme.title; font.bold: true }
-                        Label { Layout.fillWidth: true; text: "Super+Tab switches windows · Super+Q closes the active window"; color: Theme.textSecondary; font.family: Theme.sans; wrapMode: Text.WordWrap }
-                        BlossomButton { Layout.fillWidth: true; text: "Lock"; onClicked: root.requestSessionLock() }
-                        BlossomButton { Layout.fillWidth: true; text: "Log Out"; onClicked: { root.powerAction = "logout"; root.powerVisible = false } }
-                        BlossomButton { Layout.fillWidth: true; text: "Restart"; onClicked: { root.powerAction = "restart"; root.powerVisible = false } }
-                        BlossomButton { Layout.fillWidth: true; destructive: true; text: "Shut Down"; onClicked: { root.powerAction = "shutdown"; root.powerVisible = false } }
+                    ScrollView {
+                        id: powerScroll
+                        anchors { fill: parent; margins: 12 }
+                        clip: true
+                        padding: 8
+                        contentWidth: availableWidth
+                        contentHeight: powerActions.implicitHeight
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ColumnLayout {
+                            id: powerActions
+                            width: powerScroll.availableWidth
+                            spacing: 12
+                            Label { Layout.fillWidth: true; text: "System"; color: Theme.text; font.family: Theme.sans; font.pixelSize: Theme.title; font.bold: true }
+                            Label { Layout.fillWidth: true; text: "Super+Tab switches windows · Super+Q closes the active window"; color: Theme.textSecondary; font.family: Theme.sans; wrapMode: Text.WordWrap }
+                            BlossomButton { Layout.fillWidth: true; text: "Lock"; onClicked: root.requestSessionLock() }
+                            BlossomButton { Layout.fillWidth: true; text: "Log Out"; onClicked: { root.powerAction = "logout"; root.powerVisible = false } }
+                            BlossomButton { Layout.fillWidth: true; text: "Restart"; onClicked: { root.powerAction = "restart"; root.powerVisible = false } }
+                            BlossomButton { Layout.fillWidth: true; destructive: true; text: "Shut Down"; onClicked: { root.powerAction = "shutdown"; root.powerVisible = false } }
+                        }
                     }
                 }
             }
