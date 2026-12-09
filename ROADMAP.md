@@ -601,7 +601,11 @@ The installed ARM64 broker and shell passed the [catalogue checks](docs/DAILY_DE
   formats, via `localed`.
 - [ ] Mouse & touchpad: pointer speed, natural scrolling, tap to click.
 - [ ] Notifications: Do-not-disturb, per-app on/off.
-- [ ] Default apps: browser, file manager, text editor.
+- [x] Default apps for the ARM64 desktop: view the user's current defaults and
+  choose the packaged Firefox (HTTP and HTTPS), Thunar (folders) and Mousepad
+  (plain text). Opening Settings preserves custom defaults. The installed
+  checks include ordinary text-file and loopback HTTP opens.
+  [Package evidence](docs/DAILY_DESKTOP_ARM64.md)
 - [ ] Users & password: change password and display name through
   AccountsService/polkit.
 - [ ] Agent & privacy: workspace folder, model in use and its memory use,
