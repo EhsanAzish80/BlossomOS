@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import dataclass
 import json
 import os
+import selectors
+import subprocess
+import sys
+import time
 import re
 import stat
 
@@ -204,3 +209,56 @@ def inspect(state_fd: int, proc_fd: int, efivars_fd: int, read_inventory: Callab
     if state_number!=f"{os.major(st.st_dev)}:{os.minor(st.st_dev)}" or before!=sample() or identity.read_record(state_fd)!=marker or inventory!=read_inventory():
         raise BootObservationError("boot observation changed or state descriptor matches another mount")
     return report
+
+def _system_inventory() -> bytes:
+    """Read at most the inventory budget, including when lsblk stalls mid-stream."""
+    deadline = time.monotonic() + 5
+    args = ["/usr/bin/lsblk", "--json", "--bytes", "--tree", "--output", COLUMNS]
+    with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, env={"LC_ALL": "C"}) as process:
+        try:
+            data = bytearray()
+            with selectors.DefaultSelector() as selector:
+                selector.register(process.stdout, selectors.EVENT_READ)
+                while len(data) <= MAX_INVENTORY_BYTES:
+                    if not selector.select(max(0, deadline - time.monotonic())):
+                        raise BootObservationError("device inventory timed out")
+                    chunk = os.read(process.stdout.fileno(), min(65536, MAX_INVENTORY_BYTES + 1 - len(data)))
+                    if not chunk:
+                        if process.wait(timeout=max(0, deadline - time.monotonic())) != 0:
+                            raise BootObservationError("device inventory failed")
+                        return bytes(data)
+                    data.extend(chunk)
+            raise BootObservationError("oversized boot device inventory")
+        finally:
+            if process.poll() is None:
+                process.kill()
+
+
+def observe_system() -> ObservedBoot:
+    with ExitStack() as stack:
+        descriptors = []
+        for directory in ("/state", "/proc", "/sys/firmware/efi/efivars"):
+            fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW)
+            stack.callback(os.close, fd)
+            descriptors.append(fd)
+        return inspect(*descriptors, _system_inventory)
+
+
+def main() -> int:
+    if len(sys.argv) != 1:
+        print("usage: blossom-boot-observe", file=sys.stderr)
+        return 2
+    try:
+        observed = observe_system()
+    except (BootObservationError, identity.IdentityError, OSError, subprocess.SubprocessError):
+        print(json.dumps({"status": "unverified", "reason": "boot_identity_unavailable"}))
+        return 1
+    print(json.dumps({"status": "observed", "slot": observed.slot,
+                      "deployment_signature": observed.deployment_signature,
+                      "deployment_health": observed.deployment_health}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

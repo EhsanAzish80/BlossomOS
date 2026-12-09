@@ -1,4 +1,8 @@
 import copy
+import io
+import subprocess
+import sys
+from contextlib import redirect_stdout, redirect_stderr
 import json
 import os
 from pathlib import Path
@@ -104,3 +108,31 @@ class PhysicalBootObservationTests(unittest.TestCase):
             (root/"efi"/boot.ENTRY_VARIABLE).unlink()
             (root/"efi"/boot.ENTRY_VARIABLE).symlink_to(root/"untrusted")
             with self.assertRaises(OSError): boot.inspect(*fds,lambda:data["inventory"])
+
+    def test_status_command_rejects_arguments_and_never_prints_disk_identifiers(self):
+        answer = boot.assess(self.record, **self.evidence())
+        output = io.StringIO()
+        with patch.object(sys, "argv", ["blossom-boot-observe"]), redirect_stdout(output):
+            with patch.object(boot, "observe_system", return_value=answer):
+                self.assertEqual(boot.main(), 0)
+            with patch.object(boot, "observe_system", side_effect=OSError("secret disk identifier")):
+                self.assertEqual(boot.main(), 1)
+        rows = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertEqual(rows[0], {"status": "observed", "slot": "a",
+                                  "deployment_signature": "unverified", "deployment_health": "unmeasured"})
+        self.assertEqual(rows[1], {"status": "unverified", "reason": "boot_identity_unavailable"})
+        with patch.object(sys, "argv", ["blossom-boot-observe", "change"]), redirect_stderr(io.StringIO()):
+            self.assertEqual(boot.main(), 2)
+
+    def test_system_inventory_limits_output_and_handles_reader_failure(self):
+        spawn = subprocess.Popen
+        def launch(script):
+            return lambda argv, **kwargs: spawn([sys.executable, "-c", script], **kwargs)
+        for producer, expected in (("print('{}')", b"{}\n"), ("raise SystemExit(1)", None),
+                                   ("import sys;sys.stdout.buffer.write(b'x'*1048577)", None)):
+            with self.subTest(producer=producer), patch.object(boot.subprocess, "Popen", launch(producer)):
+                if expected is None:
+                    with self.assertRaises(boot.BootObservationError):
+                        boot._system_inventory()
+                else:
+                    self.assertEqual(boot._system_inventory(), expected)

@@ -154,7 +154,12 @@ trial entries currently require separate handling.
 The present gate uses synthetic device inventories and regular-file fixtures
 for both slots. The result names the observed slot. Deployment signature
 verification and service health are reported as unverified and unmeasured.
-The observer has no activation or promotion operation.
+The local candidate packages a read-only administrative command,
+`blossom-boot-observe`. It takes no arguments and reads the running system's
+mounts, state marker, EFI variables and size-limited block inventory. A
+coherent normal boot reports the slot; unavailable or inconsistent evidence
+returns an unverified result and exit status 1. Its public output omits
+installation identifiers. The command cannot activate or promote a slot.
 
 ### Offline streaming evidence boundary
 

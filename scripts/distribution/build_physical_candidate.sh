@@ -107,7 +107,7 @@ install -m 0644 /dev/null "$rootfs/opt/blossom/scripts/distribution/__init__.py"
 # are deliberately excluded.
 runtime_modules=(
   blossom_lifecycle.py graphical_install_backend.py installation_profile.py installation_identity.py
-  physical_device_observer.py physical_install_context.py
+  physical_boot_observation.py physical_device_observer.py physical_install_context.py
   physical_install_backend.py physical_install_guard.py physical_install_harness.py
   physical_preflight.py provision_installed_identity.py
 )
@@ -115,6 +115,8 @@ for module in "${runtime_modules[@]}"; do
   install -m 0644 "$repo/scripts/distribution/$module" \
     "$rootfs/opt/blossom/scripts/distribution/$module"
 done
+install -Dm0755 "$repo/distribution/archiso/airootfs/usr/local/bin/blossom-boot-observe" \
+  "$rootfs/usr/local/bin/blossom-boot-observe"
 install -d -m 0755 "$rootfs/usr/share/blossom-os/default-home/.config/hypr"
 install -m 0600 "$rootfs/usr/share/blossom-os/physical-home/hyprland.conf" \
   "$rootfs/usr/share/blossom-os/default-home/.config/hypr/hyprland.conf"
