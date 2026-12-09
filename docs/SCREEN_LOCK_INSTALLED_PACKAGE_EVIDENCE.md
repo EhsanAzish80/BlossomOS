@@ -4,6 +4,8 @@ Status: complete for the ARM64 installed-package boundary described below on
 2026-10-02. The commit containing this record is the authoritative source
 state. This was a local package gate; no full image or GitHub-hosted build ran.
 
+The subsequent clean-image run has a [separate qualification record](ARM64_LABWC_IMAGE_GATE_EVIDENCE.md).
+
 ## Environment and installation boundary
 
 - Architecture: `aarch64`
