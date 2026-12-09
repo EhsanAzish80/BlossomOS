@@ -142,8 +142,10 @@ def main() -> None:
             "real client bus test must exercise the agent method and fail closed without a model")
     require('queryCommandBar(QStringLiteral("fixture"))' in bus_test and
             "queryCommandSuggestions()" in bus_test and
-            'QStringLiteral("ask_blossom")' in bus_test,
-            "real client bus test must validate broker-authored opaque command rows")
+            all(f'QStringLiteral("{field}")' in bus_test for field in
+                ("kind", "unsupported", "disabled", "id", "badges")) and
+            re.search(r'commandRow\.value\(QStringLiteral\("id"\)\)\.toString\(\)\.size\(\)\s*!=\s*32', bus_test),
+            "real client bus test must validate the default-off model row, badges and opaque ID")
 
 
 if __name__ == "__main__":
