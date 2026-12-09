@@ -60,6 +60,8 @@ def artifact_hashes(artifact, name):
         if not parts or not parts[0].startswith(b"./"):
             continue
         path = parts[0][2:].decode("ascii", errors="replace")
+        if any(part.startswith("._") or part in (".DS_Store", "__MACOSX") for part in path.split("/")):
+            raise GateError(f"{name}: unexpected macOS metadata in package manifest.")
         if path not in CRITICAL[name]:
             continue
         # libarchive's mtree uses 'sha256digest='; retain only the exact hex value.

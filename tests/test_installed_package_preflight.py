@@ -44,6 +44,13 @@ class InstalledPackagesTest(unittest.TestCase):
     def test_identical_artifact_and_installed_bytes(self):
         self.assertEqual(self.verify(), {"package":self.package, "version":self.version, "checked":2})
 
+    def test_macos_metadata_outside_critical_files_is_rejected(self):
+        for path in ("usr/share/blossom-os/shell/._shell.qml", "usr/share/.DS_Store", "__MACOSX/data"):
+            with self.subTest(path=path):
+                self.pack(self.lines + [f"./{path} type=file"])
+                with self.assertRaisesRegex(gate.GateError, "macOS metadata"):
+                    self.verify()
+
     def test_wrong_release_fails(self):
         self.installed_version = "0.9.0-14"
         with self.assertRaisesRegex(gate.GateError, "installed version"):
