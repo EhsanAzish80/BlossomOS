@@ -142,13 +142,12 @@ async fn read_upower_battery(
     address: &str,
     expected_uid: u32,
 ) -> Result<BatteryObservation, BatteryReadError> {
+    use zbus::OwnedVariant;
     use zbus::proxy::MethodFlags;
-    use zbus::zvariant::OwnedValue;
     use zbus::{Proxy, connection};
 
     let connection = connection::Builder::address(address)
-        .map_err(|_| BatteryReadError::ConnectionFailed)?
-        .max_queued(8)
+        .max_queued(std::num::NonZeroUsize::new(8).expect("fixed nonzero queue bound"))
         .build()
         .await
         .map_err(|_| BatteryReadError::ConnectionFailed)?;
@@ -169,11 +168,11 @@ async fn read_upower_battery(
         DBUS_PROPERTIES_INTERFACE,
     )
     .await?;
-    async fn read(properties: &Proxy<'_>, name: &str) -> Result<OwnedValue, BatteryReadError> {
+    async fn read(properties: &Proxy<'_>, name: &str) -> Result<OwnedVariant, BatteryReadError> {
         properties
             .call_with_flags(
                 "Get",
-                MethodFlags::NoAutoStart.into(),
+                MethodFlags::NO_AUTO_START,
                 &(UPOWER_DEVICE_INTERFACE, name),
             )
             .await
@@ -210,9 +209,8 @@ async fn fixed_proxy<'a>(
 
     ProxyBuilder::new(connection)
         .destination(destination)
-        .and_then(|builder| builder.path(path))
-        .and_then(|builder| builder.interface(interface))
-        .map_err(|_| BatteryReadError::ProtocolViolation)?
+        .path(path)
+        .interface(interface)
         .cache_properties(CacheProperties::No)
         .build()
         .await
@@ -226,14 +224,10 @@ async fn resolve_owner(
 ) -> Result<zbus::names::OwnedUniqueName, BatteryReadError> {
     use zbus::proxy::MethodFlags;
 
-    bus.call_with_flags(
-        "GetNameOwner",
-        MethodFlags::NoAutoStart.into(),
-        &(destination,),
-    )
-    .await
-    .map_err(|_| BatteryReadError::OwnerUnavailable)?
-    .ok_or(BatteryReadError::OwnerUnavailable)
+    bus.call_with_flags("GetNameOwner", MethodFlags::NO_AUTO_START, &(destination,))
+        .await
+        .map_err(|_| BatteryReadError::OwnerUnavailable)?
+        .ok_or(BatteryReadError::OwnerUnavailable)
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -247,7 +241,7 @@ async fn require_owner_uid(
     let uid: u32 = bus
         .call_with_flags(
             "GetConnectionUnixUser",
-            MethodFlags::NoAutoStart.into(),
+            MethodFlags::NO_AUTO_START,
             &(owner.as_str(),),
         )
         .await
@@ -577,61 +571,62 @@ mod tests {
 
         #[test]
         fn uses_only_fixed_properties_and_rejects_wrong_owner_or_timeout() {
-            let (_bus, address) = start_bus();
-            let calls = Arc::new(Mutex::new(Vec::new()));
-            let present = Arc::new(AtomicBool::new(true));
-            let slow = Arc::new(AtomicBool::new(false));
-            let _service = zbus::blocking::connection::Builder::address(address.as_str())
-                .expect("test address")
-                .name(UPOWER_DESTINATION)
-                .expect("fixed destination")
-                .serve_at(
-                    UPOWER_DISPLAY_DEVICE_PATH,
-                    DisplayDevice {
-                        calls: Arc::clone(&calls),
-                        present: Arc::clone(&present),
-                        slow: Arc::clone(&slow),
-                    },
-                )
-                .expect("fixed display device")
-                .build()
-                .expect("mock UPower service");
+            async_io::block_on(async {
+                let (_bus, address) = start_bus();
+                let calls = Arc::new(Mutex::new(Vec::new()));
+                let present = Arc::new(AtomicBool::new(true));
+                let slow = Arc::new(AtomicBool::new(false));
+                let _service = zbus::connection::Builder::address(address.as_str())
+                    .name(UPOWER_DESTINATION)
+                    .serve_at(
+                        UPOWER_DISPLAY_DEVICE_PATH,
+                        DisplayDevice {
+                            calls: Arc::clone(&calls),
+                            present: Arc::clone(&present),
+                            slow: Arc::clone(&slow),
+                        },
+                    )
+                    .build()
+                    .await
+                    .expect("mock UPower service");
 
-            let uid = nix::unistd::geteuid().as_raw();
-            let observation =
-                read_upower_battery_at(&address, std::time::Duration::from_secs(2), uid)
-                    .expect("fixed battery read");
-            assert!(matches!(
-                observation.observation,
-                ContextValue::Present(BatterySummary {
-                    percentage: 62,
-                    state: BatteryState::Charging,
-                })
-            ));
-            assert_eq!(
-                *calls.lock().expect("call log"),
-                ["Type", "State", "Percentage", "IsPresent"]
-            );
+                let uid = nix::unistd::geteuid().as_raw();
+                let observation =
+                    read_upower_battery_at(&address, std::time::Duration::from_secs(2), uid)
+                        .expect("fixed battery read");
+                assert!(matches!(
+                    observation.observation,
+                    ContextValue::Present(BatterySummary {
+                        percentage: 62,
+                        state: BatteryState::Charging,
+                    })
+                ));
+                assert_eq!(
+                    *calls.lock().expect("call log"),
+                    ["Type", "State", "Percentage", "IsPresent"]
+                );
 
-            assert_eq!(
-                read_upower_battery_at(
-                    &address,
-                    std::time::Duration::from_secs(2),
-                    uid.wrapping_add(1),
-                ),
-                Err(BatteryReadError::UntrustedOwner)
-            );
+                assert_eq!(
+                    read_upower_battery_at(
+                        &address,
+                        std::time::Duration::from_secs(2),
+                        uid.wrapping_add(1),
+                    ),
+                    Err(BatteryReadError::UntrustedOwner)
+                );
 
-            present.store(false, Ordering::SeqCst);
-            let absent = read_upower_battery_at(&address, std::time::Duration::from_secs(2), uid)
-                .expect("verified battery absence");
-            assert_eq!(absent.observation, ContextValue::Absent);
+                present.store(false, Ordering::SeqCst);
+                let absent =
+                    read_upower_battery_at(&address, std::time::Duration::from_secs(2), uid)
+                        .expect("verified battery absence");
+                assert_eq!(absent.observation, ContextValue::Absent);
 
-            slow.store(true, Ordering::SeqCst);
-            assert_eq!(
-                read_upower_battery_at(&address, std::time::Duration::from_millis(20), uid,),
-                Err(BatteryReadError::Timeout)
-            );
+                slow.store(true, Ordering::SeqCst);
+                assert_eq!(
+                    read_upower_battery_at(&address, std::time::Duration::from_millis(20), uid,),
+                    Err(BatteryReadError::Timeout)
+                );
+            })
         }
 
         #[test]

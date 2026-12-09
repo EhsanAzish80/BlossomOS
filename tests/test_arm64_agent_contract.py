@@ -240,12 +240,12 @@ class Arm64AgentContractTests(unittest.TestCase):
         self.assertIn("decode_command_activation(&input)", source)
         self.assertIn("verified_application_launch(&current)", source)
         self.assertIn('"StartTransientUnit"', source)
-        self.assertIn('(\"Type\", Value::new(\"exec\"))', source)
-        self.assertIn('(\"ExitType\", Value::new(\"cgroup\"))', source)
+        self.assertIn('(\"Type\", Variant::new(\"exec\"))', source)
+        self.assertIn('(\"ExitType\", Variant::new(\"cgroup\"))', source)
         self.assertIn(
-            '(\"CollectMode\", Value::new(\"inactive-or-failed\"))', source
+            '(\"CollectMode\", Variant::new(\"inactive-or-failed\"))', source
         )
-        self.assertIn('(\"Slice\", Value::new(\"app-graphical.slice\"))', source)
+        self.assertIn('(\"Slice\", Variant::new(\"app-graphical.slice\"))', source)
         self.assertIn('format!("app-blossom-{escaped_id}@{nonce}.service")', source)
         self.assertNotIn('(\"Restart\",', source)
         self.assertNotIn("std::process::Command", source)

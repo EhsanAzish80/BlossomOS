@@ -165,48 +165,41 @@ async fn read_systemd_status(
     unit: &str,
 ) -> Result<ServiceStatus, ServiceStatusError> {
     use zbus::proxy::{CacheProperties, MethodFlags};
-    use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+    use zbus::{OwnedObjectPath, OwnedVariant};
     use zbus::{Proxy, connection, proxy::Builder as ProxyBuilder};
 
     validate_service_unit(unit)?;
     let connection = connection::Builder::address(address)
-        .map_err(|_| ServiceStatusError::ConnectionFailed)?
-        .max_queued(8)
+        .max_queued(std::num::NonZeroUsize::new(8).expect("fixed nonzero queue bound"))
         .build()
         .await
         .map_err(map_connection_error)?;
     let manager: Proxy<'_> = ProxyBuilder::new(&connection)
         .destination(SYSTEMD_DESTINATION)
-        .map_err(|_| ServiceStatusError::ProtocolViolation)?
         .path(SYSTEMD_MANAGER_PATH)
-        .map_err(|_| ServiceStatusError::ProtocolViolation)?
         .interface(SYSTEMD_MANAGER_INTERFACE)
-        .map_err(|_| ServiceStatusError::ProtocolViolation)?
         .cache_properties(CacheProperties::No)
         .build()
         .await
         .map_err(map_connection_error)?;
     let path: OwnedObjectPath = manager
-        .call_with_flags("GetUnit", MethodFlags::NoAutoStart.into(), &(unit,))
+        .call_with_flags("GetUnit", MethodFlags::NO_AUTO_START, &(unit,))
         .await
         .map_err(map_lookup_error)?
         .ok_or(ServiceStatusError::ProtocolViolation)?;
     let properties: Proxy<'_> = ProxyBuilder::new(&connection)
         .destination(SYSTEMD_DESTINATION)
-        .map_err(|_| ServiceStatusError::ProtocolViolation)?
         .path(path)
-        .map_err(|_| ServiceStatusError::ProtocolViolation)?
         .interface("org.freedesktop.DBus.Properties")
-        .map_err(|_| ServiceStatusError::ProtocolViolation)?
         .cache_properties(CacheProperties::No)
         .build()
         .await
         .map_err(map_connection_error)?;
     async fn read(properties: &Proxy<'_>, name: &str) -> Result<String, ServiceStatusError> {
-        let value: OwnedValue = properties
+        let value: OwnedVariant = properties
             .call_with_flags(
                 "Get",
-                MethodFlags::NoAutoStart.into(),
+                MethodFlags::NO_AUTO_START,
                 &(SYSTEMD_UNIT_INTERFACE, name),
             )
             .await
@@ -326,7 +319,7 @@ mod tests {
         use super::*;
         use std::io::{BufRead, BufReader};
         use std::process::{Child, Command, Stdio};
-        use zbus::zvariant::OwnedObjectPath;
+        use zbus::OwnedObjectPath;
 
         const TEST_UNIT_PATH: &str = "/org/freedesktop/systemd1/unit/blossom_2dtest_2eservice";
 
@@ -361,9 +354,7 @@ mod tests {
                 if name != "blossom-test.service" {
                     return Err(ManagerError::UnexpectedUnit(name.into()));
                 }
-                OwnedObjectPath::try_from(TEST_UNIT_PATH)
-                    .map_err(zbus::Error::from)
-                    .map_err(ManagerError::ZBus)
+                OwnedObjectPath::try_from(TEST_UNIT_PATH).map_err(ManagerError::ZBus)
             }
         }
 
@@ -393,67 +384,66 @@ mod tests {
 
         #[test]
         fn target_linux_uses_only_the_fixed_mock_systemd_surface() {
-            let mut child = Command::new("dbus-daemon")
-                .args(["--session", "--nofork", "--print-address=1"])
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()
-                .expect("dbus-daemon is available on the Linux CI image");
-            let stdout = child.stdout.take().expect("captured address");
-            let mut reader = BufReader::new(stdout);
-            let mut address = String::new();
-            reader.read_line(&mut address).expect("bus address");
-            let address = address.trim().to_string();
-            assert!(!address.is_empty());
-            let _bus = TestBus(child);
+            async_io::block_on(async {
+                let mut child = Command::new("dbus-daemon")
+                    .args(["--session", "--nofork", "--print-address=1"])
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .expect("dbus-daemon is available on the Linux CI image");
+                let stdout = child.stdout.take().expect("captured address");
+                let mut reader = BufReader::new(stdout);
+                let mut address = String::new();
+                reader.read_line(&mut address).expect("bus address");
+                let address = address.trim().to_string();
+                assert!(!address.is_empty());
+                let _bus = TestBus(child);
 
-            let _service = zbus::blocking::connection::Builder::address(address.as_str())
-                .expect("test address")
-                .name(SYSTEMD_DESTINATION)
-                .expect("fixed destination")
-                .serve_at(SYSTEMD_MANAGER_PATH, Manager)
-                .expect("manager object")
-                .serve_at(TEST_UNIT_PATH, Unit)
-                .expect("unit object")
-                .build()
-                .expect("mock systemd service");
+                let _service = zbus::connection::Builder::address(address.as_str())
+                    .name(SYSTEMD_DESTINATION)
+                    .serve_at(SYSTEMD_MANAGER_PATH, Manager)
+                    .serve_at(TEST_UNIT_PATH, Unit)
+                    .build()
+                    .await
+                    .expect("mock systemd service");
 
-            let result =
-                read_systemd_status_at(&address, "blossom-test.service").expect("fixed D-Bus read");
-            assert_eq!(
-                result,
-                ServiceStatus {
-                    requested_unit: "blossom-test.service".into(),
-                    scope: "system".into(),
-                    canonical_unit: "blossom-test.service".into(),
-                    load_state: "loaded".into(),
-                    active_state: "active".into(),
-                    sub_state: "running".into(),
-                    destination: SYSTEMD_DESTINATION.into(),
-                    manager_interface: SYSTEMD_MANAGER_INTERFACE.into(),
-                    unit_interface: SYSTEMD_UNIT_INTERFACE.into(),
-                }
-            );
-            assert_eq!(
-                read_systemd_status_at(&address, "missing.service"),
-                Err(ServiceStatusError::UnitUnavailable)
-            );
-            assert_eq!(
-                read_systemd_status_at_with_timeout(
-                    &address,
-                    "slow.service",
-                    std::time::Duration::from_millis(20),
-                ),
-                Err(ServiceStatusError::Timeout)
-            );
-            assert_eq!(
-                read_systemd_status_at_with_timeout(
-                    "unix:path=/run/blossom-definitely-missing-system-bus",
-                    "blossom-test.service",
-                    std::time::Duration::from_millis(100),
-                ),
-                Err(ServiceStatusError::ConnectionFailed)
-            );
+                let result = read_systemd_status_at(&address, "blossom-test.service")
+                    .expect("fixed D-Bus read");
+                assert_eq!(
+                    result,
+                    ServiceStatus {
+                        requested_unit: "blossom-test.service".into(),
+                        scope: "system".into(),
+                        canonical_unit: "blossom-test.service".into(),
+                        load_state: "loaded".into(),
+                        active_state: "active".into(),
+                        sub_state: "running".into(),
+                        destination: SYSTEMD_DESTINATION.into(),
+                        manager_interface: SYSTEMD_MANAGER_INTERFACE.into(),
+                        unit_interface: SYSTEMD_UNIT_INTERFACE.into(),
+                    }
+                );
+                assert_eq!(
+                    read_systemd_status_at(&address, "missing.service"),
+                    Err(ServiceStatusError::UnitUnavailable)
+                );
+                assert_eq!(
+                    read_systemd_status_at_with_timeout(
+                        &address,
+                        "slow.service",
+                        std::time::Duration::from_millis(20),
+                    ),
+                    Err(ServiceStatusError::Timeout)
+                );
+                assert_eq!(
+                    read_systemd_status_at_with_timeout(
+                        "unix:path=/run/blossom-definitely-missing-system-bus",
+                        "blossom-test.service",
+                        std::time::Duration::from_millis(100),
+                    ),
+                    Err(ServiceStatusError::ConnectionFailed)
+                );
+            })
         }
 
         #[test]

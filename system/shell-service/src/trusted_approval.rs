@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use zbus::proxy::{Builder as ProxyBuilder, CacheProperties};
-use zbus::zvariant::{OwnedObjectPath, Value};
+use zbus::{OwnedObjectPath, Variant};
 use zbus::{Proxy, connection};
 
 pub const MODEL_EFFECT_POLKIT_ACTION: &str = "org.blossomos.shell.approve-model-effect";
@@ -152,16 +152,13 @@ async fn check(
     challenged: std::sync::Arc<std::sync::atomic::AtomicBool>,
     challenge_limiter: &mut SessionChallengeLimiter,
 ) -> TrustedApprovalResult {
-    let connection = match connection::Builder::address(address) {
-        Ok(builder) => match builder
-            .max_queued(8)
-            .method_timeout(Duration::from_secs(30))
-            .build()
-            .await
-        {
-            Ok(connection) => connection,
-            Err(_) => return TrustedApprovalResult::Unavailable,
-        },
+    let connection = match connection::Builder::address(address)
+        .max_queued(std::num::NonZeroUsize::new(8).expect("fixed nonzero queue bound"))
+        .method_timeout(Duration::from_secs(30))
+        .build()
+        .await
+    {
+        Ok(connection) => connection,
         Err(_) => return TrustedApprovalResult::Unavailable,
     };
     let Some(session) = active_local_graphical_session(&connection).await else {
@@ -322,11 +319,8 @@ async fn active_local_graphical_session(
 ) -> Option<ActiveGraphicalSession> {
     let manager: Proxy<'_> = ProxyBuilder::new(connection)
         .destination(LOGIN1_DESTINATION)
-        .ok()?
         .path(LOGIN1_PATH)
-        .ok()?
         .interface(LOGIN1_MANAGER_INTERFACE)
-        .ok()?
         .cache_properties(CacheProperties::No)
         .build()
         .await
@@ -341,11 +335,8 @@ async fn active_local_graphical_session(
         }
         let session: Proxy<'_> = ProxyBuilder::new(connection)
             .destination(LOGIN1_DESTINATION)
-            .ok()?
             .path(path)
-            .ok()?
             .interface(LOGIN1_SESSION_INTERFACE)
-            .ok()?
             .cache_properties(CacheProperties::No)
             .build()
             .await
@@ -381,13 +372,13 @@ async fn check_for_session(
 ) -> TrustedApprovalResult {
     let authority: Proxy<'_> = match ProxyBuilder::new(connection)
         .destination(POLKIT_DESTINATION)
-        .and_then(|builder| builder.path(POLKIT_PATH))
-        .and_then(|builder| builder.interface(POLKIT_INTERFACE))
+        .path(POLKIT_PATH)
+        .interface(POLKIT_INTERFACE)
+        .cache_properties(CacheProperties::No)
+        .build()
+        .await
     {
-        Ok(builder) => match builder.cache_properties(CacheProperties::No).build().await {
-            Ok(proxy) => proxy,
-            Err(_) => return TrustedApprovalResult::Unavailable,
-        },
+        Ok(proxy) => proxy,
         Err(_) => return TrustedApprovalResult::Unavailable,
     };
     // The D-Bus API accepts unix-session subjects, but polkit's JavaScript
@@ -395,9 +386,9 @@ async fn check_for_session(
     // the uniquely verified compositor process inside the already selected
     // active local graphical session instead.
     let subject_details = HashMap::from([
-        ("pid", Value::from(process.pid)),
-        ("uid", Value::from(process.uid)),
-        ("start-time", Value::from(process.start_time)),
+        ("pid", Variant::from(process.pid)),
+        ("uid", Variant::from(process.uid)),
+        ("start-time", Variant::from(process.start_time)),
     ]);
     let subject = ("unix-process", subject_details);
     let details = HashMap::from([
@@ -445,12 +436,12 @@ mod tests {
     use std::io::{BufRead, BufReader};
     use std::process::{Child, Command, Stdio};
     use std::sync::{Arc, Mutex};
-    use zbus::zvariant::OwnedValue;
+    use zbus::OwnedVariant;
 
     #[test]
     fn authorization_response_matches_polkit_wire_signature() {
         assert_eq!(
-            <AuthorizationResponse as zbus::zvariant::Type>::SIGNATURE.to_string(),
+            <AuthorizationResponse as zbus::Type>::SIGNATURE.to_string(),
             "(bba{ss})"
         );
     }
@@ -495,7 +486,7 @@ mod tests {
         #[zbus(name = "CheckAuthorization")]
         async fn check_authorization(
             &self,
-            subject: (String, HashMap<String, OwnedValue>),
+            subject: (String, HashMap<String, OwnedVariant>),
             action: String,
             details: HashMap<String, String>,
             flags: u32,
@@ -761,56 +752,55 @@ mod tests {
         behavior: Behavior,
         timeout: Duration,
     ) -> (TrustedApprovalResult, Arc<Mutex<Seen>>) {
-        let (_bus, address) = test_bus();
-        let seen = Arc::new(Mutex::new(Seen {
-            behavior,
-            ..Seen::default()
-        }));
-        let _service = zbus::blocking::connection::Builder::address(address.as_str())
-            .unwrap()
-            .name(POLKIT_DESTINATION)
-            .unwrap()
-            .serve_at(POLKIT_PATH, Authority(seen.clone()))
-            .unwrap()
-            .build()
-            .unwrap();
-        let result = async_io::block_on(async {
-            let connection = connection::Builder::address(address.as_str())
-                .unwrap()
-                .max_queued(8)
-                .method_timeout(Duration::from_secs(30))
+        async_io::block_on(async {
+            let (_bus, address) = test_bus();
+            let seen = Arc::new(Mutex::new(Seen {
+                behavior,
+                ..Seen::default()
+            }));
+            let _service = zbus::connection::Builder::address(address.as_str())
+                .name(POLKIT_DESTINATION)
+                .serve_at(POLKIT_PATH, Authority(seen.clone()))
                 .build()
                 .await
                 .unwrap();
-            let challenged = Arc::new(std::sync::atomic::AtomicBool::new(false));
-            let observed = challenged.clone();
-            let mut challenge_limiter = SessionChallengeLimiter::default();
-            let process = TrustedSessionProcess {
-                pid: 463,
-                uid: 1_000,
-                start_time: 12_345,
-            };
-            futures_lite::future::race(
-                check_for_session(
-                    &connection,
-                    &challenge(),
-                    observed,
-                    "session-1",
-                    &process,
-                    &mut challenge_limiter,
-                ),
-                async move {
-                    async_io::Timer::after(timeout).await;
-                    if challenged.load(std::sync::atomic::Ordering::SeqCst) {
-                        TrustedApprovalResult::ChallengeExpired
-                    } else {
-                        TrustedApprovalResult::Expired
-                    }
-                },
-            )
-            .await
-        });
-        (result, seen)
+            let result = async_io::block_on(async {
+                let connection = connection::Builder::address(address.as_str())
+                    .max_queued(std::num::NonZeroUsize::new(8).expect("fixed nonzero queue bound"))
+                    .method_timeout(Duration::from_secs(30))
+                    .build()
+                    .await
+                    .unwrap();
+                let challenged = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let observed = challenged.clone();
+                let mut challenge_limiter = SessionChallengeLimiter::default();
+                let process = TrustedSessionProcess {
+                    pid: 463,
+                    uid: 1_000,
+                    start_time: 12_345,
+                };
+                futures_lite::future::race(
+                    check_for_session(
+                        &connection,
+                        &challenge(),
+                        observed,
+                        "session-1",
+                        &process,
+                        &mut challenge_limiter,
+                    ),
+                    async move {
+                        async_io::Timer::after(timeout).await;
+                        if challenged.load(std::sync::atomic::Ordering::SeqCst) {
+                            TrustedApprovalResult::ChallengeExpired
+                        } else {
+                            TrustedApprovalResult::Expired
+                        }
+                    },
+                )
+                .await
+            });
+            (result, seen)
+        })
     }
 
     #[test]

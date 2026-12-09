@@ -3,7 +3,7 @@ use blossom_core::privileged::{BLUETOOTH_UNIT, BluetoothObservation, SYSTEMD_JOB
 use futures_lite::{StreamExt, future::race};
 use std::time::Duration;
 use zbus::proxy::{Builder as ProxyBuilder, CacheProperties, MethodFlags};
-use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+use zbus::{OwnedObjectPath, OwnedVariant};
 use zbus::{Proxy, connection};
 
 const SYSTEMD_DESTINATION: &str = "org.freedesktop.systemd1";
@@ -57,8 +57,7 @@ async fn with_timeout<T>(
 
 async fn connect(address: &str) -> Result<zbus::Connection, ManagerError> {
     connection::Builder::address(address)
-        .map_err(|_| ManagerError::ProtocolViolation)?
-        .max_queued(16)
+        .max_queued(std::num::NonZeroUsize::new(16).expect("fixed nonzero queue bound"))
         .method_timeout(COMPLETE_TIMEOUT)
         .build()
         .await
@@ -68,11 +67,8 @@ async fn connect(address: &str) -> Result<zbus::Connection, ManagerError> {
 async fn manager_proxy(connection: &zbus::Connection) -> Result<Proxy<'_>, ManagerError> {
     ProxyBuilder::new(connection)
         .destination(SYSTEMD_DESTINATION)
-        .map_err(|_| ManagerError::ProtocolViolation)?
         .path(SYSTEMD_MANAGER_PATH)
-        .map_err(|_| ManagerError::ProtocolViolation)?
         .interface(SYSTEMD_MANAGER_INTERFACE)
-        .map_err(|_| ManagerError::ProtocolViolation)?
         .cache_properties(CacheProperties::No)
         .build()
         .await
@@ -87,21 +83,14 @@ async fn observe_at(address: &str) -> Result<BluetoothObservation, ManagerError>
 async fn observe_on(connection: &zbus::Connection) -> Result<BluetoothObservation, ManagerError> {
     let manager = manager_proxy(connection).await?;
     let path: OwnedObjectPath = manager
-        .call_with_flags(
-            "GetUnit",
-            MethodFlags::NoAutoStart.into(),
-            &(BLUETOOTH_UNIT,),
-        )
+        .call_with_flags("GetUnit", MethodFlags::NO_AUTO_START, &(BLUETOOTH_UNIT,))
         .await
         .map_err(map_get_unit_error)?
         .ok_or(ManagerError::ProtocolViolation)?;
     let properties: Proxy<'_> = ProxyBuilder::new(connection)
         .destination(SYSTEMD_DESTINATION)
-        .map_err(|_| ManagerError::ProtocolViolation)?
         .path(path)
-        .map_err(|_| ManagerError::ProtocolViolation)?
         .interface(PROPERTIES_INTERFACE)
-        .map_err(|_| ManagerError::ProtocolViolation)?
         .cache_properties(CacheProperties::No)
         .build()
         .await
@@ -118,11 +107,11 @@ async fn observe_on(connection: &zbus::Connection) -> Result<BluetoothObservatio
     Ok(observation)
 }
 
-async fn read_value(properties: &Proxy<'_>, name: &str) -> Result<OwnedValue, ManagerError> {
+async fn read_value(properties: &Proxy<'_>, name: &str) -> Result<OwnedVariant, ManagerError> {
     properties
         .call_with_flags(
             "Get",
-            MethodFlags::NoAutoStart.into(),
+            MethodFlags::NO_AUTO_START,
             &(SYSTEMD_UNIT_INTERFACE, name),
         )
         .await
@@ -153,7 +142,7 @@ async fn try_restart_at(address: &str) -> Result<RestartCompletion, ManagerError
     let job_path: OwnedObjectPath = manager
         .call_with_flags(
             "TryRestartUnit",
-            MethodFlags::NoAutoStart.into(),
+            MethodFlags::NO_AUTO_START,
             &(BLUETOOTH_UNIT, SYSTEMD_JOB_MODE),
         )
         .await
@@ -249,9 +238,7 @@ mod tests {
             if state.unavailable {
                 return Err(MockError::NoSuchUnit(name.into()));
             }
-            OwnedObjectPath::try_from(UNIT_PATH)
-                .map_err(zbus::Error::from)
-                .map_err(MockError::ZBus)
+            OwnedObjectPath::try_from(UNIT_PATH).map_err(MockError::ZBus)
         }
 
         #[zbus(name = "TryRestartUnit")]
@@ -269,9 +256,7 @@ mod tests {
                 state.restart_calls += 1;
                 state.invocation = 2;
             }
-            let job = OwnedObjectPath::try_from(JOB_PATH)
-                .map_err(zbus::Error::from)
-                .map_err(MockError::ZBus)?;
+            let job = OwnedObjectPath::try_from(JOB_PATH).map_err(MockError::ZBus)?;
             let (wrong_job_first, wrong_job_only) = {
                 let state = self.0.lock().unwrap();
                 (state.wrong_job_first, state.wrong_job_only)
@@ -281,7 +266,6 @@ mod tests {
                     &emitter,
                     8,
                     OwnedObjectPath::try_from("/org/freedesktop/systemd1/job/8")
-                        .map_err(zbus::Error::from)
                         .map_err(MockError::ZBus)?,
                     unit,
                     "done",
@@ -350,33 +334,32 @@ mod tests {
 
     #[test]
     fn uses_only_fixed_get_try_restart_job_and_properties() {
-        let (_bus, address) = test_bus();
-        let state = Arc::new(Mutex::new(State {
-            invocation: 1,
-            ..State::default()
-        }));
-        let _service = zbus::blocking::connection::Builder::address(address.as_str())
-            .unwrap()
-            .name(SYSTEMD_DESTINATION)
-            .unwrap()
-            .serve_at(SYSTEMD_MANAGER_PATH, Manager(state.clone()))
-            .unwrap()
-            .serve_at(UNIT_PATH, Unit(state.clone()))
-            .unwrap()
-            .build()
-            .unwrap();
-        let mut adapter = SystemdBluetoothManager {
-            address,
-            timeout: Duration::from_secs(2),
-        };
-        let before = adapter.observe().unwrap();
-        assert_eq!(before.invocation_id, [1; 16]);
-        let completion = adapter.try_restart().unwrap();
-        assert_eq!(completion.job_result, "done");
-        assert_eq!(completion.after.invocation_id, [2; 16]);
-        let state = state.lock().unwrap();
-        assert_eq!(state.get_unit_calls, 2);
-        assert_eq!(state.restart_calls, 1);
+        async_io::block_on(async {
+            let (_bus, address) = test_bus();
+            let state = Arc::new(Mutex::new(State {
+                invocation: 1,
+                ..State::default()
+            }));
+            let _service = zbus::connection::Builder::address(address.as_str())
+                .name(SYSTEMD_DESTINATION)
+                .serve_at(SYSTEMD_MANAGER_PATH, Manager(state.clone()))
+                .serve_at(UNIT_PATH, Unit(state.clone()))
+                .build()
+                .await
+                .unwrap();
+            let mut adapter = SystemdBluetoothManager {
+                address,
+                timeout: Duration::from_secs(2),
+            };
+            let before = adapter.observe().unwrap();
+            assert_eq!(before.invocation_id, [1; 16]);
+            let completion = adapter.try_restart().unwrap();
+            assert_eq!(completion.job_result, "done");
+            assert_eq!(completion.after.invocation_id, [2; 16]);
+            let state = state.lock().unwrap();
+            assert_eq!(state.get_unit_calls, 2);
+            assert_eq!(state.restart_calls, 1);
+        })
     }
 
     #[test]
@@ -394,20 +377,19 @@ mod tests {
     fn adapter_with_state(
         state: State,
         timeout: Duration,
-    ) -> (TestBus, zbus::blocking::Connection, SystemdBluetoothManager) {
-        let (bus, address) = test_bus();
-        let state = Arc::new(Mutex::new(state));
-        let service = zbus::blocking::connection::Builder::address(address.as_str())
-            .unwrap()
-            .name(SYSTEMD_DESTINATION)
-            .unwrap()
-            .serve_at(SYSTEMD_MANAGER_PATH, Manager(state.clone()))
-            .unwrap()
-            .serve_at(UNIT_PATH, Unit(state))
-            .unwrap()
-            .build()
-            .unwrap();
-        (bus, service, SystemdBluetoothManager { address, timeout })
+    ) -> (TestBus, zbus::Connection, SystemdBluetoothManager) {
+        async_io::block_on(async {
+            let (bus, address) = test_bus();
+            let state = Arc::new(Mutex::new(state));
+            let service = zbus::connection::Builder::address(address.as_str())
+                .name(SYSTEMD_DESTINATION)
+                .serve_at(SYSTEMD_MANAGER_PATH, Manager(state.clone()))
+                .serve_at(UNIT_PATH, Unit(state))
+                .build()
+                .await
+                .unwrap();
+            (bus, service, SystemdBluetoothManager { address, timeout })
+        })
     }
 
     #[test]
