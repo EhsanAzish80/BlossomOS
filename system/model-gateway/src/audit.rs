@@ -33,6 +33,15 @@ pub(crate) enum GatewayAuditOutcome {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub(crate) enum GatewayAuditReason {
+    ProviderRejected,
+    OutputTruncated,
+    OutputInvalid,
+    OutputOversize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum GatewayAdmissionOutcome {
     Authorized,
     CredentialsUnavailable,
@@ -69,6 +78,8 @@ pub(crate) enum GatewayAuditEvent {
         instance_sha256: String,
         request_id_sha256: String,
         outcome: GatewayAuditOutcome,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<GatewayAuditReason>,
         elapsed_ms: u64,
         output_bytes: usize,
         proposed_intents: usize,
@@ -269,6 +280,28 @@ mod tests {
     }
 
     #[test]
+    fn legacy_terminal_without_reason_preserves_its_hash_input() {
+        let legacy = concat!(
+            r#"{"kind":"request_terminal","instance_sha256":"instance","#,
+            r#""request_id_sha256":"request","outcome":"completed_text","#,
+            r#""elapsed_ms":4,"output_bytes":12,"proposed_intents":0,"#,
+            r#""prompt_tokens":3,"generated_tokens":2}"#,
+        );
+        let event: GatewayAuditEvent = serde_json::from_str(legacy).unwrap();
+        assert_eq!(serde_json::to_string(&event).unwrap(), legacy);
+        let previous = "0".repeat(64);
+        let mut expected = Sha256::new();
+        expected.update(b"blossom.gateway.audit.v1\0");
+        expected.update(previous.as_bytes());
+        expected.update([0]);
+        expected.update(legacy.as_bytes());
+        assert_eq!(
+            chain_digest(&previous, &event).unwrap(),
+            hex(&expected.finalize())
+        );
+    }
+
+    #[test]
     fn writes_synced_hash_chained_content_free_records() {
         let directory = TestDirectory::new();
         let uid = nix::unistd::geteuid().as_raw();
@@ -279,6 +312,7 @@ mod tests {
                 instance_sha256: "b".repeat(64),
                 request_id_sha256: "d".repeat(64),
                 outcome: GatewayAuditOutcome::CompletedText,
+                reason: None,
                 elapsed_ms: 4,
                 output_bytes: 12,
                 proposed_intents: 0,
