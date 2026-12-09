@@ -178,6 +178,15 @@ class Arm64DevelopmentImageTests(unittest.TestCase):
             self.assertIn("refusing linked build output", result.stderr)
             self.assertFalse((linked / ".blossom-build-in-progress").exists())
 
+    def test_arm64_rootfs_discards_upstream_logins_before_provisioning_the_owner(self):
+        script = (ROOT / "scripts/distribution/build_arm64_development_image.sh").read_text()
+        configured = script[:script.index("useradd --uid 1000 --gid blossom")]
+        self.assertIn("usermod --password '!' root", configured)
+        self.assertIn('passwd -S root', configured)
+        self.assertIn('getent passwd alarm', configured)
+        self.assertIn("for unit in sshd.service sshd.socket sshd@.service", configured)
+        self.assertIn('systemctl --root="$work/root" disable "$unit"', configured)
+
     def test_guest_image_uses_uefi_and_virtio(self):
         text = (
             ROOT / "scripts/distribution/build_arm64_development_image.sh"

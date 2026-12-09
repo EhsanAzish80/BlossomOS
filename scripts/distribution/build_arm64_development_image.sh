@@ -183,6 +183,19 @@ cp -a "$repo/distribution/physical-rootfs/." "$work/root/"
 chmod 0440 "$work/root/etc/sudoers.d/10-blossom-wheel"
 rm -rf "$work/root/home/alarm"
 chroot "$work/root" userdel alarm 2>/dev/null || true
+# The upstream ARM rootfs can contain an active root password and SSH unit.
+# Strip the inherited credential entirely rather than retaining its old hash.
+chroot "$work/root" usermod --password '!' root
+[[ $(chroot "$work/root" passwd -S root | awk '{print $2}') == L ]]
+if chroot "$work/root" getent passwd alarm >/dev/null; then
+  echo "error: upstream alarm login still exists" >&2
+  exit 1
+fi
+for unit in sshd.service sshd.socket sshd@.service; do
+  if systemctl --root="$work/root" is-enabled --quiet "$unit" 2>/dev/null; then
+    systemctl --root="$work/root" disable "$unit"
+  fi
+done
 chroot "$work/root" userdel --remove builder
 chroot "$work/root" groupadd --force blossom-ai
 # blossom-core's sysusers definition creates a locked service identity while
