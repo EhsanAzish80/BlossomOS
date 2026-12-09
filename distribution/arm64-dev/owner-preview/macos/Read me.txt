@@ -1,0 +1,14 @@
+Blossom OS · Local desktop
+This separate ARM64 development VM keeps its personal disk in this folder on LaCie.
+Double-click Open Blossom.command. The first screen asks you to type and confirm
+a new password for the blossom account. Nothing appears as you type. After the
+restart, the greeter selects Blossom OS and blossom. Choose Login, enter the
+password you just picked, and press Enter.
+Shut down from the desktop menu before unplugging LaCie. Keep the original base
+image named in the evidence alongside this overlay on the drive.
+
+This launcher starts offline. Its VM has no network adapter, shared host folder
+or guest-agent socket. The account password stays inside the guest. The original
+UTM and qualification VMs are separate. For web browsing, shut down and double-click
+Open Blossom with Internet.command. This starts the same desktop with outbound
+network access. Choose Open Blossom.command again to start offline. Owner enrollment and interactive sign-in require the owner.
