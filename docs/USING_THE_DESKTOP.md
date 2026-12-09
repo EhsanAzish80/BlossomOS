@@ -24,6 +24,8 @@ Open the combined **Quick settings** control in the top bar and choose **All set
 
 Additional pages depend on the installed shell package. The Date & Time page in package release 14 adds 12-hour and 24-hour time and a date format for your top bar. Release 15 source adds a Displays page for reading the connected outputs and their current settings. Display mode changes and a timed revert are pending. Installation and runtime results for newer pages belong to the [desktop package record](DAILY_DESKTOP_ARM64.md).
 
+In shell package release 17, **Default Applications** shows which app opens plain text, folders and web links for your account. To use the packaged app, select its button. HTTP and HTTPS have separate settings. Select **Refresh defaults** after changing an association in another application.
+
 ## Lock or end the session
 
 Press **Super+L**, or choose **Lock** from the system menu. Unlock with your Blossom account password. Locking during an approval cancels the request. To continue that work, open the command bar after unlocking and review a new preview. Save open work before choosing **Log Out**, **Restart** or **Shut Down**. [Lock and approval evidence](SCREEN_LOCK_INSTALLED_PACKAGE_EVIDENCE.md)

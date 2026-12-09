@@ -28,12 +28,19 @@ add_executable(blossom-shell-ui shellmain.cpp)
 target_link_libraries(blossom-shell-ui PRIVATE Qt6::Core Qt6::Qml Qt6::Quick Qt6::Widgets)
 target_compile_options(blossom-shell-ui PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
-add_executable(blossom-settings ../../settings/main.cpp ../../settings/display/report.cpp)
-target_link_libraries(blossom-settings PRIVATE Qt6::Core Qt6::Qml Qt6::Quick)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-unix-2.0)
+add_executable(blossom-settings ../../settings/main.cpp ../../settings/display/report.cpp
+    ../../settings/defaults/applications.cpp ../../settings/defaults/applications.h)
+target_link_libraries(blossom-settings PRIVATE Qt6::Core Qt6::Qml Qt6::Quick PkgConfig::GIO)
 target_compile_options(blossom-settings PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
 option(BLOSSOM_BUILD_CLIENT_BUS_TEST "Build isolated real-service client test" OFF)
 if(BLOSSOM_BUILD_CLIENT_BUS_TEST)
+    add_executable(blossom-default-applications-test ../../settings/defaults/applications_test.cpp
+        ../../settings/defaults/applications.cpp ../../settings/defaults/applications.h)
+    target_link_libraries(blossom-default-applications-test PRIVATE Qt6::Core PkgConfig::GIO)
+    target_compile_options(blossom-default-applications-test PRIVATE -Wall -Wextra -Wpedantic -Werror)
     add_executable(blossom-display-report-test ../../settings/display/report_test.cpp ../../settings/display/report.cpp)
     target_link_libraries(blossom-display-report-test PRIVATE Qt6::Core)
     add_executable(blossom-client-bus-test ../tests/client_bus.cpp)

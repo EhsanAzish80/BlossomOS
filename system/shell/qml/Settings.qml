@@ -26,6 +26,7 @@ ApplicationWindow {
         { name: "Notifications", keywords: "silence alerts do not disturb" },
         { name: "Displays", keywords: "display monitor screen resolution position refresh scale outputs" },
         { name: "Date & Time", keywords: "date time clock format 12-hour 24-hour weekday" },
+        { name: "Default Applications", keywords: "browser firefox files thunar editor mousepad links http https plain text folders" },
         { name: "Storage", keywords: "disk space free root state" },
         { name: "About", keywords: "version hardware architecture kernel system boot slot" }
     ]
@@ -35,6 +36,7 @@ ApplicationWindow {
     }
     function refresh() {
         facts = settingsInfo.snapshot()
+        if (page === "Default Applications") defaultApplications.refresh()
         BlossomBroker.refreshQuickStatus()
     }
     Component.onCompleted: refresh()
@@ -222,6 +224,34 @@ ApplicationWindow {
                                 }
                             }
                         }
+                    }
+                    ColumnLayout {
+                        visible: window.matches.length > 0 && window.page === "Default Applications"
+                        Layout.fillWidth: true
+                        spacing: Theme.s3
+                        Repeater {
+                            model: defaultApplications.entries
+                            ColumnLayout {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: Theme.s1
+                                Fact { text: modelData.label; font.bold: true }
+                                Fact { textFormat: Text.PlainText; text: "Current: " + modelData.current }
+                                BlossomButton {
+                                    text: modelData.button
+                                    enabled: modelData.available && !modelData.selected
+                                    onClicked: defaultApplications.useBlossomDefault(modelData.role)
+                                }
+                                Fact { visible: !modelData.available; text: "Packaged application unavailable." }
+                            }
+                        }
+                        BlossomButton { text: "Refresh defaults"; onClicked: defaultApplications.refresh() }
+                        Fact {
+                            visible: text.length > 0
+                            text: defaultApplications.message
+                            Accessible.role: Accessible.AlertMessage
+                        }
+                        onVisibleChanged: if (visible) defaultApplications.refresh()
                     }
                     ColumnLayout {
                         visible: window.matches.length > 0 && window.page === "Date & Time"

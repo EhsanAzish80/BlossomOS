@@ -1,15 +1,15 @@
 pkgname=blossom-shell
 pkgver=0.9.0
-pkgrel=16
+pkgrel=17
 pkgdesc='Blossom OS narrow desktop shell surface'
 arch=('x86_64' 'aarch64')
 license=('Apache-2.0' 'OFL-1.1')
-depends=('blossom-core' 'grim' 'hyprland' 'lxqt-policykit' 'libnotify' 'mako'
+depends=('blossom-core' 'glib2' 'grim' 'hyprland' 'lxqt-policykit' 'libnotify' 'mako'
          'quickshell' 'qt6-base' 'qt6-declarative' 'qt6-wayland' 'ttf-ibm-plex'
          'swayidle'
          'xdg-desktop-portal' 'xdg-desktop-portal-gtk'
          'xdg-desktop-portal-hyprland')
-makedepends=('cmake' 'ninja')
+makedepends=('cmake' 'ninja' 'pkgconf')
 source=()
 sha256sums=()
 

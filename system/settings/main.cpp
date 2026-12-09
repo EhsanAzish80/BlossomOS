@@ -1,4 +1,5 @@
 #include "display/report.h"
+#include "defaults/applications.h"
 #include <QFile>
 #include <QProcess>
 #include <QTimer>
@@ -121,8 +122,10 @@ int main(int argc, char *argv[]) {
     app.setDesktopFileName(QStringLiteral("org.blossomos.Settings"));
     app.setApplicationDisplayName(QStringLiteral("Settings"));
     SettingsInfo info;
+    DefaultApplications defaults;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("settingsInfo"), &info);
+    engine.rootContext()->setContextProperty(QStringLiteral("defaultApplications"), &defaults);
     engine.load(QUrl(QStringLiteral("file:///usr/share/blossom-os/shell/Settings.qml")));
     return engine.rootObjects().isEmpty() ? 1 : app.exec();
 }
