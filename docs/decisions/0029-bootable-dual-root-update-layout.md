@@ -108,6 +108,28 @@ repair. It can select only a verified slot belonging to that installation. An
 attached device or label proves only that recovery media is present; physical
 bootability remains a separate observed qualification gate.
 
+
+### Offline streaming evidence boundary
+
+The evidence verifier in [streaming_update.py](../../scripts/distribution/streaming_update.py)
+accepts a pre-opened bundle directory and a separately trusted SSH signer
+policy. The fixture channel is `evidence`, with the signed format identifier
+`dual-root-uki-v1`. The canonical metadata binds the inactive slot, sequence,
+expiry, version and the separate byte lengths and SHA-256 digests of
+`root.img` and `slot.efi`. The Ed25519 test keys are generated at test
+time and discarded. Production key enrollment and the release channel remain
+open.
+
+Preparation hashes both open regular files in chunks of at most 1 MiB. The
+consumer must supply the current confirmed slot, sequence and time again when
+staging. Staging consumes the preparation, copies and hashes from the held
+descriptors, synchronizes the outputs, and verifies their bytes by reading
+them back. Its only output targets are empty, unlinked, owner-private regular
+file descriptors supplied by the caller. A verification failure invalidates
+both scratch outputs. Physical block-device selection, filesystem/UKI
+compatibility, slot identity synchronization, trial boot, and power-loss
+recovery require separate qualification.
+
 ## Alternatives considered
 
 ### Btrfs snapshots
