@@ -92,6 +92,15 @@ command-bar request above exercised the actual broker.
   events placed menu dismissal before the first cue and approval-window
   buffers. Super+L kept the menu off the locked screen.
 
+A separate build of revision 11 (archive SHA-256
+`60af6301795eda2e0154c810f4af65aab01b47870fefb5f6e3bc8a7e6a13d26a`)
+exercised two native windows on the same single-output guest. Alt+Tab changed
+the compositor's active window in both directions. Dragging the right border
+grew the window from 420 to 540 pixels wide. Title-bar drags to the left
+and right edges produced the two half-width frames, and a drag to the top
+maximized the window. The observations used guest compositor captures and
+foreign-toplevel state. Initial capture timeouts were retained in the ledger.
+
 The recorded clean image contains revision 9. The later package results
 belong to their respective disposable overlays.
 

@@ -573,10 +573,12 @@ The ARM64 labwc choice and its qualification boundaries are recorded in [ADR-003
 
 ### 12.2 Window management
 
+Verified on the single-output ARM64 guest with the follow-up shell packages. The [gate record](docs/ARM64_LABWC_IMAGE_GATE_EVIDENCE.md) identifies the tested image and package revisions.
+
 - [x] Windows open floating and centred at a sensible size.
-- [ ] Title bars with close, minimize, and maximize; drag to move; edge resize.
-- [ ] Snap to left/right half and maximize by dragging to screen edges.
-- [ ] Minimized windows restorable from the dock; Alt+Tab window switcher.
+- [x] Title bars with close, minimize, and maximize; drag to move; edge resize.
+- [x] Snap to left/right half and maximize by dragging to screen edges.
+- [x] Minimized windows restorable from the dock; Alt+Tab window switcher.
 - [x] Usability check: two windows of the same app never auto-tile or cascade
   off-screen.
 
