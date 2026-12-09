@@ -133,6 +133,23 @@ of ambiguous devices. The current automated coverage uses synthetic
 inventories and local regular files. A physical install, dual-root boot and
 verified recovery remain open gates.
 
+### Read-only observation of a normal boot
+
+The [boot observer](../../scripts/distribution/physical_boot_observation.py)
+compares a fresh whole-device inventory against the state marker, then
+compares the observed root, state and ESP device numbers against the mounts
+in the caller's namespace. It cross-checks the generated kernel command
+line and systemd-boot's selected entry and ESP partition GUID. Its caller
+provides trusted open directories and the complete inventory. It samples
+the kernel/firmware evidence twice and rejects disagreement, cloned IDs,
+overmounted roots, ambiguous mounts and unrecognized entries. Boot-counted
+trial entries currently require separate handling.
+
+The present gate uses synthetic device inventories and regular-file fixtures
+for both slots. The result names the observed slot. Deployment signature
+verification and service health are reported as unverified and unmeasured.
+The observer has no activation or promotion operation.
+
 ### Offline streaming evidence boundary
 
 The evidence verifier in [streaming_update.py](../../scripts/distribution/streaming_update.py)
