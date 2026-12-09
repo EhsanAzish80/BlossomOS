@@ -94,6 +94,7 @@ def active_session(sessions: list[tuple[str, dict]]) -> tuple[str, int]:
 
 def graphical_session(uid: int) -> tuple[str, int]:
     bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+
     def login_call(path, interface, method, arguments, signature):
         return bus.call_sync(
             "org.freedesktop.login1", path, interface, method, arguments,

@@ -124,3 +124,7 @@ class DesktopProbeTests(unittest.TestCase):
         self.assertIn("|| fail labwc-desktop", text)
         self.assertIn("*) fail unknown-compositor", text)
         self.assertIn("probe_labwc_desktop.py", (package / "PKGBUILD").read_text())
+        host = (root / "scripts/distribution/qualify_arm64_trusted_approval_macos.sh").read_text()
+        self.assertIn('if [[ $expected_compositor == labwc ]]', host)
+        self.assertIn('BLOSSOM_ARM64_DESKTOP_READY compositor=labwc', host)
+        self.assertIn('required labwc desktop result missing', host)

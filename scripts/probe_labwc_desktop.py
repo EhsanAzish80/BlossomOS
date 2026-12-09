@@ -11,7 +11,7 @@ import time
 
 
 def command(*args):
-    return subprocess.check_output(args, timeout=8)
+    return subprocess.check_output(args, timeout=8, env={**os.environ, "LC_ALL": "C"})
 
 
 def check_socket(runtime, display):
@@ -20,7 +20,8 @@ def check_socket(runtime, display):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
         client.settimeout(3)
         client.connect(str(runtime / display))
-        pid, uid, _ = struct.unpack("3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+        credentials = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        pid, uid, _ = struct.unpack("3i", credentials)
         if uid != os.getuid() or os.readlink(f"/proc/{pid}/exe") != "/usr/bin/labwc":
             raise ValueError("display socket peer is not the current user's installed labwc")
 
@@ -71,7 +72,7 @@ def check_regions(shown, stopped):
             for x in range(left, right):
                 offset = 3 * (y * width + x)
                 rgb = bytes(before[offset:offset + 3])
-                if rgb != bytes(after[offset:offset + 3]):
+                if rgb != after[offset:offset + 3]:
                     colors.add(rgb)
         # Text and glyphs generate many levels. Background may be dimmed by
         # the welcome layer, but must still show a different shaded surface.
