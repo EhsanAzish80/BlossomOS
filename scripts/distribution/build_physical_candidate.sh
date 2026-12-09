@@ -93,12 +93,12 @@ python "$repo/scripts/package_llama_cpp_runtime.py" \
   --gateway-binary "$rootfs/usr/lib/blossom-os/blossom-model-gateway"
 cp -a "$model_root/." "$rootfs/"
 install -d -m 0755 "$rootfs/etc/systemd/system/multi-user.target.wants"
-ln -sf ../blossom-model-netns.service \
-  "$rootfs/etc/systemd/system/multi-user.target.wants/blossom-model-netns.service"
-ln -sf ../blossom-model-llama-cpp.service \
-  "$rootfs/etc/systemd/system/multi-user.target.wants/blossom-model-llama-cpp.service"
-ln -sf ../blossom-model-gateway.service \
-  "$rootfs/etc/systemd/system/multi-user.target.wants/blossom-model-gateway.service"
+# Only the opt-in qualification image runs inference at boot. The package
+# installs the units in /usr/lib; systemctl resolves their real locations.
+if [[ $mode == vm-qualification ]]; then
+  systemctl --root="$rootfs" add-wants multi-user.target \
+    blossom-model-netns.service blossom-model-llama-cpp.service blossom-model-gateway.service
+fi
 install -d -m 0755 "$rootfs/opt/blossom/scripts/distribution" "$rootfs/etc/blossom-os"
 install -m 0644 /dev/null "$rootfs/opt/blossom/scripts/__init__.py"
 install -m 0644 /dev/null "$rootfs/opt/blossom/scripts/distribution/__init__.py"
