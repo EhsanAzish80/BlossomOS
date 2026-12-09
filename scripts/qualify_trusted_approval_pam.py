@@ -93,6 +93,8 @@ def active_session(sessions: list[tuple[str, dict]]) -> tuple[str, int]:
 
 
 def graphical_session(uid: int) -> tuple[str, int]:
+    from gi.repository import Gio, GLib
+
     bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
 
     def login_call(path, interface, method, arguments, signature):

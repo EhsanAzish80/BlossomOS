@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Probe the installed labwc desktop from the graphical user's systemd manager."""
 
+from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import re
 import socket
 import struct
 import subprocess
+import sys
 import time
 
 
@@ -14,16 +17,25 @@ def command(*args):
     return subprocess.check_output(args, timeout=8, env={**os.environ, "LC_ALL": "C"})
 
 
-def check_socket(runtime, display):
-    if not re.fullmatch(r"wayland-[0-9]+", display):
+@contextmanager
+def display_peer(runtime, display, expected_uid):
+    if not re.fullmatch(r"wayland-[0-9]{1,10}", display):
         raise ValueError("missing or invalid user-manager WAYLAND_DISPLAY")
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
         client.settimeout(3)
         client.connect(str(runtime / display))
         credentials = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
         pid, uid, _ = struct.unpack("3i", credentials)
-        if uid != os.getuid() or os.readlink(f"/proc/{pid}/exe") != "/usr/bin/labwc":
-            raise ValueError("display socket peer is not the current user's installed labwc")
+        if uid != expected_uid or pid <= 0:
+            raise ValueError("unexpected display peer UID or PID")
+        def start_time():
+            return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19])
+        start = start_time()
+        if start <= 0:
+            raise ValueError("invalid display peer start time")
+        yield pid, uid, start
+        if start_time() != start:
+            raise ValueError("display peer changed during qualification")
 
 
 def current_output(report):
@@ -103,15 +115,53 @@ def check_shell_rendering(name):
             time.sleep(0.3)
 
 
-def main():
-    check_socket(Path(os.environ["XDG_RUNTIME_DIR"]), os.environ.get("WAYLAND_DISPLAY", ""))
-    interfaces = set(re.findall(r"interface:\s*'([^']+)'", command("wayland-info").decode()))
-    if not {"zwlr_layer_shell_v1", "zwlr_output_manager_v1"} <= interfaces:
-        raise ValueError("required compositor protocol missing")
-    name, mode = current_output(command("wlr-randr").decode())
-    check_shell_rendering(name)
-    print(f"compositor=labwc display={mode} top_bar=pixel_delta dock=pixel_delta background=pixel_delta")
+def render():
+    uid = os.getuid()
+    if uid != 1000:
+        raise ValueError("desktop capture must run as the graphical test user")
+    display = os.environ.get("WAYLAND_DISPLAY", "")
+    with display_peer(Path(os.environ["XDG_RUNTIME_DIR"]), display, uid) as identity:
+        interfaces = set(re.findall(r"interface:\s*'([^']+)'", command("wayland-info").decode()))
+        if not {"zwlr_layer_shell_v1", "zwlr_output_manager_v1"} <= interfaces:
+            raise ValueError("required compositor protocol missing")
+        name, mode = current_output(command("wlr-randr").decode())
+        check_shell_rendering(name)
+    print(json.dumps({"display": display, "peer": identity, "mode": mode}))
+
+
+def verify_render(record, graphical_session, session_process_identity):
+    if os.geteuid() != 0:
+        raise ValueError("root qualification service required to verify the display")
+    uid = 1000
+    if (not isinstance(record, dict) or set(record) != {"display", "peer", "mode"}
+            or not isinstance(record["peer"], list) or len(record["peer"]) != 3
+            or not all(type(field) is int for field in record["peer"])
+            or not re.fullmatch(r"[0-9]{1,5}x[0-9]{1,5}@[0-9]{1,2}(?:\.[0-9]{1,8})?", record["mode"])):
+        raise ValueError("invalid desktop renderer record")
+    with display_peer(Path("/run/user/1000"), record["display"], uid) as identity:
+        pid, _, start = identity
+        if list(identity) != record["peer"]:
+            raise ValueError("desktop renderer peer does not match independently connected socket")
+        session_id, leader = graphical_session(uid)
+        if session_process_identity(Path("/proc"), uid, session_id, leader) != (pid, start):
+            raise ValueError("desktop peer is outside the verified graphical session")
+        executable = Path(f"/proc/{pid}/exe")
+        if os.readlink(executable) != "/usr/bin/labwc" or not executable.samefile("/usr/bin/labwc"):
+            raise ValueError("display peer is not the installed labwc executable")
+    print(f"BLOSSOM_ARM64_DESKTOP_PEER pid={pid} uid={uid} start={start}")
+    print(f"BLOSSOM_ARM64_DESKTOP_READY compositor=labwc display={record['mode']} "
+          "top_bar=pixel_delta dock=pixel_delta background=pixel_delta")
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--verify-render"]:
+        from qualify_trusted_approval_pam import graphical_session, session_process_identity
+
+        data = sys.stdin.buffer.read(1025)
+        if len(data) > 1024:
+            raise ValueError("desktop renderer record exceeds limit")
+        verify_render(json.loads(data), graphical_session, session_process_identity)
+    elif len(sys.argv) == 1:
+        render()
+    else:
+        raise SystemExit("unexpected desktop probe argument")
