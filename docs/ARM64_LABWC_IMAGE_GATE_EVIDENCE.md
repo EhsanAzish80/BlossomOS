@@ -62,8 +62,38 @@ Firefox left the other terminal window open. Shift+F10 opened the dock menu,
 and arrows and Esc worked. The accessibility tree exposed the Firefox dock
 button but omitted the visible menu actions. That part failed on this image.
 
-The separate installed-package accessibility check read the full 64-byte
-name and 4 KiB content. The clean-image command-bar run used a short request.
+The maximum-size approval fixture also ran on the clean image. AT-SPI read
+six exact descriptions from the visible fixture process, including a 4,179-byte
+original request, an 88-byte destination with a 64-byte file name, and all
+4,096 content bytes. The first two attempts selected hidden controls in
+unrelated shell processes. The passing attempt selected the fixture by PID.
+This checks accessibility of the installed approval component. The short
+command-bar request above exercised the actual broker.
+
+## Follow-up shell packages on this image
+
+- Revision 10 (`52b1e03cfa3f0803e4684180f65c243b0efb5710362fdfaa68aba39c624a3d70`)
+  was built in the ARM64 guest, installed and checked after reboot. Two
+  differently sized windows of the same application opened at the usable-area
+  center, (639.5, 372.5). The first window could be moved aside before the
+  second opened. The Petal title-bar icons matched the installed bitmaps.
+  Active and inactive contrast measured 15.47:1 and 7.98:1. Maximize, restore,
+  minimize, focus transfer and close worked. The guest compositor captured
+  the maximized window while a headless QEMU screenshot retained the previous
+  geometry. The visible UTM transition needs a separate check.
+- Revision 11 (`4faafbd77ab5509034a29eb4257c0008182fc93899559bba9a7755a3ee5a1c6f`)
+  was also built locally and installed with `pacman -U`. After reboot the
+  AT-SPI tree exposed the window-controls menu, both named actions and their
+  keyboard focus. Esc dismissed the menu. Opening a create approval hid the
+  menu and focused Deny. Invoking Deny through AT-SPI closed the approval
+  and left the file absent. A separate Shift+F10 retry after Esc lacked proof
+  that the dock row had focus, so that retry was inconclusive. On the live-QML
+  retest, AT-SPI actions minimized, restored and closed Firefox. Protocol
+  events placed menu dismissal before the first cue and approval-window
+  buffers. Super+L kept the menu off the locked screen.
+
+The recorded clean image contains revision 9. The later package results
+belong to their respective disposable overlays.
 
 ## Boot diagnostic and scope
 

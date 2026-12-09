@@ -542,11 +542,13 @@ Rules for every Phase 12 item:
 
 ### 12.0 Compositor decision (prerequisite)
 
-- [ ] One-day labwc spike in a disposable overlay: shell renders, command-bar
+The ARM64 labwc choice and its qualification boundaries are recorded in [ADR-0037](docs/decisions/0037-labwc-stacking-compositor.md).
+
+- [x] One-day labwc spike in a disposable overlay: shell renders, command-bar
   keybinding works over a focused app, dock lists and closes/minimizes windows,
   approval window stays above all windows with password-dialog focus, and the
   compositor-PID polkit subject is re-verified.
-- [ ] Accept an ADR choosing labwc, or Hyprland with floating rules, title bars,
+- [x] Accept an ADR choosing labwc, or Hyprland with floating rules, title bars,
   and mouse move/resize, including the security re-verification it requires.
 
 ### 12.1 Petal shell completion
@@ -571,11 +573,11 @@ Rules for every Phase 12 item:
 
 ### 12.2 Window management
 
-- [ ] Windows open floating and centred at a sensible size.
+- [x] Windows open floating and centred at a sensible size.
 - [ ] Title bars with close, minimize, and maximize; drag to move; edge resize.
 - [ ] Snap to left/right half and maximize by dragging to screen edges.
 - [ ] Minimized windows restorable from the dock; Alt+Tab window switcher.
-- [ ] Usability check: two windows of the same app never auto-tile or cascade
+- [x] Usability check: two windows of the same app never auto-tile or cascade
   off-screen.
 
 ### 12.3 Applications catalogue

@@ -1,12 +1,12 @@
 # ADR-0037: Adopt labwc after the desktop trust prerequisites are met
 
-**Status:** Accepted conditionally
+**Status:** Accepted for the Phase 12 desktop on 2026-12-09
 
 **Date:** 2026-10-01
 
 ## Context
 
-Blossom currently uses Hyprland. Its tiling-first window behavior, missing conventional title bars, and compositor-specific global-shortcut integration are a poor fit for people who expect a conventional desktop. Shell work was also beginning to depend on Hyprland-specific APIs while trusted approval identified the compositor by the literal executable path `/usr/bin/Hyprland`.
+At the start of the spike, Blossom used Hyprland. Its tiling-first window behavior, missing conventional title bars, and compositor-specific global-shortcut integration are a poor fit for people who expect a conventional desktop. Shell work was also beginning to depend on Hyprland-specific APIs while trusted approval identified the compositor by the literal executable path `/usr/bin/Hyprland`.
 
 Phase 12 requires a conventional window manager and working foundations for locking, idle handling, display configuration, application launching, the command bar, and trusted approval. A disposable ARM64 overlay was therefore used for a labwc spike. The base image was not modified and no image or GitHub build ran.
 
@@ -16,12 +16,20 @@ Blossom will migrate to labwc, but the production switch is gated on all of the 
 
 1. Replace the compositor-name trusted-approval anchor with a uniquely verified, active, local graphical logind session anchor. The selected process must be bound by UID, PID, start time, session scope, and parentage and rechecked before authorization. Zero, remote-only, or multiple candidate sessions fail closed.
 2. Replace Hyprland's global-shortcut object with a labwc key binding that invokes the shell's Quickshell IPC handler.
-3. Add the broker-backed dock window list and qualify list, focus, minimize, and close behavior.
+3. Use the compositor’s foreign-toplevel protocol for the dock window list and qualify list, focus, minimize and close. The broker separately handles application discovery and launch.
 4. Ship the labwc session, autostart, environment import, Petal Openbox theme, portal selection, and lock/idle/display tools as packages with source checks.
 5. Rerun trusted approval, exact-effect disclosure, app launch, command-bar focus, and password-focus gates on the resulting installed packages before an image gate.
 6. Keep the password-agent window rule as a focus aid, not a trust signal. Because an app ID can be spoofed by another same-user process, the shell shows a non-interactive top-layer cue only while the broker has a real pending approval. The cue tells the person to verify the fixed system-broker header; no pending broker request means no cue.
 
-Until those prerequisites pass, Hyprland remains the production compositor. This is a migration decision, not evidence that the current image already satisfies it.
+The December qualification accepts labwc as the compositor for Phase 12 work. The ARM64 development image selects it with the trusted-approval labwc profile. The default image path still selects Hyprland. Rolling this profile out to other images is a separate packaging change.
+
+### Qualification on 9 December 2026
+
+A locally assembled ARM64 image verified the graphical session and compositor peer, rendered the shell and passed both no-bypass checks and all eight real-PAM cases. The command-bar shortcut worked over a focused Firefox and Esc returned typing to that process. A Wayland trace showed the bar unmapping before the approval window mapped. A keyboard-only unlock returned to a playing fullscreen video after a wrong password and retry. Full-length approval disclosure was checked through the fixture process's accessibility tree. The earlier five real-keyboard password-focus runs and Firefox typing-edge case are recorded below.
+
+The clean image passed the dock's four window operations. It also exposed a missing accessibility subtree in the context menu. The follow-up shell package exposes named, actionable menu items and dismisses the menu during approval. The Petal decoration package was exercised with two ordinary windows, a pointer and compositor captures. The evidence distinguishes image results from follow-up packages and records the headless scanout discrepancy. Physical resume and multiple displays remain open. [ARM64 gate evidence](../ARM64_LABWC_IMAGE_GATE_EVIDENCE.md)
+
+The table below preserves the findings from the original spike.
 
 ## Spike environment
 
@@ -53,7 +61,7 @@ The existing resolver change was qualified in the same VM session. The Linux-onl
 
 ## Trusted approval anchor
 
-The logind session leader itself is root-owned greetd, so it is not the `unix-process` subject for the user's authentication. The production implementation will select the expected user's uniquely verified direct child of the root-owned logind session leader, bind it to the active local graphical session scope, and retain the existing PID-reuse defenses (UID and process start time). It must recheck the relationship immediately before asking polkit.
+The logind session leader itself is root-owned greetd, so it is not the `unix-process` subject for the user's authentication. The broker selects the expected user's uniquely verified direct child of the root-owned logind session leader, bind it to the active local graphical session scope, and retain the existing PID-reuse defenses (UID and process start time). It must recheck the relationship immediately before asking polkit.
 
 This removes the compositor executable name from the security decision while keeping the subject tied to a process whose placement is established by the root-owned login session. Tests must cover zero sessions, two graphical sessions, a remote-only session, changed parentage, changed scope, changed UID, and PID/start-time mismatch.
 
@@ -63,4 +71,4 @@ This removes the compositor executable name from the security decision while kee
 - The shell remains based on layer-shell and uses compositor-neutral Quickshell IPC for the command bar.
 - The compositor migration cannot merge as a cosmetic-only change because trusted approval and focus behavior are security gates.
 - The dock window controls and compact action menu are now qualified in the disposable installed-package overlay.
-- Phase 12 begins with known protocol support, while interactive screen locking and multi-output kanshi behavior remain named qualification work rather than assumed support.
+- Phase 12 begins with known protocol support, with interactive screen locking qualified on single-output ARM64. Persistent multi-output kanshi profiles and physical suspend/resume need hardware qualification.
