@@ -133,6 +133,42 @@ suspend instead of continuing unlocked.
 
 ## Automated checks
 
+### Keyboard-only unlock from fullscreen Firefox (9 December 2026)
+
+The ARM64 installed package `blossom-shell 0.9.0-9` passed three consecutive
+keyboard-only unlocks after Super+L over a playing fullscreen video. Each
+trial used a separate lock invocation and a fresh disposable credential.
+In every trial the first password submission authenticated through PAM,
+the lock service exited, and the original labwc session and Firefox process
+continued. The page reported advancing video frames and keyboard focus.
+A pointer click paused playback and Space resumed it.
+
+The earlier revision had required a click in the password field in two
+observed trials. A diagnostic trace showed the field was invisible during
+construction. It later became visible and enabled, but still lacked active
+focus when the window became active. Revision 9 requests focus when the
+active lock surface, secure lock and enabled password field are ready.
+
+The candidate ran with labwc 0.20.3-2, wlroots 0.20.2-1, swayidle 1.9.1-1
+and Firefox 157.0-1. The installed QML SHA-256 was
+`2a7232ac99099cbffc8294cdf3c605a7b57006407db6d2546cb51590bd1123a0`.
+The installed package archive SHA-256 was
+`4fc805ae7704d666eacec81bf56869c318f4c0f91bb7bf482c5a7fe5f1d61d2e`.
+
+| Candidate attempt (UTC) | Result |
+| --- | --- |
+| 12:45:21 | Setup timed out before the browser reported playback. |
+| 12:48:15, 12:49:20, 12:49:59 | Three separate no-click unlocks and fullscreen recovery checks passed. |
+| 12:50:45 | The negative test sent input before establishing that the field was visible. The capture was black, PAM recorded no rejection and the attempt timed out. |
+| 12:53:46 | With the password field visibly rendered, PAM rejected the wrong password. The retry counter advanced to one and the original lock stayed secure. After the delay the correct password worked without clicking or clearing the field. Playback and both input checks passed. |
+
+QEMU supplied virtual keyboard and pointer events. The guest confirmed that
+the original locked account credential was restored after every attempt.
+These runs exercise a single-output guest and the installed package. Hardware
+keyboard capture, multiple displays and resume from suspend have separate gates.
+
+### Package checks
+
 - shell packaging source check: passed
 - shell QML source check: passed
 - shell client-plugin source check: passed

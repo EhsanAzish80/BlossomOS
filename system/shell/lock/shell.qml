@@ -81,15 +81,11 @@ ShellRoot {
         onPamMessage: {
             if (responseRequired) {
                 lock.feedback = ""
-                if (lock.activePasswordField !== null)
-                    lock.activePasswordField.forceActiveFocus(Qt.ActiveWindowFocusReason)
             } else if (message.length > 0) {
                 lock.feedback = message
             }
         }
         onCompleted: result => {
-            if (lock.activePasswordField !== null)
-                lock.activePasswordField.text = ""
             if (result === PamResult.Success) {
                 resetRetryState.running = true
             } else if (result === PamResult.Failed || result === PamResult.MaxTries) {
@@ -168,7 +164,6 @@ ShellRoot {
         id: lock
         locked: true
         property string feedback: ""
-        property var activePasswordField: null
         property int failedAttempts: 0
         property int retrySecondsRemaining: 0
 
@@ -344,11 +339,21 @@ ShellRoot {
                         Accessible.name: "Password"
                         Accessible.description: "Enter your password to unlock Blossom OS"
                         onAccepted: lock.authenticate(text)
-                        Component.onCompleted: {
-                            if (visible) {
-                                lock.activePasswordField = passwordField
-                                passwordField.forceActiveFocus(Qt.ActiveWindowFocusReason)
-                            }
+                        // Surface mapping, seat focus and the PAM prompt can arrive in any order.
+                        readonly property bool readyForPassword: visible && enabled && Window.active
+                            && lock.secure && !lockBackground.powerMenuOpen
+                        function focusWhenReady(): void {
+                            if (readyForPassword)
+                                forceActiveFocus(Qt.ActiveWindowFocusReason)
+                        }
+                        onReadyForPasswordChanged: {
+                            if (readyForPassword)
+                                Qt.callLater(focusWhenReady)
+                        }
+                        Component.onCompleted: Qt.callLater(focusWhenReady)
+                        Connections {
+                            target: pam
+                            function onCompleted(result) { passwordField.clear() }
                         }
                     }
                     CheckBox {

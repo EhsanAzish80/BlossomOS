@@ -84,6 +84,10 @@ accepted without a separate threat-model review.
 ## Qualification
 
 - Correct password unlocks through real PAM.
+- From fullscreen Firefox, Super+L followed by password and Return must
+  unlock without a pointer click and restore keyboard and pointer input
+  to the same fullscreen window. Repeat after a wrong password and its
+  retry delay.
 - Consecutive wrong passwords impose the documented growing delays without
   changing the account's login state.
 - Authentication succeeds with the correct password after a delay.
