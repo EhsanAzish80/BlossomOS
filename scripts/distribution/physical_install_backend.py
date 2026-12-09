@@ -236,47 +236,120 @@ def _recheck_disk_identity(fd: int, disk: str, expected_rdev: int) -> None:
         raise BackendError("stable disk identity changed")
 
 
-def sync_slot_state(source_root: Path, destination_root: Path) -> None:
-    """Copy the closed slot-local identity set into an inactive root.
+DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 
-    These paths must remain ordinary files or symlinks. Account and hostname
-    tools atomically replace them, which is incompatible with single-file bind
-    mounts. The physical updater must call this after writing an inactive root
-    and before selecting its trial UKI.
-    """
-    if source_root == destination_root or not source_root.is_dir() or not destination_root.is_dir():
-        raise BackendError("slot synchronization roots are invalid")
-    for relative in SLOT_SYNC_PATHS:
-        source = source_root / relative
-        destination = destination_root / relative
+
+def _slot_parent(root_fd: int, parts: tuple[str, ...], stack: ExitStack, *, create: bool = False) -> int:
+    parent = root_fd
+    for component in parts:
+        if create:
+            try:
+                os.mkdir(component, 0o755, dir_fd=parent)
+            except FileExistsError:
+                pass
+            else:
+                os.fsync(parent)
+        parent = os.open(component, DIRECTORY_FLAGS, dir_fd=parent)
+        stack.callback(os.close, parent)
+    return parent
+
+
+def _slot_identity(info: os.stat_result) -> tuple[int, ...]:
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _copy_slot_file(source: int, output: int, metadata: os.stat_result) -> None:
+    with (os.fdopen(source, "rb", closefd=False) as reader,
+          os.fdopen(output, "wb", closefd=False) as writer):
+        shutil.copyfileobj(reader, writer, length=1024 * 1024)
+        writer.flush()
+    target = os.fstat(output)
+    if (target.st_uid, target.st_gid) != (metadata.st_uid, metadata.st_gid):
+        os.fchown(output, metadata.st_uid, metadata.st_gid)
+    os.fchmod(output, stat.S_IMODE(metadata.st_mode))
+    if hasattr(os, "listxattr"):
+        for attribute in os.listxattr(source):
+            os.setxattr(output, attribute, os.getxattr(source, attribute))
+    os.utime(output, ns=(metadata.st_atime_ns, metadata.st_mtime_ns))
+    os.fsync(output)
+    if os.fstat(output).st_size != metadata.st_size:
+        raise BackendError("slot synchronization length mismatch")
+    os.lseek(output, 0, os.SEEK_SET)
+    os.lseek(source, 0, os.SEEK_SET)
+    with (os.fdopen(source, "rb", closefd=False) as reader,
+          os.fdopen(output, "rb", closefd=False) as check):
+        while True:
+            chunk = reader.read(1024 * 1024)
+            if chunk != check.read(1024 * 1024):
+                raise BackendError("slot synchronization verification failed")
+            if not chunk:
+                break
+
+
+def _sync_slot_entry(relative: Path, source_root: int, destination_root: int) -> None:
+    name = relative.name
+    parents = relative.parts[:-1]
+    with ExitStack() as stack:
         try:
-            source_status = source.lstat()
+            src = _slot_parent(source_root, parents, stack)
+            before = os.stat(name, dir_fd=src, follow_symlinks=False)
         except FileNotFoundError:
             try:
-                destination_status = destination.lstat()
+                dest = _slot_parent(destination_root, parents, stack)
+                os.unlink(name, dir_fd=dest)
+                os.fsync(dest)
             except FileNotFoundError:
-                continue
-            if stat.S_ISDIR(destination_status.st_mode):
-                raise BackendError(f"slot synchronization destination has invalid type: {relative}")
-            destination.unlink()
-            continue
-        except OSError as error:
-            raise BackendError(f"slot synchronization source cannot be inspected: {relative}") from error
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        if stat.S_ISLNK(source_status.st_mode):
-            link_target = os.readlink(source)
-            destination.unlink(missing_ok=True)
-            destination.symlink_to(link_target)
-        elif stat.S_ISREG(source_status.st_mode):
-            temporary = destination.with_name(f".{destination.name}.blossom-sync")
-            temporary.unlink(missing_ok=True)
-            try:
-                shutil.copy2(source, temporary, follow_symlinks=False)
-                os.replace(temporary, destination)
-            finally:
-                temporary.unlink(missing_ok=True)
+                pass
+            return
+        dest = _slot_parent(destination_root, parents, stack, create=True)
+        temporary = ".blossom-slot-" + secrets.token_hex(16)
+        if stat.S_ISLNK(before.st_mode) and relative.as_posix() == "etc/localtime":
+            target = os.readlink(name, dir_fd=src)
+            zone = next((target[len(prefix):] for prefix in ("/usr/share/zoneinfo/", "../usr/share/zoneinfo/")
+                         if target.startswith(prefix)), "")
+            if not zone or any(part in ("", ".", "..") for part in zone.split("/")):
+                raise BackendError("slot timezone is outside the zoneinfo directory")
+            os.symlink(target, temporary, dir_fd=dest)
+        elif stat.S_ISREG(before.st_mode):
+            source = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC,
+                             dir_fd=src)
+            stack.callback(os.close, source)
+            if _slot_identity(os.fstat(source)) != _slot_identity(before):
+                raise BackendError("slot synchronization source changed")
+            output = os.open(temporary, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC,
+                             0o600, dir_fd=dest)
+            stack.callback(os.close, output)
         else:
             raise BackendError(f"slot synchronization source has invalid type: {relative}")
+        try:
+            if stat.S_ISREG(before.st_mode):
+                _copy_slot_file(source, output, before)
+            if _slot_identity(os.stat(name, dir_fd=src, follow_symlinks=False)) != _slot_identity(before):
+                raise BackendError("slot synchronization source changed during read")
+            os.replace(temporary, name, src_dir_fd=dest, dst_dir_fd=dest)
+            os.fsync(dest)
+        finally:
+            try:
+                os.unlink(temporary, dir_fd=dest)
+            except FileNotFoundError:
+                pass
+
+
+def sync_slot_state(source_root: Path, destination_root: Path) -> None:
+    """Durably mirror the closed set into an offline target. Retry the entire set on failure."""
+    with ExitStack() as stack:
+        try:
+            roots = []
+            for path in (source_root, destination_root):
+                fd = os.open(path, DIRECTORY_FLAGS)
+                stack.callback(os.close, fd)
+                roots.append(fd)
+            if os.path.samestat(os.fstat(roots[0]), os.fstat(roots[1])):
+                raise BackendError("slot synchronization roots are identical")
+            for relative in SLOT_SYNC_PATHS:
+                _sync_slot_entry(Path(relative), *roots)
+        except OSError as error:
+            raise BackendError("cannot synchronize the slot-local system files") from error
 
 
 def command_plan(disk: str | None = None) -> list[list[str]]:

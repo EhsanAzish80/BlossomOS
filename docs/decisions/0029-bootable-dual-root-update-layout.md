@@ -117,6 +117,12 @@ selected descriptor by inheritance. If the observed map changes, formatting
 does not start. This source path still requires a disposable installation
 gate before any hardware claim.
 
+The installer copies the fixed account and locale files relative to held source
+and destination directories. Regular files are replaced after byte comparison,
+metadata preservation and a file flush. Directory changes are flushed before
+returning, including removal when a source setting is absent. A failed sync
+leaves the target incomplete and requires a full retry before selection.
+
 The installer records the fresh GPT disk GUID and one partition GUID plus
 filesystem UUID for each of the ESP, root A, root B and state. It compares
 the parent and all four observed device numbers to the block devices held
