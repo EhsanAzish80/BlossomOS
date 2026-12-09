@@ -632,6 +632,17 @@ mod tests {
 
     #[test]
     fn thirty_third_reservation_fails_before_resolution_can_open_authority() {
+        // Process-wide descriptor counts require isolation from parallel tests.
+        #[cfg(target_os = "linux")]
+        if std::env::var_os("BLOSSOM_ISOLATED_FD_TEST").is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "prepared_request::tests::thirty_third_reservation_fails_before_resolution_can_open_authority", "--nocapture"])
+                .env("BLOSSOM_ISOLATED_FD_TEST", "1")
+                .status()
+                .unwrap();
+            assert!(status.success(), "isolated descriptor test failed");
+            return;
+        }
         let capacity = ApprovalCapacity::new(32).unwrap();
         let reservations = (0..32)
             .map(|_| capacity.reserve().unwrap())
@@ -652,6 +663,17 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn descriptor_counts_return_to_baseline_after_deny_cancel_expiry_and_disconnect() {
+        // Process-wide descriptor counts require isolation from parallel tests.
+        #[cfg(target_os = "linux")]
+        if std::env::var_os("BLOSSOM_ISOLATED_FD_TEST").is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "prepared_request::tests::descriptor_counts_return_to_baseline_after_deny_cancel_expiry_and_disconnect", "--nocapture"])
+                .env("BLOSSOM_ISOLATED_FD_TEST", "1")
+                .status()
+                .unwrap();
+            assert!(status.success(), "isolated descriptor test failed");
+            return;
+        }
         use std::fs;
 
         fn fd_count() -> usize {
