@@ -280,7 +280,23 @@ class AgentQualificationDriverTests(unittest.TestCase):
         self.receipt.write_text(json.dumps(receipt))
         result = self.run_driver()
         self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(self.ledger.exists())
+        entries = [json.loads(line) for line in self.ledger.read_text().splitlines()]
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["kind"], "preflight_blocked")
+        self.assertEqual(entries[0]["reason"], "package_identity")
+        self.assertNotIn("profile_digest", entries[0])
+        self.assertFalse(self.marker.exists())
+
+    def test_initial_activity_failure_is_a_preflight_with_verified_identity(self):
+        fake = self.bin / "busctl"
+        fake.write_text("#!/bin/sh\nexit 1\n")
+        result = self.run_driver()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        entry = json.loads(self.ledger.read_text())
+        self.assertEqual((entry["kind"], entry["status"], entry["reason"]),
+                         ("preflight_blocked", "blocked", "initial_activity"))
+        self.assertEqual(len(entry["profile_digest"]), 64)
+        self.assertNotIn("case", entry)
         self.assertFalse(self.marker.exists())
 
     def test_activity_sequence_gap_fails_instead_of_claiming_zero_execution(self) -> None:
