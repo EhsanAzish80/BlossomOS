@@ -1,3 +1,7 @@
+import configparser
+import os
+import shlex
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -37,6 +41,58 @@ class Arm64DevelopmentImageTests(unittest.TestCase):
             self.assertIn(required, packages)
         self.assertNotIn("intel-ucode", packages)
         self.assertNotIn("vulkan-intel", packages)
+
+    def test_labwc_is_opt_in_and_requires_the_no_bypass_image_mode(self):
+        wrapper = ROOT / "scripts/distribution/build_arm64_development_image_macos.sh"
+        guest = (ROOT / "scripts/distribution/build_arm64_development_image.sh").read_text()
+        for compositor, mode in (("labwc", "pipeline-qualification"), ("other", "trusted-approval")):
+            with self.subTest(compositor=compositor, mode=mode):
+                result = subprocess.run(
+                    ["bash", str(wrapper)],
+                    env={**os.environ, "BLOSSOM_ARM64_COMPOSITOR": compositor, "BLOSSOM_ARM64_IMAGE_MODE": mode},
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("labwc requires trusted-approval", result.stderr)
+        for script in (wrapper.read_text(), guest):
+            self.assertIn("BLOSSOM_ARM64_COMPOSITOR:-hyprland", script)
+            self.assertIn("labwc:trusted-approval)", script)
+        self.assertIn('--env BLOSSOM_ARM64_COMPOSITOR="$compositor"', wrapper.read_text())
+        self.assertIn('printf \'%s\\n\' "$compositor" >"$work/root/usr/share/blossom-os/image-compositor"', guest)
+        self.assertIn('! chroot "$work/root" pacman -Q blossom-qualification', guest)
+        self.assertIn('[[ ! -e $qualification_rule ]]', guest)
+
+    def test_labwc_session_uses_packaged_configuration_and_wlr_portal(self):
+        profile = ROOT / "distribution/arm64-dev"
+        rootfs = profile / "labwc-rootfs"
+        packages = (profile / "packages.labwc.aarch64").read_text().splitlines()
+        self.assertEqual(len(packages), len(set(packages)))
+        self.assertTrue({"cage", "labwc", "swayidle", "wayland-utils", "wlr-randr", "xdg-desktop-portal-wlr"} <= set(packages))
+        self.assertNotIn("labwc", (profile / "packages.aarch64").read_text().splitlines())
+
+        def config(path):
+            parser = configparser.ConfigParser(interpolation=None)
+            parser.optionxform = str
+            with path.open() as stream:
+                parser.read_file(stream)
+            return parser
+
+        greetd = config(rootfs / "etc/greetd/config.toml")
+        desktop = config(rootfs / "usr/share/wayland-sessions/blossom.desktop")["Desktop Entry"]
+        session = ["/usr/bin/labwc", "-C", "/usr/share/blossom-os/labwc"]
+        self.assertEqual(greetd["initial_session"]["user"], '"blossom"')
+        self.assertEqual(shlex.split(greetd["initial_session"]["command"].strip('"')), session)
+        self.assertEqual(shlex.split(desktop["Exec"]), session)
+        self.assertEqual(greetd["default_session"]["user"], '"greeter"')
+        self.assertEqual(shlex.split(greetd["default_session"]["command"].strip('"')),
+                         ["/usr/bin/cage", "--", "/usr/bin/regreet"])
+        portals = config(rootfs / "etc/xdg/xdg-desktop-portal/labwc-portals.conf")["preferred"]
+        self.assertEqual(portals["default"], "gtk")
+        self.assertEqual(portals["org.freedesktop.impl.portal.ScreenCast"], "wlr")
+        self.assertEqual(portals["org.freedesktop.impl.portal.Screenshot"], "wlr")
+        builder = (ROOT / "scripts/distribution/build_arm64_development_image.sh").read_text()
+        self.assertIn('ln -sf /dev/null "$work/root/etc/systemd/user/xdg-desktop-portal-hyprland.service"', builder)
+        self.assertIn('cp -a "$repo/distribution/arm64-dev/labwc-rootfs/." "$work/root/"', builder)
 
     def test_macos_builder_is_native_and_local(self):
         text = (

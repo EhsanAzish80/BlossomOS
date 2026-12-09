@@ -24,6 +24,23 @@ scripts/distribution/run_arm64_development_vm_macos.sh
 The builder reuses `.local-arm64/cache` and writes its result under
 `.local-arm64/image`. No GitHub Actions workflow is involved.
 
+For the ADR-0037 labwc candidate, use the trusted-approval profile. It installs
+the password qualification probe, checks that the qualification bypass is
+absent, and starts the desktop with the packaged labwc configuration. The
+candidate selects the wlr portal for screenshots and screencasts.
+
+```sh
+BLOSSOM_ARM64_COMPOSITOR=labwc BLOSSOM_ARM64_IMAGE_MODE=trusted-approval \
+  scripts/distribution/build_arm64_development_image_macos.sh
+BLOSSOM_ARM64_TRUSTED_APPROVAL_STATE="$PWD/.local-arm64-labwc-trusted-approval/qualification" \
+  scripts/distribution/qualify_arm64_trusted_approval_macos.sh \
+  "$PWD/.local-arm64-labwc-trusted-approval/image/blossom-os-arm64-development.qcow2"
+```
+
+The candidate writes the selected compositor to
+`/usr/share/blossom-os/image-compositor`. Check the compositor in the running
+graphical session as part of image qualification.
+
 For the fastest visual review on macOS, import the generated QCOW2 into UTM as
 an Apple Virtualization ARM64 VM with a VirtIO GPU. Keep UTM's Retina Mode off;
 the image includes the SPICE display agent for dynamic resolution and clipboard

@@ -31,9 +31,14 @@ for input in BLOSSOM_IMAGE_COMMIT BLOSSOM_LLAMA_RUNTIME_ARCHIVE BLOSSOM_LLAMA_MO
   [[ -n ${!input:-} ]] || { echo "error: missing image input: $input" >&2; exit 2; }
 done
 image_mode=${BLOSSOM_ARM64_IMAGE_MODE:-pipeline-qualification}
+compositor=${BLOSSOM_ARM64_COMPOSITOR:-hyprland}
 case "$image_mode" in
   pipeline-qualification|trusted-approval) ;;
   *) echo "error: invalid ARM64 image mode: $image_mode" >&2; exit 2 ;;
+esac
+case "$compositor:$image_mode" in
+  hyprland:*|labwc:trusted-approval) ;;
+  *) echo "error: labwc requires trusted-approval mode; supported compositors are hyprland and labwc" >&2; exit 2 ;;
 esac
 [[ $BLOSSOM_IMAGE_COMMIT =~ ^[0-9a-f]{40}$ ]] || {
   echo "error: invalid image source commit" >&2
@@ -115,6 +120,10 @@ mount --bind /output/cache "$work/root/opt/blossom-inputs"
 chroot "$work/root" pacman-key --init
 chroot "$work/root" pacman-key --populate archlinuxarm
 mapfile -t packages < <(sed -E '/^[[:space:]]*(#|$)/d' "$repo/distribution/arm64-dev/packages.aarch64")
+if [[ $compositor == labwc ]]; then
+  mapfile -t labwc_packages < "$repo/distribution/arm64-dev/packages.labwc.aarch64"
+  packages+=("${labwc_packages[@]}")
+fi
 chroot "$work/root" pacman -Syu --noconfirm --needed "${packages[@]}"
 
 tar -C "$repo" \
@@ -237,7 +246,18 @@ ln -sf /usr/lib/systemd/system/graphical.target "$work/root/etc/systemd/system/d
 ln -sf /usr/lib/systemd/user/blossom-shell-ui.service \
   "$work/root/etc/systemd/user/graphical-session.target.wants/blossom-shell-ui.service"
 
-cat >"$work/root/etc/greetd/config.toml" <<'EOF'
+if [[ $compositor == labwc ]]; then
+  cp -a "$repo/distribution/arm64-dev/labwc-rootfs/." "$work/root/"
+  # The common shell package also depends on the Hyprland portal. Prevent its
+  # D-Bus activation in the labwc candidate even when the package is installed.
+  ln -sf /dev/null "$work/root/etc/systemd/user/xdg-desktop-portal-hyprland.service"
+  for binary in labwc cage regreet wlr-randr wayland-info; do
+    [[ -x "$work/root/usr/bin/$binary" ]] || { echo "error: missing labwc image binary: $binary" >&2; exit 1; }
+  done
+  [[ -x "$work/root/usr/share/blossom-os/labwc/autostart" ]]
+  [[ -f "$work/root/usr/lib/systemd/user/xdg-desktop-portal-wlr.service" ]]
+else
+  cat >"$work/root/etc/greetd/config.toml" <<'EOF'
 [terminal]
 vt = 1
 
@@ -249,6 +269,8 @@ user = "blossom"
 command = "Hyprland --config /etc/greetd/hyprland.conf"
 user = "greeter"
 EOF
+fi
+printf '%s\n' "$compositor" >"$work/root/usr/share/blossom-os/image-compositor"
 
 cat >"$work/root/etc/mkinitcpio.conf.d/blossom-arm64.conf" <<'EOF'
 MODULES=(virtio_pci virtio_blk virtio_gpu virtio_input virtio_net virtio_console)
