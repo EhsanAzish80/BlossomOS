@@ -53,15 +53,35 @@ fetch_exact() {
   fi
 }
 
-mkdir -p "$output/cache" "$output/image" "$output/work" "$output/diagnostics"
+mkdir -p "$output"
 output=$(cd "$output" && pwd -P)
 case "$output" in
-  "$repo"/*) ;;
-  *) echo "error: output must remain inside the repository" >&2; exit 2 ;;
+  "$repo"/*|/Volumes/Lacie/AI-Scratch/codex/*) ;;
+  *) echo "error: choose a task directory in the checkout or on LaCie scratch" >&2; exit 2 ;;
 esac
 raw="$output/image/blossom-os-arm64-development.raw"
 qcow="$output/image/blossom-os-arm64-development.qcow2"
 image_work="$output/work/arm64-image"
+# Never traverse a linked output directory when creating or cleaning a candidate.
+for dir in image work diagnostics; do
+  if [[ -L $output/$dir ]]; then
+    echo "error: refusing linked build output: $output/$dir" >&2
+    exit 1
+  fi
+done
+lock="$output/.blossom-build-in-progress"
+if ! mkdir "$lock"; then
+  echo "error: another build or an interrupted build owns this directory: $output" >&2
+  exit 1
+fi
+# Do not run cleanup on paths until ownership of every candidate path is established.
+for path in "$raw" "$qcow" "$output/image/SHA256SUMS" "$image_work"; do
+  if [[ -e $path || -L $path ]]; then
+    rmdir "$lock"
+    echo "error: preserving existing build output; select a fresh task directory: $path" >&2
+    exit 1
+  fi
+done
 build_complete=false
 cleanup_build() {
   local status=$?
@@ -70,18 +90,15 @@ cleanup_build() {
   if [[ $build_complete != true ]]; then
     rm -f "$raw" "$qcow" "$output/image/SHA256SUMS"
   fi
+  rmdir "$lock"
   exit "$status"
 }
 trap cleanup_build EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+mkdir -p "$output/cache" "$output/image" "$output/work" "$output/diagnostics"
 
-# A local image build temporarily needs the populated raw filesystem, its
-# compressed qcow2 successor, and builder-VM growth at the same time. Refuse to
-# start unless the host has enough real headroom, and discard any prior
-# candidate/work directory before measuring it.
-rm -rf "$image_work"
-rm -f "$raw" "$qcow" "$output/image/SHA256SUMS"
+# The populated root, compressed candidate, and builder VM can grow simultaneously.
 minimum_free_gib=${BLOSSOM_ARM64_MIN_FREE_GIB:-20}
 [[ $minimum_free_gib =~ ^[1-9][0-9]*$ ]] || {
   echo "error: BLOSSOM_ARM64_MIN_FREE_GIB must be a positive integer" >&2

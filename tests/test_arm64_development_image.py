@@ -2,6 +2,7 @@ import configparser
 import os
 import shlex
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -132,6 +133,50 @@ class Arm64DevelopmentImageTests(unittest.TestCase):
         ):
             self.assertIn(required, text)
         self.assertNotIn("github", text.lower())
+
+    def test_build_refuses_to_replace_or_clean_an_existing_candidate(self):
+        # Exercise the real preflight with local stand-ins for the Mac-only toolchain.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            repo = root / "checkout"
+            scripts = repo / "scripts/distribution"
+            scripts.mkdir(parents=True)
+            wrapper = scripts / "build_arm64_development_image_macos.sh"
+            wrapper.write_bytes((ROOT / "scripts/distribution" / wrapper.name).read_bytes())
+            tools = root / "tools"
+            tools.mkdir()
+            for name in ("colima", "docker", "curl", "git", "qemu-img", "shasum", "uname"):
+                stub = tools / name
+                body = "exit 99"
+                if name == "uname":
+                    body = 'case "$1" in -s) echo Darwin;; -m) echo arm64;; esac'
+                elif name == "git":
+                    body = "exit 0"
+                stub.write_text("#!/bin/sh\n" + body + "\n")
+                stub.chmod(0o755)
+            output = repo / "gate"
+            for previous in ("image/blossom-os-arm64-development.qcow2", "image/SHA256SUMS",
+                             "work/arm64-image/saved-assembly.log"):
+                with self.subTest(previous=previous):
+                    existing = output / previous
+                    existing.parent.mkdir(parents=True, exist_ok=True)
+                    existing.write_bytes(b"previous qualification data")
+                    env = {**os.environ, "PATH": str(tools) + os.pathsep + os.environ["PATH"]}
+                    result = subprocess.run(["bash", str(wrapper), str(output)], env=env,
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("preserving existing build output", result.stderr)
+                    self.assertEqual(existing.read_bytes(), b"previous qualification data")
+                    self.assertFalse((output / ".blossom-build-in-progress").exists())
+                    existing.unlink()
+            linked = repo / "linked-gate"
+            linked.mkdir()
+            (linked / "image").symlink_to(root, target_is_directory=True)
+            result = subprocess.run(["bash", str(wrapper), str(linked)], env=env,
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("refusing linked build output", result.stderr)
+            self.assertFalse((linked / ".blossom-build-in-progress").exists())
 
     def test_guest_image_uses_uefi_and_virtio(self):
         text = (

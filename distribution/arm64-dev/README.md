@@ -23,6 +23,8 @@ scripts/distribution/run_arm64_development_vm_macos.sh
 
 The launcher keeps your files in the overlay under `BLOSSOM_ARM64_VM_STATE`. Keep its original base image at its original path. To try a new base, choose a new state directory. If the saved overlay names a different base or predates the base, the launcher stops and preserves the guest disk. The timestamp check is a change warning. Verify the base against its recorded checksum when restoring from backup.
 
+Choose a fresh output directory for each image gate. A saved image may back a running VM. The builder refuses to replace an existing candidate or adopt another build’s work directory. A terminated build can leave a lock; a separate output directory lets the next run proceed while its evidence is preserved.
+
 The builder reuses `.local-arm64/cache` and writes its result under
 `.local-arm64/image`. No GitHub Actions workflow is involved.
 
