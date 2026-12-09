@@ -47,7 +47,7 @@ QVariantMap displayReport(const QByteArray &bytes) {
             if (!std::isfinite(scale) || scale <= 0 || scale > 16) return unavailable;
             output.insert("scale",scale);
             const auto position = head.value("position").toObject();
-            for (const auto coordinate : {QStringLiteral("x"), QStringLiteral("y")}) {
+            for (const auto &coordinate : {QStringLiteral("x"), QStringLiteral("y")}) {
                 if (!integer(position.value(coordinate),std::numeric_limits<int>::min(),std::numeric_limits<int>::max()))
                     return unavailable;
                 output.insert(coordinate,position.value(coordinate).toInt());
