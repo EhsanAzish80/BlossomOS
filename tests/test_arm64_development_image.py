@@ -55,6 +55,43 @@ class Arm64DevelopmentImageTests(unittest.TestCase):
         self.assertNotIn("intel-ucode", packages)
         self.assertNotIn("vulkan-intel", packages)
 
+    def test_fresh_greeter_only_discovers_the_reviewed_session_in_each_image(self):
+        # The ARM64 builder applies physical-rootfs first and the labwc delta
+        # second. The canonical entry also remains available at the XDG path.
+        common = ROOT / "distribution/physical-rootfs"
+        arm = ROOT / "distribution/arm64-dev/labwc-rootfs"
+        config = (common / "etc/systemd/system/greetd.service.d/50-blossom-sessions.conf").read_text()
+        mounts = [line.split("=", 1)[1].split(":") for line in config.splitlines()
+                  if line.startswith("BindReadOnlyPaths=")]
+        self.assertEqual(mounts, [
+            ["/usr/share/blossom-os/greeter-sessions/wayland", "/usr/share/wayland-sessions"],
+            ["/usr/share/blossom-os/greeter-sessions/x11", "/usr/share/xsessions"],
+        ])
+        x11_dir = common / mounts[1][0].lstrip("/")
+        self.assertTrue(x11_dir.is_dir())
+        self.assertFalse(list(x11_dir.glob("*.desktop")))
+        # The physical gate selectively extracts this archive. Include the link
+        # target and both bind sources or the verifier cannot reproduce login.
+        verifier = (ROOT / "scripts/distribution/verify_physical_candidate_image.sh").read_text()
+        for resource in ("etc/systemd/system/greetd.service.d/50-blossom-sessions.conf",
+                         "usr/share/wayland-sessions/blossom.desktop",
+                         "usr/share/blossom-os/greeter-sessions/wayland/blossom.desktop",
+                         "usr/share/blossom-os/greeter-sessions/x11/.keep"):
+            self.assertIn("./" + resource, verifier)
+        for root, expected_exec in (
+            (common, "/usr/bin/start-hyprland"),
+            (arm, "/usr/bin/labwc -C /usr/share/blossom-os/labwc"),
+        ):
+            with self.subTest(root=root):
+                choices = list((root / mounts[0][0].lstrip("/")).glob("*.desktop"))
+                self.assertEqual([entry.name for entry in choices], ["blossom.desktop"])
+                canonical = root / "usr/share/wayland-sessions/blossom.desktop"
+                self.assertEqual(canonical.resolve(strict=True), choices[0].resolve(strict=True))
+                entry = configparser.ConfigParser(interpolation=None)
+                entry.read(choices[0])
+                self.assertEqual(entry["Desktop Entry"]["Name"], "Blossom OS")
+                self.assertEqual(entry["Desktop Entry"]["Exec"], expected_exec)
+
     def test_labwc_is_opt_in_and_requires_the_no_bypass_image_mode(self):
         wrapper = ROOT / "scripts/distribution/build_arm64_development_image_macos.sh"
         guest = (ROOT / "scripts/distribution/build_arm64_development_image.sh").read_text()

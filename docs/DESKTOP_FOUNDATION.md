@@ -37,6 +37,11 @@ existing explicit-approval and local-first security boundaries.
 3. Settings, applications, files and agent configuration persist across restart.
 4. A missing model or unavailable network does not prevent ordinary desktop use.
 
+On a fresh graphical login, ReGreet offers the **Blossom OS** session shipped
+with the image. The greetd service sees a read-only directory containing the
+profile's session entry. This keeps an additional compositor installed by a
+dependency from becoming the first-login choice.
+
 ## Desktop surfaces
 
 - A non-focusable wallpaper/background layer sits below application windows and
