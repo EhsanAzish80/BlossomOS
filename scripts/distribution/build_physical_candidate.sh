@@ -17,7 +17,7 @@ if [[ -e "$repo/distribution/DESKTOP_BUILD_LOCK" && "$mode" != vm-qualification 
   echo "only BLOSSOM_CANDIDATE_MODE=vm-qualification is allowed; do not bypass this lock" >&2
   exit 1
 fi
-output=$(realpath -m "$1")
+output=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$1")
 rootfs_compressor='zstd -19 -T0'
 if [[ "$mode" == vm-qualification ]]; then
   rootfs_compressor='zstd -3 -T0'
@@ -32,8 +32,13 @@ rootfs="$build/rootfs"
 profile="$build/profile"
 packages="$build/packages"
 iso="$output/iso"
-rm -rf "$build" "$iso"
-mkdir -p "$rootfs" "$profile" "$packages" "$iso"
+if [[ -e $build || -L $build || -e $iso || -L $iso ]]; then
+  echo "error: preserving existing candidate output; use a fresh build directory" >&2
+  exit 1
+fi
+mkdir -p "$output"
+mkdir "$build" "$iso"
+mkdir "$rootfs" "$profile" "$packages"
 
 useradd -m builder
 mkdir -p "$build/source"
