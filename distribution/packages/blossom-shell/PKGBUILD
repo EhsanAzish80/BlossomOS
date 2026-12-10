@@ -1,6 +1,6 @@
 pkgname=blossom-shell
 pkgver=0.9.0
-pkgrel=19
+pkgrel=20
 pkgdesc='Blossom OS narrow desktop shell surface'
 arch=('x86_64' 'aarch64')
 license=('Apache-2.0' 'OFL-1.1')
@@ -112,6 +112,9 @@ package() {
     "$pkgdir/usr/lib/blossom-os/blossom-lock-delay"
   install -Dm0644 "$repo_root/system/shell/packaging/50-blossom-lock.conf" \
     "$pkgdir/usr/lib/systemd/logind.conf.d/50-blossom-lock.conf"
+  for directory in shell lock installer; do
+    find "$pkgdir/usr/share/blossom-os/$directory" -type d -exec chmod 0755 {} +
+  done
   find "$pkgdir/usr/share/blossom-os/shell" -type f -exec chmod 0644 {} +
   find "$pkgdir/usr/share/blossom-os/lock" -type f -exec chmod 0644 {} +
   find "$pkgdir/usr/share/blossom-os/installer" -type f -exec chmod 0644 {} +
