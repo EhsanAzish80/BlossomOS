@@ -1,9 +1,11 @@
 pkgname=blossom-gnome-integration
 pkgver=0.1.0
-pkgrel=9
+pkgrel=10
 pkgdesc='GNOME native request window, broker approval cue and session lock guard'
 arch=('aarch64' 'x86_64')
 license=('Apache-2.0')
+# Keep the broker byte-identical to blossom-core for installed build verification.
+options=('!strip')
 depends=('blossom-core' 'blossom-shell' 'gnome-shell' 'python-gobject' 'qt6-base' 'qt6-declarative')
 source=()
 sha256sums=()
