@@ -2,7 +2,7 @@
 Type=Application
 Name=Ask Blossom
 Comment=Review one exact workspace file creation
-Icon=system-search
+Icon=org.blossomos.AskBlossom
 Exec=/usr/lib/blossom-os/blossom-gnome-client
 Terminal=false
 Categories=Utility;

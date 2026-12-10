@@ -38,3 +38,16 @@ class GnomeIntegrationContractTests(unittest.TestCase):
             channels = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in channels]
             return sum(a * b for a, b in zip(channels, (.2126, .7152, .0722)))
         self.assertGreaterEqual((luminance('ffffff') + .05) / (luminance('213b33') + .05), 4.5)
+
+    def test_launcher_has_no_approval_authority(self):
+        root = ROOT / 'system/gnome/launcher@blossomos.local'
+        code = (root / 'extension.js').read_text()
+        self.assertIn("Gio.DesktopAppInfo.new('org.blossomos.AskBlossom.desktop')", code)
+        self.assertNotIn('Gio.DBus', code)
+        self.assertNotIn('spawn', code)
+        self.assertIn('Main.sessionMode.isLocked', code)
+        self.assertIn('Main.sessionMode.isGreeter', code)
+        self.assertIn('this._button?.destroy()', code)
+        self.assertEqual(json.loads((root / 'metadata.json').read_text())['session-modes'], ['user'])
+        desktop = (ROOT / 'system/gnome/org.blossomos.AskBlossom.desktop').read_text()
+        self.assertIn('Icon=org.blossomos.AskBlossom', desktop)

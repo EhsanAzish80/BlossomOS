@@ -17,3 +17,9 @@ The earlier preview was no longer registered in UTM. Verification used the quali
 The owner-supplied `blossom-flowers.jpg` is installed unchanged at `/usr/share/backgrounds/blossom/blossom-flowers.jpg`. GNOME light and dark backgrounds default to this image with `zoom` scaling. Existing users retain their background preference unless explicitly changed; Daily was explicitly updated at the owner’s request.
 
 Original SHA-256: `dbf55da95d004c507d30791dc8add6eede961ce89d2d599dd9875f981270fd10`.
+
+## Ask Blossom entry point
+
+The GNOME integration package installs a Petal-derived five-petal app icon and a monochrome top-bar flower. The separate `launcher@blossomos.local` extension opens the fixed installed Ask Blossom desktop entry through Gio; it has no broker methods, request payloads or approval controls. The existing approval cue remains a separate extension and is unchanged. Both are user-session only and hidden on the lock/greeter surfaces.
+
+The launcher supports pointer activation and Enter/Space when keyboard focused. Removing/disabling it destroys its panel actor and disconnects its session signal. Existing users keep other enabled extensions; the deployment adds only this UUID. A fresh login may be required for GNOME to discover the newly installed extension. No automatic logout or GNOME Shell restart is performed.

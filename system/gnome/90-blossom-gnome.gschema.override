@@ -1,2 +1,2 @@
 [org.gnome.shell]
-enabled-extensions=['approval@blossomos.local']
+enabled-extensions=['approval@blossomos.local', 'launcher@blossomos.local']

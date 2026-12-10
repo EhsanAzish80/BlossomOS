@@ -1,6 +1,6 @@
 pkgname=blossom-gnome-integration
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 pkgdesc='GNOME native request window, broker approval cue and session lock guard'
 arch=('aarch64' 'x86_64')
 license=('Apache-2.0')
@@ -24,6 +24,10 @@ package() {
   install -Dm644 "$native/blossom-gnome-approval-guard.service" "$pkgdir/usr/lib/systemd/system/blossom-gnome-approval-guard.service"
   install -Dm644 "$native/gnome-broker.conf" "$pkgdir/usr/lib/systemd/system/blossom-shell-broker@1000.service.d/60-gnome-guard.conf"
   install -Dm644 "$native/org.blossomos.AskBlossom.desktop" "$pkgdir/usr/share/applications/org.blossomos.AskBlossom.desktop"
+  install -Dm644 "$native/icons/org.blossomos.AskBlossom.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/org.blossomos.AskBlossom.svg"
+  install -Dm644 "$native/icons/blossom-symbolic.svg" "$pkgdir/usr/share/icons/hicolor/symbolic/apps/blossom-symbolic.svg"
+  install -d "$pkgdir/usr/share/gnome-shell/extensions/launcher@blossomos.local"
+  cp -a "$native/launcher@blossomos.local/." "$pkgdir/usr/share/gnome-shell/extensions/launcher@blossomos.local/"
   for file in GnomeHost.qml; do
     install -Dm644 "$native/$file" "$pkgdir/usr/share/blossom-os/gnome/$file"
   done
