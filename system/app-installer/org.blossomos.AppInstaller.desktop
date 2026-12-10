@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install an app (experimental)
+Comment=Review signed official-repository packages before administrator authorization
+Icon=system-software-install
+Exec=/usr/lib/blossom-os/blossom-app-installer
+Terminal=false
+Categories=System;PackageManager;
+OnlyShowIn=GNOME;

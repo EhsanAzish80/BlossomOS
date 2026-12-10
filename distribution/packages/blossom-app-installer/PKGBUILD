@@ -1,0 +1,19 @@
+pkgname=blossom-app-installer
+pkgver=0.1.0
+pkgrel=2
+pkgdesc='Experimental bounded official-repository PackageKit frontend'
+arch=('any')
+license=('Apache-2.0')
+depends=('packagekit' 'python-gobject' 'gtk4' 'libadwaita')
+source=()
+sha256sums=()
+package() {
+  local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
+  local native="$repo_root/system/app-installer"
+  for file in main.py install_plan.py packagekit_backend.py; do
+    install -Dm644 "$native/$file" "$pkgdir/usr/share/blossom-os/app-installer/$file"
+  done
+  install -Dm755 "$native/blossom-app-installer" "$pkgdir/usr/lib/blossom-os/blossom-app-installer"
+  install -Dm644 "$native/org.blossomos.AppInstaller.desktop" "$pkgdir/usr/share/applications/org.blossomos.AppInstaller.desktop"
+  install -Dm644 "$repo_root/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
