@@ -21,6 +21,7 @@ class GnomeIntegrationContractTests(unittest.TestCase):
         self.assertIn('approval@blossomos.local', package)
         self.assertNotIn('missing-agent@blossomos.test', package)
         builder = (ROOT / 'scripts/distribution/build_gnome_arm64_image.sh').read_text()
+        self.assertIn('unshare --mount --propagation private', builder)
         self.assertIn("'*missing-agent*'", builder)
         self.assertIn("'*qualification*'", builder)
         self.assertIn('AutomaticLoginEnable=False', builder)

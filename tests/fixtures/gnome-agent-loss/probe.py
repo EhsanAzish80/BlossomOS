@@ -14,5 +14,5 @@ assert response[0] is False and response[1] is True,response
 print(json.dumps(dict(active_local_session=sid,locked=False,authorized=response[0],challenge=response[1],agent='GNOME component unregistered')),flush=True)
 r,w=os.pipe();os.write(w,secrets.token_bytes(32).hex().encode()+b'\n');os.close(w)
 try:
- subprocess.run(['/usr/bin/python3','/var/tmp/gnome-pam/qualify.py','--case','missing_agent','--password-fd',str(r),'--ledger','/var/tmp/gnome-pam/attempts.jsonl','--commit','74c956ba6748665d01d2c7821b2b5d79c977b65a','--overlay-id',os.environ.get('BLOSSOM_GATE_ID','cue-and-missing-agent')],pass_fds=(r,),check=True)
+ subprocess.run(['/usr/bin/python3','/var/tmp/gnome-pam/qualify.py','--case','missing_agent','--password-fd',str(r),'--ledger','/var/tmp/gnome-pam/attempts.jsonl','--commit',os.environ.get('BLOSSOM_GATE_COMMIT') or Path('/usr/share/blossom-os/image-source-commit').read_text().strip(),'--overlay-id',os.environ.get('BLOSSOM_GATE_ID','cue-and-missing-agent')],pass_fds=(r,),check=True)
 finally:os.close(r)

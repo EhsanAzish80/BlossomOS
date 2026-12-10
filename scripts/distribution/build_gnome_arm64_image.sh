@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Assemble a fresh ARM64 GNOME test image from pinned inputs and local packages.
 set -euo pipefail
+# Isolate all chroot mounts before creating them. PrivateTmp service namespaces
+# otherwise receive shared mounts and keep the image filesystem live after unmount.
+if [[ ${BLOSSOM_IMAGE_PRIVATE_MOUNT_NS:-0} != 1 ]]; then
+    exec unshare --mount --propagation private env BLOSSOM_IMAGE_PRIVATE_MOUNT_NS=1 "$0" "$@"
+fi
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
 work=${1:?usage: build_gnome_arm64_image.sh /output/unique-directory}
 case "$work" in /output/*) ;; *) echo "output must be on the isolated build disk" >&2; exit 2;; esac
