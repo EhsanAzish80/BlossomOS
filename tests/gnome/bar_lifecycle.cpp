@@ -36,6 +36,9 @@ QtObject { property string state: "idle"; property string failureReason: ""; pro
     check(!bar->isVisible(), "focus loss dismisses bar");
     QMetaObject::invokeMethod(bar, "showBar"); QTest::qWait(80);
     check(bar->isVisible(), "activation reopens existing bar");
+    auto *input = bar->findChild<QObject *>("requestInput");
+    check(input != nullptr, "request input exists");
+    input->setProperty("text", "create test.txt containing hi");
     broker->setProperty("state", "waiting"); QTest::qWait(30);
     check(bar->isVisible(), "approval stays beneath search field");
     QMetaObject::invokeMethod(bar, "showBar"); QTest::qWait(30);
@@ -59,6 +62,7 @@ QtObject { property string state: "idle"; property string failureReason: ""; pro
     check(!bar->isVisible(), "activation cannot cover password dialog");
     broker->setProperty("state", "verified"); QTest::qWait(80);
     check(bar->isVisible(), "outcome returns to bar");
+    check(input->property("text").toString().isEmpty(), "successful execution clears the command");
     QMetaObject::invokeMethod(bar, "dismiss"); QTest::qWait(20);
     check(!bar->isVisible(), "outside-click endpoint dismisses bar");
     QMetaObject::invokeMethod(bar, "showBar"); QTest::qWait(50);

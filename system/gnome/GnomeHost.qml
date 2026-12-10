@@ -70,6 +70,7 @@ ApplicationWindow {
     Connections {
         target: BlossomBroker
         function onStateChanged() {
+            if (BlossomBroker.state === "verified") prompt.clear()
             if (BlossomBroker.state === "waiting") {
                 focusDismiss.stop()
                 host.show()
@@ -105,6 +106,7 @@ ApplicationWindow {
                 Image { source: "Petal/icons/search.svg"; sourceSize.width: 22; sourceSize.height: 22; Layout.preferredWidth: 22; Layout.preferredHeight: 22 }
                 TextField {
                     id: prompt
+                    objectName: "requestInput"
                     Layout.fillWidth: true
                     placeholderText: "Ask Blossom…"
                     font.pixelSize: 18
