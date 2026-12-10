@@ -1,0 +1,13 @@
+# GNOME desktop defaults
+
+The config-only `blossom-gnome-desktop-defaults` package removes the distribution logo from GDM through a later GSettings schema override. It leaves Arch's packaged files, the GNOME login layout, authentication and passwords intact. A new greeter reads the setting at the next logout or boot.
+
+The package provides launcher masks in `/etc/skel/.local/share/applications` for new users. Existing users can run `scripts/distribution/apply_gnome_user_visibility.py --list-file system/gnome/desktop-defaults/hidden-applications.list` as themselves. The script refuses root, backs up existing entries under the user's `.local/state/blossom-gnome-desktop/` directory and atomically replaces only the listed desktop IDs.
+
+The masks hide Foot's three launchers, Thunar's three launchers, Mousepad, Bluetooth Manager, the standalone volume and advanced-network tools, CMake, Vim and the two Qt V4L2 utilities. The underlying packages and executables remain installed. GNOME Files, Text Editor, Console, Settings, Ask Blossom and user-installed applications remain available.
+
+To undo an existing-user migration, use its backup manifest: restore backed-up entries that were previously present and remove masks marked previously absent. Removing the defaults package restores the packaged GDM logo default and removes the new-user skeleton masks; existing users' masks are separate preferences.
+
+On 10 December 2026, the package was built locally in a disposable ARM64 VM on LaCie. GDM was visually checked without the Arch logo. All 14 masks were verified through GLib's application discovery, and the core GNOME applications remained visible. The same checks passed on Daily, including preservation of Chromium. Package integrity reported zero altered files. Daily's owner session was left running; its greeter was not restarted. Its compiled GDM logo default is empty and takes effect at the next new greeter.
+
+The earlier preview was no longer registered in UTM. Verification used the qualified GNOME image as the disposable base, rather than claiming a live pixel comparison with that preview. No full image build, GitHub push or CI run was performed for this visual-defaults change. Evidence and the package archive are under Daily's local `support/gnome-desktop-polish-2026-12-10/` directory.

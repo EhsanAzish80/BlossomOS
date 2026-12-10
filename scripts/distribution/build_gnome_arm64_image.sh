@@ -17,7 +17,7 @@ raw="$work/blossom-gnome-arm64.raw"
 test -n "${BLOSSOM_IMAGE_COMMIT:-}"
 [[ $BLOSSOM_IMAGE_COMMIT =~ ^[0-9a-f]{40}$ ]]
 grep -q ': OK$' /output/rootfs-check.log
-for file in /output/packages/blossom-core-*.pkg.tar.* /output/packages/blossom-shell-*.pkg.tar.* /output/packages/blossom-gnome-integration-*.pkg.tar.*; do test -f "$file"; done
+for file in /output/packages/blossom-core-*.pkg.tar.* /output/packages/blossom-shell-*.pkg.tar.* /output/packages/blossom-gnome-integration-*.pkg.tar.* /output/packages/blossom-gnome-desktop-defaults-*.pkg.tar.*; do test -f "$file"; done
 truncate -s 20G "$raw"
 sgdisk --clear --new=1:2048:+512M --typecode=1:ef00 --change-name=1:BLOSSOM_EFI --new=2:0:0 --typecode=2:8300 --change-name=2:BLOSSOM_GNOME "$raw" >/dev/null
 loop=$(losetup --find --show --partscan "$raw")
