@@ -4,7 +4,7 @@ The local GNOME profile uses an ordinary Qt request window and the existing full
 
 ## Pending approval cue
 
-A system-installed GNOME Shell extension draws the fixed cue in the panel. It calls ReadApprovalPending1(version), authenticated with the existing same-UID D-Bus peer check. The response is one uint64 deadline. It contains no preview, request ID, token, file path or content. Only approvals whose deadlines remain live contribute to it. Reads cannot approve, create or prolong a request.
+A system-installed GNOME Shell extension draws the fixed cue below the panel, above the password modal dimming layer. It calls ReadApprovalPending1(version), authenticated with the existing same-UID D-Bus peer check. The response is one uint64 deadline. It contains no preview, request ID, token, file path or content. Only approvals whose deadlines remain live contribute to it. Reads cannot approve, create or prolong a request.
 
 The extension addresses the current unique owner of org.blossomos.Shell1. It clears the cue on owner loss or replacement and on deadline expiry. A short timeout may preserve the last verified deadline while authentication is running. The broker dispatch loop remains responsive during authentication. The extension is active only in GNOME's user session mode, so it does not draw over the lock screen.
 
