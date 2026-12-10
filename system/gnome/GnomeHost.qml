@@ -70,7 +70,13 @@ ApplicationWindow {
     Connections {
         target: BlossomBroker
         function onStateChanged() {
-            if (host.pending) {
+            if (BlossomBroker.state === "waiting") {
+                focusDismiss.stop()
+                host.show()
+                host.raise()
+                host.requestActivate()
+                approvalCard.focusCancel()
+            } else if (host.pending) {
                 host.hiddenForApproval = true
                 focusDismiss.stop()
                 host.hide()
@@ -81,8 +87,7 @@ ApplicationWindow {
         }
     }
     Component.onCompleted: showBar()
-    Shortcut { sequence: "Escape"; onActivated: host.dismiss() }
-    ApprovalPanel { simplePresentation: true }
+    Shortcut { sequence: "Escape"; onActivated: { if (BlossomBroker.state === "waiting") BlossomBroker.deny(); else host.dismiss() } }
     ColumnLayout {
         id: layout
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 2 }
@@ -109,6 +114,7 @@ ApplicationWindow {
                     selectedTextColor: Petal.Theme.blossomForeground
                     background: Item {}
                     selectByMouse: true
+                    readOnly: host.pending
                     maximumLength: 4096
                     Accessible.name: "Ask Blossom request"
                     Accessible.description: "Create a file: type create notes.txt containing Hello, then press Enter to review."
@@ -116,7 +122,7 @@ ApplicationWindow {
                 }
                 Button {
                     text: host.working ? "Preparing…" : "Review"
-                    visible: prompt.text.length > 0
+                    visible: prompt.text.length > 0 && !host.pending
                     enabled: prompt.text.trim().length > 0 && !host.working && !host.pending
                     onClicked: host.submit()
                     Accessible.description: "Review the proposed file before granting permission."
@@ -125,9 +131,20 @@ ApplicationWindow {
                 }
             }
         }
+        GnomeApprovalCard {
+            id: approvalCard
+            Layout.fillWidth: true
+            visible: BlossomBroker.state === "waiting"
+            broker: BlossomBroker
+            onApproveRequested: {
+                host.hiddenForApproval = true
+                host.hide()
+                BlossomBroker.approveOnce()
+            }
+        }
         Label {
             Layout.fillWidth: true
-            visible: host.message.length > 0
+            visible: host.message.length > 0 && !host.pending
             text: host.message
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap

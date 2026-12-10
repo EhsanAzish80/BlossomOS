@@ -3,6 +3,7 @@
 #include <QQmlComponent>
 #include <QQuickWindow>
 #include <QTest>
+#include <QVariantMap>
 #include <cstdio>
 
 static QObject *broker = nullptr;
@@ -13,7 +14,8 @@ int main(int argc, char **argv) {
     qmlRegisterSingletonType<QObject>("Test.Blossom", 1, 0, "BlossomBroker",
         [](QQmlEngine *engine, QJSEngine *) -> QObject * {
             QQmlComponent stub(engine);
-            stub.setData("import QtQml\nQtObject { property string state: \"idle\"; property string failureReason: \"\"; property int requests: 0; function requestAgentTurn(text) { requests++ } }", QUrl());
+            stub.setData(R"(import QtQml
+QtObject { property string state: "idle"; property string failureReason: ""; property int requests: 0; property var preview: ({destination: "/home/blossom/Workspace/test.txt", content: "hi", content_bytes: 2, proposal_source: "parsed_directly", user_request: "create test.txt containing hi"}); function requestAgentTurn(text) { requests++ } function deny() { state = "cancelled" } function approveOnce() { state = "submitting" } })", QUrl());
             broker = stub.create();
             return broker;
         });
@@ -35,9 +37,26 @@ int main(int argc, char **argv) {
     QMetaObject::invokeMethod(bar, "showBar"); QTest::qWait(80);
     check(bar->isVisible(), "activation reopens existing bar");
     broker->setProperty("state", "waiting"); QTest::qWait(30);
-    check(!bar->isVisible(), "approval hides bar");
+    check(bar->isVisible(), "approval stays beneath search field");
     QMetaObject::invokeMethod(bar, "showBar"); QTest::qWait(30);
-    check(!bar->isVisible(), "activation cannot cover pending approval");
+    check(bar->isVisible(), "activation does not replace pending card");
+    auto *card = bar->findChild<QObject *>("compactApprovalCard");
+    check(card != nullptr, "compact card exists");
+    const QString fullContent(4096, QLatin1Char('x'));
+    const QString fullName(60, QLatin1Char('a'));
+    broker->setProperty("preview", QVariantMap{{"destination", "/home/blossom/Workspace/" + fullName + ".txt"}, {"content", fullContent}, {"content_bytes", 4096}, {"proposal_source", "parsed_directly"}, {"user_request", "original"}});
+    QTest::qWait(80);
+    bool complete = false;
+    for (auto *child : card->findChildren<QObject *>()) {
+        if (child->property("text").toString() == fullContent) complete = true;
+    }
+    check(complete, "4 KiB content remains complete in compact preview");
+    check(card->property("name").toString() == fullName + ".txt", "64-byte name remains complete");
+    check(bar->height() < 600, "maximum content does not expand to a full-screen panel");
+    broker->setProperty("state", "submitting"); QTest::qWait(30);
+    check(!bar->isVisible(), "password handover hides bar");
+    QMetaObject::invokeMethod(bar, "showBar"); QTest::qWait(30);
+    check(!bar->isVisible(), "activation cannot cover password dialog");
     broker->setProperty("state", "verified"); QTest::qWait(80);
     check(bar->isVisible(), "outcome returns to bar");
     QMetaObject::invokeMethod(bar, "dismiss"); QTest::qWait(20);
