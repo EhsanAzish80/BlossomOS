@@ -141,6 +141,7 @@ dependencies = [
  "serde",
  "serde_json",
  "zbus",
+ "zruntime",
 ]
 
 [[package]]

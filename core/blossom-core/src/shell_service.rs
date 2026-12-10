@@ -494,6 +494,10 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
         crate::project_shell_activity(self.engine.audit(), after_sequence, limit)
     }
 
+    pub fn pending_approval_until_ms(&self, now_ms: u64) -> u64 {
+        self.sessions.pending_until_ms(now_ms)
+    }
+
     fn expire_pending(&mut self, peer: &ShellPeerId, now_ms: u64) -> Result<(), ShellServiceError> {
         let Some(expired) = self.sessions.expire(peer, now_ms) else {
             return Err(ShellSessionError::NoPendingApproval.into());

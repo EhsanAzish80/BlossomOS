@@ -1,0 +1,8 @@
+{
+  "uuid": "missing-agent@blossomos.test",
+  "name": "GNOME missing-agent qualification",
+  "description": "Disposable qualification only.",
+  "shell-version": [
+    "51"
+  ]
+}

@@ -1,0 +1,39 @@
+pkgname=blossom-gnome-integration
+pkgver=0.1.0
+pkgrel=2
+pkgdesc='GNOME native request window, broker approval cue and session lock guard'
+arch=('aarch64' 'x86_64')
+license=('Apache-2.0')
+depends=('blossom-core' 'blossom-shell' 'gnome-shell' 'python-gobject' 'qt6-base' 'qt6-declarative')
+source=()
+sha256sums=()
+
+build() {
+  local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
+  c++ -std=c++17 -fPIC "$repo_root/system/gnome/gnomemain.cpp" \
+    -o "$srcdir/blossom-gnome-client" $(pkg-config --cflags --libs Qt6Widgets Qt6Qml)
+}
+
+package() {
+  local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
+  local native="$repo_root/system/gnome"
+  local broker="${BLOSSOM_GNOME_BROKER_BINARY:-$repo_root/distribution/packages/blossom-core/src/target/release/blossom-shell-service}"
+  install -Dm755 "$broker" "$pkgdir/usr/lib/blossom-os/blossom-gnome-broker"
+  install -Dm755 "$srcdir/blossom-gnome-client" "$pkgdir/usr/lib/blossom-os/blossom-gnome-client"
+  install -Dm755 "$native/gnome-approval-session-guard" "$pkgdir/usr/lib/blossom-os/gnome-approval-session-guard"
+  install -Dm644 "$native/blossom-gnome-approval-guard.service" "$pkgdir/usr/lib/systemd/system/blossom-gnome-approval-guard.service"
+  install -Dm644 "$native/gnome-broker.conf" "$pkgdir/usr/lib/systemd/system/blossom-shell-broker@1000.service.d/60-gnome-guard.conf"
+  install -Dm644 "$native/org.blossomos.AskBlossom.desktop" "$pkgdir/usr/share/applications/org.blossomos.AskBlossom.desktop"
+  for file in GnomeHost.qml; do
+    install -Dm644 "$native/$file" "$pkgdir/usr/share/blossom-os/gnome/$file"
+  done
+  for file in ApprovalPanel.qml SecurityField.qml; do
+    install -Dm644 "$repo_root/system/shell/qml/$file" "$pkgdir/usr/share/blossom-os/gnome/$file"
+  done
+  install -d "$pkgdir/usr/share/gnome-shell/extensions/approval@blossomos.local"
+  cp -a "$native/approval@blossomos.local/." "$pkgdir/usr/share/gnome-shell/extensions/approval@blossomos.local/"
+  find "$pkgdir/usr/share/gnome-shell/extensions" -type d -exec chmod 755 {} +
+  find "$pkgdir/usr/share/gnome-shell/extensions" -type f -exec chmod 644 {} +
+  install -Dm644 "$native/90-blossom-gnome.gschema.override" "$pkgdir/usr/share/glib-2.0/schemas/90-blossom-gnome.gschema.override"
+  install -Dm644 "$repo_root/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

@@ -128,6 +128,7 @@ pub trait ShellRequestHandler: Send {
         now_ms: u64,
     ) -> Result<Vec<u8>, HandlerError>;
     fn activity(&mut self, after: Option<u64>, limit: u16) -> Result<Vec<u8>, HandlerError>;
+    fn approval_pending_until(&self, now_ms: u64) -> u64;
     fn battery(&mut self, now_ms: u64) -> Result<Vec<u8>, HandlerError>;
     fn network(&mut self, now_ms: u64) -> Result<Vec<u8>, HandlerError>;
     fn disconnect(&mut self, peer: &ShellPeerId, now_ms: u64) -> Result<(), HandlerError>;
@@ -221,6 +222,10 @@ impl<E: Executor + Send, B: BatterySummaryProvider + Send> ShellRequestHandler
                 .handle_client_request(peer, request, now_ms)
                 .map_err(HandlerError::from)?,
         )
+    }
+
+    fn approval_pending_until(&self, now_ms: u64) -> u64 {
+        self.pending_approval_until_ms(now_ms)
     }
 
     fn activity(&mut self, after: Option<u64>, limit: u16) -> Result<Vec<u8>, HandlerError> {
@@ -650,11 +655,15 @@ impl ShellBusService {
             .approval_authentication(&peer, &input, decision_time)
             .map_err(|_| denied())?;
         if let Some(challenge) = challenge {
-            let result = self
-                .authorizer
-                .lock()
-                .map_err(|_| failed())?
-                .authorize(&challenge);
+            let authorizer = Arc::clone(&self.authorizer);
+            let authentication = challenge.clone();
+            let result = zruntime::unblock(move || {
+                authorizer
+                    .try_lock()
+                    .map_err(|_| failed())
+                    .map(|mut authorizer| authorizer.authorize(&authentication))
+            })
+            .await?;
             let audit_outcome = match result {
                 TrustedApprovalResult::Authorized => {
                     blossom_core::ApprovalAuthenticationOutcome::Authorized
@@ -715,6 +724,22 @@ impl ShellBusService {
             .map_err(|_| failed())?
             .cancel(&peer, &input, now_ms())
             .map_err(|_| denied())
+    }
+
+    #[zbus(name = "ReadApprovalPending1")]
+    async fn read_approval_pending1(
+        &self,
+        version: u16,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> zbus::fdo::Result<u64> {
+        check_version(version)?;
+        let _peer = authenticated_peer(&header, connection).await?;
+        Ok(self
+            .handler
+            .lock()
+            .map_err(|_| failed())?
+            .approval_pending_until(now_ms()))
     }
 
     #[zbus(name = "ReadActivity1")]
@@ -1280,6 +1305,9 @@ mod tests {
         fn cancel(&mut self, _: &ShellPeerId, _: &[u8], _: u64) -> Result<Vec<u8>, HandlerError> {
             Err(HandlerError::Rejected)
         }
+        fn approval_pending_until(&self, _: u64) -> u64 {
+            0
+        }
         fn activity(&mut self, _: Option<u64>, _: u16) -> Result<Vec<u8>, HandlerError> {
             Err(HandlerError::Rejected)
         }
@@ -1504,6 +1532,41 @@ mod tests {
             assert_eq!(calls.load(Ordering::SeqCst), 0);
             std::fs::remove_dir_all(workspace).unwrap();
         })
+    }
+
+    #[test]
+    fn pending_cue_is_versioned_and_invokes_no_action() {
+        async_io::block_on(async {
+            let (_bus, address) = test_bus();
+            let client = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .expect("client");
+            let calls = Arc::new(AtomicUsize::new(0));
+            let _service = zbus::connection::Builder::address(address.as_str())
+                .name(SHELL_BUS_NAME)
+                .serve_at(
+                    SHELL_OBJECT_PATH,
+                    ShellBusService::new(Handler {
+                        calls: calls.clone(),
+                        agent_calls: Arc::new(AtomicUsize::new(0)),
+                        disconnects: Arc::new(AtomicUsize::new(0)),
+                        expected_peer: client.unique_name().unwrap().to_string(),
+                    }),
+                )
+                .build()
+                .await
+                .expect("service");
+            let proxy =
+                zbus::Proxy::new(&client, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                    .await
+                    .expect("proxy");
+            let until: u64 = proxy.call("ReadApprovalPending1", &(1_u16,)).await.unwrap();
+            assert_eq!(until, 0);
+            let invalid: zbus::Result<u64> = proxy.call("ReadApprovalPending1", &(2_u16,)).await;
+            assert!(invalid.is_err());
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
+        });
     }
 
     #[test]
