@@ -1,2 +1,7 @@
 [org.gnome.login-screen]
 logo=''
+
+[org.gnome.desktop.background]
+picture-uri='file:///usr/share/backgrounds/blossom/blossom-flowers.jpg'
+picture-uri-dark='file:///usr/share/backgrounds/blossom/blossom-flowers.jpg'
+picture-options='zoom'

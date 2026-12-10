@@ -11,3 +11,9 @@ To undo an existing-user migration, use its backup manifest: restore backed-up e
 On 10 December 2026, the package was built locally in a disposable ARM64 VM on LaCie. GDM was visually checked without the Arch logo. All 14 masks were verified through GLib's application discovery, and the core GNOME applications remained visible. The same checks passed on Daily, including preservation of Chromium. Package integrity reported zero altered files. Daily's owner session was left running; its greeter was not restarted. Its compiled GDM logo default is empty and takes effect at the next new greeter.
 
 The earlier preview was no longer registered in UTM. Verification used the qualified GNOME image as the disposable base, rather than claiming a live pixel comparison with that preview. No full image build, GitHub push or CI run was performed for this visual-defaults change. Evidence and the package archive are under Daily's local `support/gnome-desktop-polish-2026-12-10/` directory.
+
+## Wallpaper
+
+The owner-supplied `blossom-flowers.jpg` is installed unchanged at `/usr/share/backgrounds/blossom/blossom-flowers.jpg`. GNOME light and dark backgrounds default to this image with `zoom` scaling. Existing users retain their background preference unless explicitly changed; Daily was explicitly updated at the owner’s request.
+
+Original SHA-256: `dbf55da95d004c507d30791dc8add6eede961ce89d2d599dd9875f981270fd10`.
