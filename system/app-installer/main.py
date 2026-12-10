@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Experimental local software installer; PackageKit owns administrator auth."""
+"""Experimental local software installer; root-held plans require fresh polkit auth."""
 import json
 import os
 from pathlib import Path
@@ -11,7 +11,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gio, GLib, Gtk
 from install_plan import Refused, package_name
-from packagekit_backend import Backend, BackendError
+from root_backend import Backend, BackendError
 
 
 class Installer(Adw.Application):
@@ -64,6 +64,8 @@ class Installer(Adw.Application):
 
     def invalidate(self):
         if not self.busy:
+            if self.plan is not None and hasattr(self.plan, "abort"):
+                self.plan.abort()
             self.plan = None
             self.install_button.set_sensitive(False)
             self.review.get_buffer().set_text('')
@@ -91,8 +93,8 @@ class Installer(Adw.Application):
         self.review_button.set_sensitive(True)
         self.cancel = None
         if error:
-            message = str(error) if isinstance(error, Refused) else 'Linux could not complete this step. Authentication, network or package-manager availability may be the cause.'
-            if self.started:
+            message = str(error) if isinstance(error, (Refused, BackendError)) else 'Linux could not complete this step. Authentication, network or package-manager availability may be the cause.'
+            if self.started and (not isinstance(error, BackendError) or error.started):
                 message += ' Installation may have partly completed. Check installed apps before retrying.'
             self.status.set_text(message)
             self.record('not_verified', error.code if isinstance(error, BackendError) else None)
@@ -120,7 +122,7 @@ class Installer(Adw.Application):
                  f'Installed package size: {plan.installed_bytes / 1024**2:.1f} MiB', '',
                  *[f'{p.name}\n  Version: {p.version}\n  Repository: {p.repository}\n  Architecture: {p.architecture}' for p in plan.packages]]
         self.review.get_buffer().set_text('\n'.join(lines))
-        self.status.set_text('Install this app and the listed dependencies? Linux will ask for administrator authorization. This preview expires after one minute.')
+        self.status.set_text('Install this app and the listed dependencies? Linux will ask for administrator authorization. The preview expires after two minutes.')
         self.install_button.set_sensitive(True)
         self.record('previewed')
 
@@ -164,7 +166,7 @@ class Installer(Adw.Application):
             app.launch([], None)
 
     def record(self, outcome, reason=None):
-        # Diagnostic user history only. PackageKit owns the authoritative system
+        # Diagnostic user history only. The root service owns the authoritative
         # transaction journal. Never store requests, provider messages or secrets.
         try:
             path = Path.home() / '.local/state/blossom-app-installer'
@@ -187,6 +189,8 @@ class Installer(Adw.Application):
         if self.busy:
             self.cancel_or_close()
             return True
+        if self.plan is not None and hasattr(self.plan, "abort"):
+            self.plan.abort()
         return False
 
 

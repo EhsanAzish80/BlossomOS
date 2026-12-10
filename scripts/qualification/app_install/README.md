@@ -7,3 +7,7 @@ Root must create `/run/blossom-qualification/disposable-app-install` containing 
 The final positive case installs Chromium and its exact simulated dependency versions. The test compares a separate `pacman -Q` inventory before/after, counts password prompts, and retains no raw PTY transcript. The ledger is `/var/tmp/native-auth-attempts.jsonl`; summary is `/var/tmp/native-auth-summary.json`. Preserve the small evidence, then delete the credentialed overlay.
 
 This is native PackageKit authorization evidence, not a root-side Blossom exact-plan approval qualification. The remaining gaps are in ADR-0039.
+
+## Root-held adapter checkpoint
+
+`root_real_pam.py --disposable-overlay` and `root_client.py` exercise the new system-bus service. The root-owned `/run/blossom-qualification/disposable-app-install` marker must contain `DISPOSABLE_APP_INSTALL_ONLY` and must not be writable by non-root users. Run only on a disposable overlay with an active, unlocked graphical session and the experimental package installed. The harness changes that overlay's blossom password temporarily, keeps it in RAM/PTY only, and locks it in `finally`. It must never be run on Daily. It installs `gnome-calculator` and `tree`, which must initially be absent; it never removes already installed packages to make a case pass. Its four cases assert exact package changes, zero-effect refusals, replay refusal and one real password request per operation. This is a partial adapter gate, not the full shipping or model-correctness gate.

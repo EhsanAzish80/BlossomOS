@@ -1,0 +1,30 @@
+[Unit]
+Description=Blossom reviewed package transactions
+After=dbus.service polkit.service blossom-gnome-approval-guard.service
+Requires=dbus.service blossom-gnome-approval-guard.service
+[Service]
+Type=dbus
+BusName=org.blossomos.AppInstall1
+ExecStart=/usr/bin/python3 -B /usr/share/blossom-os/app-installer/root_service.py
+User=root
+Group=root
+UMask=0077
+StateDirectory=blossom-app-installer
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+# Needed only to drop the native downloader to its unprivileged alpm user.
+AmbientCapabilities=CAP_SETUID CAP_SETGID
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+TasksMax=64
+MemoryMax=512M
+TimeoutStopSec=300
+Restart=no
+# Root host writes and signed package scripts are the expressly authorized
+# operation. This service does not inherit the workspace executor sandbox.

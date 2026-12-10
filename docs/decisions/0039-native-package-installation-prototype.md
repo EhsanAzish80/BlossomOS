@@ -7,7 +7,7 @@ Date: 2026-12-10
 
 Ordinary users should be able to install an app such as Chromium without learning pacman commands. The existing model remains off by default; workspace file creation does not authorize modifying the operating system.
 
-## First implementation
+## First implementation (superseded prototype)
 
 An unprivileged GTK/libadwaita frontend uses the system PackageKit ALPM backend. It accepts one exact package name (optionally prefixed by `install `), resolves it, simulates installation, and shows every package, version, architecture, repository, download size and installed package size. Only `core`, `extra` and `multilib` entries are accepted. Simulation results containing upgrades, removals or any non-install action are refused. The preview is bounded to 64 packages, 2 GiB downloaded and 8 GiB installed, and expires after 60 seconds.
 
@@ -31,3 +31,15 @@ Consequently this prototype must remain out of Daily/default images until a root
 ## Qualification
 
 Tests and installed-package evidence are recorded separately. Successful root setup of the backend does not count as password approval evidence. Negative tests must observe no new packages; positive evidence must use a non-root client and real PAM. No prototype test changes Daily. The model stays off. No GitHub or CI is involved.
+
+## Root-held transaction adapter (local experimental checkpoint)
+
+The current installer package replaces the client-side PackageKit submission with a root-owned `org.blossomos.AppInstall1` system-bus service and a closed libalpm worker. This is implemented and package-tested in a disposable ARM64 overlay; it is **not shipped in Daily or default images**. The earlier PackageKit limitations above explain why the adapter was necessary, rather than describing its current binding.
+
+The worker holds the native package database lock from preparation through commit. The canonical compact JSON plan includes the requested package, the complete sorted addition set, versions, architectures, repositories, archive SHA-256 values, sizes, effective configuration digest, repository database digests and installed-package inventory digest. The root coordinator independently calculates its SHA-256. The approval uses a random 128-bit ID bound to the unique system-bus peer, owner UID, captured unlocked local graphical session, digest and 120-second lease. It is consumed before interactive authentication. Root rechecks the session, lease and caller after fresh `auth_admin` polkit authentication, and fsyncs a commit-intent audit entry before sending the same digest to the already-prepared worker. Replay, lock, session switching, disconnect and changed bindings fail closed. A changed configuration, inventory or repository is refused before native commit.
+
+The root service needs `CAP_SETUID`/`CAP_SETGID` for libalpm's restricted `alpm` downloader. The packaged unit explicitly supplies these; the worker clears ambient capabilities and keep-caps before the downloader changes UID. `NoNewPrivileges=yes` and native libalpm Landlock/seccomp remain enabled. A download-only diagnostic proved signature verification and native sandbox availability; observing every downloader capability at runtime remains an additional check. No unsandboxed/root-download fallback was added.
+
+After commit, a separate native inventory query must equal the previous inventory plus exactly the approved additions, and `pacman -Qk` must report no missing package files. This is **package-set verification**, not a proof that vendor installation scripts changed no other host files. Signed package scripts and system hooks run with administrator authority. The root-owned hash-chained, fsynced audit is locally tamper-evident; root can rewrite it. A crash after execution begins can leave a partial installation and is reported indeterminate, never “nothing happened.” A killed native worker can leave the ordinary pacman lock requiring administrator diagnosis; production code never deletes that lock automatically.
+
+Local evidence on 2026-12-10: genuine wrong-password refusal (one prompt, zero package changes); configuration mutation after preview and correct password (one prompt, refused before execution); exact Calculator + libgee installation (one prompt); a separate tree installation (one fresh prompt); and completed-ID replay refusal. Eighteen coordinator tests cover ownership, binding, replay, expiry, lock, changed session, disconnect, audit failure, capacity/rate limits, cancellation and indeterminate results. These tests do not substitute for the remaining installed-package lock/expiry/missing-agent and UI disclosure gate. The real model is still disabled by default and not connected to this root service.

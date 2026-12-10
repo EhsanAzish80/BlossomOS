@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=org.blossomos.AppInstall1
+Exec=/usr/bin/false
+User=root
+SystemdService=blossom-app-install.service
