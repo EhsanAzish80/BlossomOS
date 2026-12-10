@@ -1,6 +1,6 @@
 pkgname=blossom-gnome-integration
 pkgver=0.1.0
-pkgrel=4
+pkgrel=7
 pkgdesc='GNOME native request window, broker approval cue and session lock guard'
 arch=('aarch64' 'x86_64')
 license=('Apache-2.0')
@@ -28,6 +28,9 @@ package() {
   install -Dm644 "$native/icons/blossom-symbolic.svg" "$pkgdir/usr/share/icons/hicolor/symbolic/apps/blossom-symbolic.svg"
   install -d "$pkgdir/usr/share/gnome-shell/extensions/launcher@blossomos.local"
   cp -a "$native/launcher@blossomos.local/." "$pkgdir/usr/share/gnome-shell/extensions/launcher@blossomos.local/"
+  install -d "$pkgdir/usr/share/blossom-os/gnome/Petal/icons"
+  install -m644 "$repo_root/system/shell/qml/Petal/Theme.qml" "$repo_root/system/shell/qml/Petal/qmldir" "$pkgdir/usr/share/blossom-os/gnome/Petal/"
+  install -m644 "$repo_root/system/shell/qml/Petal/icons/search.svg" "$pkgdir/usr/share/blossom-os/gnome/Petal/icons/"
   for file in GnomeHost.qml; do
     install -Dm644 "$native/$file" "$pkgdir/usr/share/blossom-os/gnome/$file"
   done

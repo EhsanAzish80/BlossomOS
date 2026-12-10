@@ -7,6 +7,8 @@ import Blossom.Shell
 Window {
     id: approvalWindow
     property var broker: BlossomBroker
+    property bool simplePresentation: false
+    property bool technicalDetails: false
     visible: broker.state === "waiting" || broker.state === "submitting" || broker.state === "cancelling"
     x: Math.max(0, Math.round(((screen ? screen.width : 800) - width) / 2))
     y: Math.max(52, Math.round(((screen ? screen.height : 600) - height) / 2))
@@ -95,7 +97,7 @@ Window {
                     color: "#f4f7fb"
                     font.pixelSize: 24
                     font.bold: true
-                    text: "Approval required"
+                    text: approvalWindow.simplePresentation ? "Create this file?" : "Approval required"
                     Accessible.role: Accessible.Heading
                     Accessible.name: text
                 }
@@ -104,7 +106,9 @@ Window {
                     Layout.fillWidth: true
                     color: "#ffcc80"
                     wrapMode: Text.WordWrap
-                    text: "Review every fixed security field. This request can be approved once or denied."
+                    text: approvalWindow.simplePresentation
+                        ? "Create one new file in Workspace with the name and text below. Existing files won’t be replaced. Nothing happens until you approve."
+                        : "Review every fixed security field. This request can be approved once or denied."
                     Accessible.role: Accessible.StaticText
                     Accessible.name: text
                 }
@@ -249,7 +253,14 @@ Window {
                             }
                         }
 
+                        Button {
+                            visible: approvalWindow.simplePresentation
+                            text: approvalWindow.technicalDetails ? "Hide technical details" : "Technical details"
+                            onClicked: approvalWindow.technicalDetails = !approvalWindow.technicalDetails
+                        }
+
                         GridLayout {
+                            visible: !approvalWindow.simplePresentation || approvalWindow.technicalDetails
                             Layout.fillWidth: true
                             columns: 2
                             columnSpacing: 20

@@ -23,3 +23,9 @@ Original SHA-256: `dbf55da95d004c507d30791dc8add6eede961ce89d2d599dd9875f981270f
 The GNOME integration package installs a Petal-derived five-petal app icon and a monochrome top-bar flower. The separate `launcher@blossomos.local` extension opens the fixed installed Ask Blossom desktop entry through Gio; it has no broker methods, request payloads or approval controls. The existing approval cue remains a separate extension and is unchanged. Both are user-session only and hidden on the lock/greeter surfaces.
 
 The launcher supports pointer activation and Enter/Space when keyboard focused. Removing/disabling it destroys its panel actor and disconnects its session signal. Existing users keep other enabled extensions; the deployment adds only this UUID. A fresh login may be required for GNOME to discover the newly installed extension. No automatic logout or GNOME Shell restart is performed.
+
+## Compact request UI
+
+GNOME Ask Blossom uses a frameless floating search pill with no surrounding panel or title bar, Enter to review and Escape to close. A short status appears only when needed. Model routing remains disabled; this UI does not add new capabilities. Success is shown only for the broker's `verified` outcome. A verification failure does not claim nothing changed.
+
+The separate approval window keeps the original request, complete destination, byte length, source label and full content visible. GNOME opts into a plain-language introduction and an optional technical details section for the fixed diagnostic fields. Other desktops retain the existing presentation. The broker header, deny-first focus, password path and exact-effect binding are unchanged.
