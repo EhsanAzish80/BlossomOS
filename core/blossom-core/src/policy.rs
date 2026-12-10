@@ -78,22 +78,7 @@ impl PolicyEngine {
     }
 
     pub fn required_capability(request: &ToolRequest) -> Capability {
-        match request {
-            ToolRequest::SystemUname { .. } => Capability::SystemReadKernelIdentity,
-            ToolRequest::SystemOsIdentity { .. } => Capability::SystemReadOsIdentity,
-            ToolRequest::SystemUptime { .. } => Capability::SystemReadUptime,
-            ToolRequest::SystemMemorySummary { .. } => Capability::SystemReadMemorySummary,
-            ToolRequest::SystemStorageSummary { .. } => Capability::SystemReadStorageSummary,
-            ToolRequest::SystemBatterySummary { .. } => Capability::SystemReadBatterySummary,
-            ToolRequest::SystemNetworkConnectivity { .. } => {
-                Capability::SystemReadNetworkConnectivity
-            }
-            ToolRequest::ProcessSelf { .. } => Capability::ProcessReadSelf,
-            ToolRequest::ProcessList { .. } => Capability::ProcessReadList,
-            ToolRequest::FilesReadContent { .. } => Capability::FilesReadContent,
-            ToolRequest::FilesWriteCreate { .. } => Capability::FilesWriteCreate,
-            ToolRequest::ServicesReadStatus { .. } => Capability::ServicesReadStatus,
-        }
+        request.tool_kind().spec().capability
     }
 
     pub fn evaluate(&self, request: &ToolRequest) -> PolicyDecision {

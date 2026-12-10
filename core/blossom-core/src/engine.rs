@@ -607,33 +607,45 @@ impl<
         now_ms: u64,
     ) -> Result<CompletionOutcome, EngineError> {
         let (request, _origin, authority) = prepared.into_parts();
-        match request {
-            ToolRequest::SystemUname { .. } => self.execute_command(request),
-            ToolRequest::SystemOsIdentity { .. } => self.execute_os_identity(request),
-            ToolRequest::SystemUptime { .. } => self.execute_uptime(request),
-            ToolRequest::SystemMemorySummary { .. } => self.execute_memory_summary(request),
-            ToolRequest::SystemStorageSummary { .. } => self.execute_storage_summary(request),
-            ToolRequest::SystemBatterySummary { .. } => {
+        match request.tool_kind() {
+            crate::capability_catalogue::ToolKind::SystemUname => self.execute_command(request),
+            crate::capability_catalogue::ToolKind::SystemOsIdentity => {
+                self.execute_os_identity(request)
+            }
+            crate::capability_catalogue::ToolKind::SystemUptime => self.execute_uptime(request),
+            crate::capability_catalogue::ToolKind::SystemMemorySummary => {
+                self.execute_memory_summary(request)
+            }
+            crate::capability_catalogue::ToolKind::SystemStorageSummary => {
+                self.execute_storage_summary(request)
+            }
+            crate::capability_catalogue::ToolKind::SystemBatterySummary => {
                 self.execute_battery_summary(request, now_ms)
             }
-            ToolRequest::SystemNetworkConnectivity { .. } => {
+            crate::capability_catalogue::ToolKind::SystemNetworkConnectivity => {
                 self.execute_network_connectivity(request, now_ms)
             }
-            ToolRequest::ProcessSelf { .. } => self.execute_process_self(request),
-            ToolRequest::ProcessList { .. } => self.execute_process_list(request),
-            ToolRequest::FilesReadContent { .. } => match authority {
+            crate::capability_catalogue::ToolKind::ProcessSelf => {
+                self.execute_process_self(request)
+            }
+            crate::capability_catalogue::ToolKind::ProcessList => {
+                self.execute_process_list(request)
+            }
+            crate::capability_catalogue::ToolKind::FilesReadContent => match authority {
                 PreparedAuthority::FileRead(mut provider) => {
                     self.execute_file_content_with(request, &mut provider)
                 }
                 _ => unreachable!("prepared file read must retain file authority"),
             },
-            ToolRequest::FilesWriteCreate { .. } => match authority {
+            crate::capability_catalogue::ToolKind::FilesWriteCreate => match authority {
                 PreparedAuthority::WorkspaceCreate(mut provider) => {
                     self.execute_workspace_create_with(request, &mut provider)
                 }
                 _ => unreachable!("prepared workspace create must retain workspace authority"),
             },
-            ToolRequest::ServicesReadStatus { .. } => self.execute_service_status(request),
+            crate::capability_catalogue::ToolKind::ServicesReadStatus => {
+                self.execute_service_status(request)
+            }
         }
     }
 

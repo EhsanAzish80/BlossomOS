@@ -3,6 +3,7 @@
 pub mod approval;
 pub mod audit;
 pub mod battery_summary;
+pub mod capability_catalogue;
 pub mod command_bar;
 pub mod context;
 pub mod durable_memory;

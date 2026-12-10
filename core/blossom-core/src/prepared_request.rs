@@ -226,19 +226,32 @@ impl RequestResolver {
                 )
             }
             ToolRequestWire::Fixed { request_id, tool } => {
-                let request = match tool.as_str() {
-                    "system.uname" => ToolRequest::SystemUname { request_id },
-                    "system.os.identity" => ToolRequest::SystemOsIdentity { request_id },
-                    "system.uptime" => ToolRequest::SystemUptime { request_id },
-                    "system.memory.summary" => ToolRequest::SystemMemorySummary { request_id },
-                    "system.storage.summary" => ToolRequest::SystemStorageSummary { request_id },
-                    "system.battery.summary" => ToolRequest::SystemBatterySummary { request_id },
-                    "system.network.connectivity" => {
+                let kind = crate::capability_catalogue::tool_by_name(&tool)
+                    .ok_or(ResolveError::InvalidSelection)?
+                    .kind;
+                use crate::capability_catalogue::ToolKind;
+                let request = match kind {
+                    ToolKind::SystemUname => ToolRequest::SystemUname { request_id },
+                    ToolKind::SystemOsIdentity => ToolRequest::SystemOsIdentity { request_id },
+                    ToolKind::SystemUptime => ToolRequest::SystemUptime { request_id },
+                    ToolKind::SystemMemorySummary => {
+                        ToolRequest::SystemMemorySummary { request_id }
+                    }
+                    ToolKind::SystemStorageSummary => {
+                        ToolRequest::SystemStorageSummary { request_id }
+                    }
+                    ToolKind::SystemBatterySummary => {
+                        ToolRequest::SystemBatterySummary { request_id }
+                    }
+                    ToolKind::SystemNetworkConnectivity => {
                         ToolRequest::SystemNetworkConnectivity { request_id }
                     }
-                    "process.self" => ToolRequest::ProcessSelf { request_id },
-                    "process.list" => ToolRequest::ProcessList { request_id },
-                    _ => return Err(ResolveError::InvalidSelection),
+                    ToolKind::ProcessSelf => ToolRequest::ProcessSelf { request_id },
+                    ToolKind::ProcessList => ToolRequest::ProcessList { request_id },
+                    // A registered name cannot manufacture held file authority.
+                    ToolKind::FilesReadContent
+                    | ToolKind::FilesWriteCreate
+                    | ToolKind::ServicesReadStatus => return Err(ResolveError::InvalidSelection),
                 };
                 (request, PreparedAuthority::None)
             }
@@ -338,8 +351,13 @@ impl ToolRequestWire {
         let invalid = |error: serde_json::Error| RequestError::InvalidArguments {
             message: error.to_string(),
         };
-        match envelope.tool.as_str() {
-            "files.read.content" => {
+        let spec = crate::capability_catalogue::tool_by_name(&envelope.tool).ok_or_else(|| {
+            RequestError::UnknownTool {
+                tool: envelope.tool.clone(),
+            }
+        })?;
+        match spec.arguments {
+            crate::capability_catalogue::ArgumentContract::SelectedFile => {
                 let value: FileReadWire =
                     serde_json::from_value(envelope.arguments).map_err(invalid)?;
                 Ok(Self::FileRead {
@@ -347,7 +365,7 @@ impl ToolRequestWire {
                     absolute_path: value.absolute_path,
                 })
             }
-            "files.write.create" => {
+            crate::capability_catalogue::ArgumentContract::WorkspaceCreate => {
                 let value: WorkspaceCreateWire =
                     serde_json::from_value(envelope.arguments).map_err(invalid)?;
                 Ok(Self::WorkspaceCreate {
@@ -358,7 +376,7 @@ impl ToolRequestWire {
                     },
                 })
             }
-            "services.read.status" => {
+            crate::capability_catalogue::ArgumentContract::SelectedService => {
                 let value: ServiceStatusWire =
                     serde_json::from_value(envelope.arguments).map_err(invalid)?;
                 Ok(Self::ServiceStatus {
@@ -366,24 +384,13 @@ impl ToolRequestWire {
                     unit: value.unit,
                 })
             }
-            tool @ ("system.uname"
-            | "system.os.identity"
-            | "system.uptime"
-            | "system.memory.summary"
-            | "system.storage.summary"
-            | "system.battery.summary"
-            | "system.network.connectivity"
-            | "process.self"
-            | "process.list") => {
+            crate::capability_catalogue::ArgumentContract::Empty => {
                 serde_json::from_value::<EmptyWire>(envelope.arguments).map_err(invalid)?;
                 Ok(Self::Fixed {
                     request_id,
-                    tool: tool.into(),
+                    tool: spec.tool_name.into(),
                 })
             }
-            _ => Err(RequestError::UnknownTool {
-                tool: envelope.tool,
-            }),
         }
     }
 }

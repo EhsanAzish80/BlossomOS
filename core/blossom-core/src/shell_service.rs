@@ -170,11 +170,8 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
         let request_id = self.next_request_id()?;
         let inference_id = InferenceRequestId::parse(request_id.as_str().into())
             .map_err(|_| ShellServiceError::Agent(AgentTurnError::Protocol))?;
-        let catalogue = TurnIntentCatalogue::from_code_owned_eligible([
-            ModelIntentKind::Unsupported,
-            ModelIntentKind::FilesWriteCreate,
-        ])
-        .map_err(|_| ShellServiceError::Agent(AgentTurnError::Protocol))?;
+        let catalogue = TurnIntentCatalogue::workspace_agent()
+            .map_err(|_| ShellServiceError::Agent(AgentTurnError::Protocol))?;
         let deterministic = if untrusted_data.is_none() {
             crate::parse_obvious_workspace_create(prompt)
         } else {
