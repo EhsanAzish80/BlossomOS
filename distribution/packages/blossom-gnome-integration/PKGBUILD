@@ -1,6 +1,6 @@
 pkgname=blossom-gnome-integration
 pkgver=0.1.0
-pkgrel=7
+pkgrel=9
 pkgdesc='GNOME native request window, broker approval cue and session lock guard'
 arch=('aarch64' 'x86_64')
 license=('Apache-2.0')
@@ -11,7 +11,7 @@ sha256sums=()
 build() {
   local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
   c++ -std=c++17 -fPIC "$repo_root/system/gnome/gnomemain.cpp" \
-    -o "$srcdir/blossom-gnome-client" $(pkg-config --cflags --libs Qt6Widgets Qt6Qml)
+    -o "$srcdir/blossom-gnome-client" $(pkg-config --cflags --libs Qt6Widgets Qt6Qml Qt6DBus)
 }
 
 package() {

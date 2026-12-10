@@ -7,7 +7,7 @@ import "Petal" as Petal
 
 ApplicationWindow {
     id: host
-    visible: !pending
+    visible: true
     width: Math.min(720, Screen.width - 48)
     height: layout.implicitHeight + 4
     minimumWidth: 360
@@ -33,15 +33,55 @@ ApplicationWindow {
         if (prompt.text.trim().length > 0 && prompt.text.length <= 4096 && !working && !pending)
             BlossomBroker.requestAgentTurn(prompt.text)
     }
-    onClosing: close => {
-        if (pending) BlossomBroker.cancelPending()
+    property bool hiddenForApproval: false
+    property bool hadFocus: false
+    function showBar() {
+        // Never raise the search field over approval or password surfaces.
+        if (pending) return
+        focusDismiss.stop()
+        show()
+        raise()
+        requestActivate()
+        prompt.forceActiveFocus()
+    }
+    function dismiss() {
+        if (pending) return
+        focusDismiss.stop()
         prompt.clear()
+        hide()
     }
-    onVisibleChanged: {
-        if (visible) prompt.forceActiveFocus()
+    onClosing: close => {
+        close.accepted = false
+        dismiss()
     }
-    Component.onCompleted: prompt.forceActiveFocus()
-    Shortcut { sequence: "Escape"; onActivated: host.close() }
+    onActiveChanged: {
+        if (active) {
+            hadFocus = true
+            focusDismiss.stop()
+        } else if (hadFocus && visible && !pending) {
+            focusDismiss.restart()
+        }
+    }
+    Timer {
+        id: focusDismiss
+        interval: 120
+        onTriggered: { if (!host.active && !host.pending) host.dismiss() }
+    }
+    Connections {
+        target: BlossomBroker
+        function onStateChanged() {
+            if (host.pending) {
+                host.hiddenForApproval = true
+                focusDismiss.stop()
+                host.hide()
+            } else if (host.hiddenForApproval) {
+                host.hiddenForApproval = false
+                host.showBar()
+            }
+        }
+    }
+    Component.onCompleted: showBar()
+    Shortcut { sequence: "Escape"; onActivated: host.dismiss() }
     ApprovalPanel { simplePresentation: true }
     ColumnLayout {
         id: layout
