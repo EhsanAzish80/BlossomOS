@@ -7,6 +7,7 @@ if [[ ${BLOSSOM_IMAGE_PRIVATE_MOUNT_NS:-0} != 1 ]]; then
     exec unshare --mount --propagation private env BLOSSOM_IMAGE_PRIVATE_MOUNT_NS=1 "$0" "$@"
 fi
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
+source "$repo/scripts/distribution/image_mounts.sh"
 work=${1:?usage: build_gnome_arm64_image.sh /output/unique-directory}
 case "$work" in /output/*) ;; *) echo "output must be on the isolated build disk" >&2; exit 2;; esac
 [[ $(uname -m) == aarch64 && ! -e $work ]] || exit 2
@@ -24,11 +25,11 @@ cleanup() {
     status=$?
     set +e
     if mountpoint -q "$root"; then
-        chroot "$root" gpgconf --kill all 2>/dev/null
+        quiesce_image_keyrings "$root"
         for directory in opt/blossom-packages var/cache/pacman/pkg run dev proc sys boot; do
-            mountpoint -q "$root/$directory" && umount -R "$root/$directory"
+            mountpoint -q "$root/$directory" && unmount_image_tree "$root/$directory"
         done
-        umount "$root"
+        unmount_image_tree "$root"
     fi
     losetup -d "$loop"
     exit "$status"
@@ -128,9 +129,9 @@ chroot "$root" pacman -Q >"$work/packages.txt"
 ! find "$root/etc/polkit-1" "$root/usr/share/polkit-1" -type f -iname '*qualification*' | grep -q .
 ! find "$root/usr/share/gnome-shell/extensions" -name '*missing-agent*' | grep -q .
 chroot "$root" pacman -Qkk blossom-core blossom-shell blossom-gnome-integration >"$work/package-integrity.txt"
-chroot "$root" gpgconf --kill all 2>/dev/null || true
-for directory in opt/blossom-packages var/cache/pacman/pkg run dev proc sys boot; do umount -R "$root/$directory"; done
-umount "$root"
+quiesce_image_keyrings "$root" || true
+for directory in opt/blossom-packages var/cache/pacman/pkg run dev proc sys boot; do unmount_image_tree "$root/$directory"; done
+unmount_image_tree "$root"
 set +e
 e2fsck -f -p "${loop}p2"
 status=$?
