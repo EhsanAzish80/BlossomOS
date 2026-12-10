@@ -96,7 +96,7 @@ int main(int argc, char **argv) {
         if (geteuid() != 0 || argc != 2 || !nameValid(QString::fromLatin1(argv[1]))) refuse("invalid_request");
         // Receive only the root service's explicitly configured UID-switch
         // capability, then clear ambient/keep-caps so the downloader's UID
-        // transition clears all capabilities. Never disable NoNewPrivileges.
+        // transition clears effective/permitted capabilities. NoNewPrivileges stays on.
         if (prctl(PR_SET_SECUREBITS, 0, 0, 0, 0) < 0 ||
             prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) < 0)
             refuse("download_sandbox_unavailable");

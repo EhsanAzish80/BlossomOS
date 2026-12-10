@@ -47,7 +47,8 @@ def case(name,answer=None,target="minizip",mutate=False):
     while b'Password:' in pending:
      pending=pending.split(b'Password:',1)[1];prompts+=1
      value=password if answer=='correct' else secrets.token_urlsafe(24)
-     os.write(master,(value+'\n').encode())
+
+     if answer!='withhold':os.write(master,(value+'\n').encode())
    if prompts>3:raise RuntimeError('too many password prompts')
   if p.poll() is None:raise RuntimeError('authorization timeout')
   output=p.stdout.read(); result=json.loads(output.strip().splitlines()[-1]) if output.strip() else {'result':'no_result'}
@@ -76,6 +77,7 @@ try:
  # The admission budget is three previews/minute. Wait asynchronously inside this probe.
  time.sleep(61)
  results.append(case('repeated_authentication','correct','tree'))
+ results.append(case('expiry','withhold','gnome-clocks'))
  Path('/var/tmp/native-auth-summary.json').write_text(json.dumps({'cases':results,'passed':all(r['passed'] for r in results)},indent=2))
  if not all(r['passed'] for r in results):raise SystemExit(1)
 finally:
