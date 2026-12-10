@@ -13,6 +13,10 @@ class GnomeIntegrationContractTests(unittest.TestCase):
         self.assertIn('owner !== this._owner', code)
         self.assertIn('this._until >= Date.now()', code)
         self.assertNotIn('preview_sha256', code)
+        self.assertIn('addTopChrome', code)
+        self.assertIn('!Main.sessionMode.isLocked', code)
+        self.assertIn('reactive: false', code)
+        self.assertIn('trackFullscreen: false', code)
         meta = json.loads((ROOT / 'system/gnome/approval@blossomos.local/metadata.json').read_text())
         self.assertEqual(meta['session-modes'], ['user'])
 

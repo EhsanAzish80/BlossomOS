@@ -8,7 +8,7 @@ A system-installed GNOME Shell extension draws the fixed cue in the panel. It ca
 
 The extension addresses the current unique owner of org.blossomos.Shell1. It clears the cue on owner loss or replacement and on deadline expiry. A short timeout may preserve the last verified deadline while authentication is running. The broker dispatch loop remains responsive during authentication. The extension is active only in GNOME's user session mode, so it does not draw over the lock screen.
 
-The cue helps distinguish a pending Blossom request from a dialog triggered by another application. A same-user attacker able to replace desktop extensions or impersonate the session-bus service can imitate it. The password and exact-effect binding remain essential. The cue does not authenticate arbitrary windows.
+The Qt client renders the preview supplied by the broker. Its fixed header and the panel cue are cues, not an unforgeable secure-attention path. The cue helps distinguish a pending Blossom request from a dialog triggered by another application. A same-user attacker able to replace desktop extensions or impersonate the session-bus service can imitate it. The password and exact-effect binding remain essential. The cue does not authenticate arbitrary windows.
 
 ## Missing authentication agent qualification
 

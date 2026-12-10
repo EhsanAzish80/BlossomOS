@@ -3,7 +3,6 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 const BUS_NAME = 'org.blossomos.Shell1';
 const MESSAGE = 'Blossom approval pending · verify the system-broker header';
@@ -14,16 +13,17 @@ export default class BlossomApprovalCue extends Extension {
         this._until = 0;
         this._busy = false;
         this._owner = null;
-        this._indicator = new PanelMenu.Button(0.0, MESSAGE, true);
-        this._indicator.reactive = false;
-        this._indicator.can_focus = false;
-        this._indicator.add_child(new St.Label({
+        this._indicator = new St.Label({
             text: MESSAGE,
-            y_align: 2,
             style_class: 'blossom-approval-cue',
-        }));
+            reactive: false,
+            can_focus: false,
+        });
         this._indicator.hide();
-        Main.panel.addToStatusArea('blossom-approval-cue', this._indicator, 0, 'center');
+        Main.layoutManager.addTopChrome(this._indicator, {
+            affectsStruts: false,
+            trackFullscreen: false,
+        });
         this._watch = Gio.bus_watch_name(Gio.BusType.SESSION, BUS_NAME,
             Gio.BusNameWatcherFlags.NONE,
             (_bus, _name, owner) => {
@@ -44,8 +44,18 @@ export default class BlossomApprovalCue extends Extension {
     }
 
     _render() {
-        if (this._indicator)
-            this._indicator.visible = Boolean(this._owner && this._until >= Date.now());
+        if (!this._indicator)
+            return;
+        const monitor = Main.layoutManager.primaryMonitor;
+        const live = Boolean(monitor && this._owner && this._until >= Date.now() &&
+            !Main.sessionMode.isLocked && !Main.sessionMode.isGreeter);
+        this._indicator.visible = live;
+        if (live) {
+            const [, width] = this._indicator.get_preferred_width(-1);
+            this._indicator.set_position(
+                Math.round(monitor.x + (monitor.width - width) / 2),
+                monitor.y + Main.layoutManager.panelBox.height + 6);
+        }
     }
 
     _poll() {
@@ -86,7 +96,10 @@ export default class BlossomApprovalCue extends Extension {
         this._watch = 0;
         this._owner = null;
         this._until = 0;
-        this._indicator?.destroy();
+        if (this._indicator) {
+            Main.layoutManager.removeChrome(this._indicator);
+            this._indicator.destroy();
+        }
         this._indicator = null;
     }
 }
