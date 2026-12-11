@@ -4,7 +4,7 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-plan = (ROOT / "docs/DESKTOP_FOUNDATION.md").read_text(encoding="utf-8")
+plan = (ROOT / "docs/history/DESKTOP_FOUNDATION.md").read_text(encoding="utf-8")
 normalized_plan = " ".join(plan.split())
 lock = ROOT / "distribution/DESKTOP_BUILD_LOCK"
 builder = (ROOT / "scripts/distribution/build_physical_candidate.sh").read_text(encoding="utf-8")
@@ -13,8 +13,8 @@ hardware = (ROOT / "docs/HARDWARE_SUPPORT_MATRIX.md").read_text(encoding="utf-8"
 normalized_hardware = " ".join(hardware.split())
 issue = (ROOT / "distribution/archiso/airootfs/etc/issue").read_text(encoding="utf-8")
 motd = (ROOT / "distribution/archiso/airootfs/etc/motd").read_text(encoding="utf-8")
-smoke = (ROOT / "docs/DESKTOP_GRAPHICAL_SMOKE.md").read_text(encoding="utf-8")
-runtime = (ROOT / "docs/DESKTOP_RUNTIME_READINESS.md").read_text(encoding="utf-8")
+smoke = (ROOT / "docs/history/DESKTOP_GRAPHICAL_SMOKE.md").read_text(encoding="utf-8")
+runtime = (ROOT / "docs/history/DESKTOP_RUNTIME_READINESS.md").read_text(encoding="utf-8")
 
 required = (
     "physical candidate builds remain blocked",

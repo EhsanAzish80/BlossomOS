@@ -2,7 +2,7 @@
 
 ## Test setup
 
-The 9 December 2026 fast loop booted a disposable ARM64 overlay on LaCie. Its backing image was built from `c527b9046460a11f280705e5d47390b6c5eaad3c`. The initial guest had four virtual CPUs and 8 GiB of RAM. The recovery boot used four virtual CPUs and 6 GiB. Both initially used one graphical output and no network interface. The signed local branch began at `341089d`. Base-image qualification is recorded in [the image gate](ARM64_LABWC_IMAGE_GATE_EVIDENCE.md).
+The 9 December 2026 fast loop booted a disposable ARM64 overlay on LaCie. Its backing image was built from `c527b9046460a11f280705e5d47390b6c5eaad3c`. The initial guest had four virtual CPUs and 8 GiB of RAM. The recovery boot used four virtual CPUs and 6 GiB. Both initially used one graphical output and no network interface. The signed local branch began at `341089d`. Base-image qualification is recorded in [the image gate](history/ARM64_LABWC_IMAGE_GATE_EVIDENCE.md).
 
 ## Settings
 

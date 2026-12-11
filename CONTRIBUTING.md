@@ -23,6 +23,9 @@ clear evidence matter more than feature count.
 - No undocumented privilege escalation, hidden network dependency, telemetry, or
   destructive migration.
 - Update relevant documentation in the same change.
+- Keep PR descriptions in the PR body. Put durable evidence in `docs/evidence/`,
+  historical phase/checkpoint/gate records in `docs/history/`, and ADRs in
+  `docs/decisions/`; do not add PR-numbered description documents.
 - Architectural deviations require an ADR.
 
 ## Review expectations

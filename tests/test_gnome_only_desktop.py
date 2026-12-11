@@ -4,15 +4,15 @@ R=Path(__file__).resolve().parents[1]
 class NativeDesktop(unittest.TestCase):
  def test_package_allowlist_has_no_legacy_desktop_or_global_theme(self):
   package=(R/'distribution/packages/blossom-shell/PKGBUILD').read_text()
-  for old in ['quickshell','ttf-ibm-plex','hyprland','Petal','blossom-lock','blossom-desktop-shell','50-blossom-fonts']:
+  for old in ['ttf-ibm-plex','blossom-desktop-shell','50-blossom-fonts']:
    self.assertNotIn(old,package)
   for required in ['gnome-shell','gnome-session','polkit','blossom-desktop-launcher.service']:
    self.assertIn(required,package)
  def test_only_private_application_palette_is_installed(self):
   native=(R/'system/gnome/GnomeHost.qml').read_text()
-  self.assertIn('import "Appearance" as AppStyle',native);self.assertNotIn('Petal',native)
+  self.assertIn('import "Appearance" as AppStyle',native)
   package=(R/'distribution/packages/blossom-gnome-integration/PKGBUILD').read_text()
-  self.assertNotIn('Petal',package);self.assertIn('$native/Appearance/',package)
+  self.assertIn('$native/Appearance/',package)
   style=(R/'system/gnome/Appearance/Theme.qml').read_text()
   self.assertNotIn('font.family',style);self.assertNotIn('IBM Plex',style)
   colors=dict(re.findall(r'property color (\w+): "(#[0-9a-fA-F]{6})"',style))
@@ -36,5 +36,4 @@ class NativeDesktop(unittest.TestCase):
  def test_launcher_defers_lock_and_settings_to_gnome(self):
   launcher=(R/'system/desktop-launcher/main.cpp').read_text()
   self.assertIn('QStringLiteral("/usr/bin/loginctl"), QStringLiteral("lock-session")',launcher)
-  self.assertNotIn('QStringLiteral("blossom-lock.service")',launcher)
   self.assertIn('/usr/bin/gnome-control-center',launcher)

@@ -1,8 +1,10 @@
 # Blossom OS documentation
 
-- [Phase 11 release-candidate audit](PHASE_11_RELEASE_AUDIT.md)
-- [Modern desktop capability audit](MODERN_DESKTOP_AUDIT.md)
-- [Desktop platform integration gate](DESKTOP_PLATFORM_INTEGRATION.md)
+- [Phase 11 release-candidate audit](history/PHASE_11_RELEASE_AUDIT.md)
+- [Modern desktop capability audit](history/MODERN_DESKTOP_AUDIT.md)
+- [Desktop platform integration gate](history/DESKTOP_PLATFORM_INTEGRATION.md)
+
+Current usage guides, integration guides and policies live at the top level. Historical phase records, audits, gates and checkpoints live in [history/](history/). ADRs remain in [decisions/](decisions/README.md).
 
 This directory contains the reviewed engineering record for Blossom OS.
 Documents describe either implemented evidence, an accepted design boundary, or
@@ -25,22 +27,22 @@ explicitly labeled future work. A target design is not an implementation claim.
 
 | Phase | Reviewed boundary | Primary record |
 | --- | --- | --- |
-| 0 | Preserved prototype and repository baseline | [Baseline](PHASE_0_BASELINE.md) |
-| 1 | Deterministic security vertical slice | [Security core](PHASE_1_SECURITY_CORE.md) |
-| 2 | Typed capability and sandbox foundation | [Exit matrix](PHASE_2_BASELINE.md) |
-| 3 | One fixed privileged operation | [Exit baseline](PHASE_3_BASELINE.md) |
-| 4 | Replaceable local model runtime | [Exit audit](PHASE_4_EXIT_AUDIT.md) |
-| 5 | Closed planning and truthful outcomes | [Exit audit](PHASE_5_EXIT_AUDIT.md) |
-| 6 | Narrow Blossom Shell approval surface | [Exit audit](PHASE_6_EXIT_AUDIT.md) |
-| 7 | Battery and coarse network context | [Exit audit](PHASE_7_EXIT_AUDIT.md) |
-| 8 | Explicit encrypted durable notes | [Exit audit](PHASE_8_EXIT_AUDIT.md) |
-| 9 | Distribution, signed updates, and rollback | [Exit audit](PHASE_9_EXIT_AUDIT.md) · [Baseline](PHASE_9_BASELINE.md) · [Lifecycle core](PHASE_9_LIFECYCLE_CORE.md) |
-| 10 | Verified beta-candidate hardening boundary; no public release | [Exit audit](PHASE_10_EXIT_AUDIT.md) · [Baseline](PHASE_10_BASELINE.md) · [Threat review](PHASE_10_THREAT_REVIEW.md) · [Limitations](PHASE_10_LIMITATIONS.md) · [Checklist](PHASE_10_RELEASE_CHECKLIST.md) |
-| 11 | Active physical-device qualification; installation and disk boot observed, revised desktop candidate still requires runtime gates | [Baseline](PHASE_11_BASELINE.md) · [Release audit](PHASE_11_RELEASE_AUDIT.md) · [Preflight evidence](PHASE_11_PHYSICAL_EVIDENCE.md) · [Disposable evidence](PHASE_11_DISPOSABLE_EVIDENCE.md) · [Install guard](PHASE_11_INSTALL_GUARD.md) · [ADR](decisions/0028-phase-11-physical-qualification.md) |
+| 0 | Preserved prototype and repository baseline | [Baseline](history/PHASE_0_BASELINE.md) |
+| 1 | Deterministic security vertical slice | [Security core](history/PHASE_1_SECURITY_CORE.md) |
+| 2 | Typed capability and sandbox foundation | [Exit matrix](history/PHASE_2_BASELINE.md) |
+| 3 | One fixed privileged operation | [Exit baseline](history/PHASE_3_BASELINE.md) |
+| 4 | Replaceable local model runtime | [Exit audit](history/PHASE_4_EXIT_AUDIT.md) |
+| 5 | Closed planning and truthful outcomes | [Exit audit](history/PHASE_5_EXIT_AUDIT.md) |
+| 6 | Narrow Blossom Shell approval surface | [Exit audit](history/PHASE_6_EXIT_AUDIT.md) |
+| 7 | Battery and coarse network context | [Exit audit](history/PHASE_7_EXIT_AUDIT.md) |
+| 8 | Explicit encrypted durable notes | [Exit audit](history/PHASE_8_EXIT_AUDIT.md) |
+| 9 | Distribution, signed updates, and rollback | [Exit audit](history/PHASE_9_EXIT_AUDIT.md) · [Baseline](history/PHASE_9_BASELINE.md) · [Lifecycle core](history/PHASE_9_LIFECYCLE_CORE.md) |
+| 10 | Verified beta-candidate hardening boundary; no public release | [Exit audit](history/PHASE_10_EXIT_AUDIT.md) · [Baseline](history/PHASE_10_BASELINE.md) · [Threat review](history/PHASE_10_THREAT_REVIEW.md) · [Limitations](history/PHASE_10_LIMITATIONS.md) · [Checklist](history/PHASE_10_RELEASE_CHECKLIST.md) |
+| 11 | Active physical-device qualification; installation and disk boot observed, revised desktop candidate still requires runtime gates | [Baseline](history/PHASE_11_BASELINE.md) · [Release audit](history/PHASE_11_RELEASE_AUDIT.md) · [Preflight evidence](history/PHASE_11_PHYSICAL_EVIDENCE.md) · [Disposable evidence](history/PHASE_11_DISPOSABLE_EVIDENCE.md) · [Install guard](history/PHASE_11_INSTALL_GUARD.md) · [ADR](decisions/0028-phase-11-physical-qualification.md) |
 
-Cross-phase local-agent package evidence: [ARM64 package gate](ARM64_AGENT_PACKAGE_GATE_EVIDENCE.md).
+Cross-phase local-agent package evidence: [ARM64 package gate](history/ARM64_AGENT_PACKAGE_GATE_EVIDENCE.md).
 
-Baked-image local-agent evidence: [ARM64 image gate](ARM64_AGENT_IMAGE_GATE_EVIDENCE.md).
+Baked-image local-agent evidence: [ARM64 image gate](history/ARM64_AGENT_IMAGE_GATE_EVIDENCE.md).
 
 Each phase may have additional design, implementation, and installed-evidence
 records beside its primary document. Filenames use `PHASE_<number>_...` so the
@@ -68,3 +70,7 @@ evidence-only x86-64 UEFI VM target; it is not a supported public installer.
 
 Completion is always scoped. A passing deterministic test is not installed-host
 evidence, and installed-host evidence is not a supported release claim.
+
+## Recording new work
+
+Keep PR descriptions in the PR body. Store durable gate evidence in `docs/evidence/` and large/raw artifacts in the private evidence archive; do not add new PR-numbered documents to this directory. Historical records retain the status and claims they had when written.

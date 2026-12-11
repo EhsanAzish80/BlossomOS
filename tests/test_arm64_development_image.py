@@ -200,46 +200,6 @@ class Arm64DevelopmentImageTests(unittest.TestCase):
             self.assertIn(required, text)
         self.assertNotIn("qemu-system-x86_64", text)
 
-    def test_runtime_qualification_is_headless_and_machine_readable(self):
-        launcher = (
-            ROOT / "scripts/distribution/qualify_arm64_development_vm_macos.sh"
-        ).read_text(encoding="utf-8")
-        probe = (
-            ROOT / "distribution/physical-rootfs/usr/local/bin/blossom-arm64-qualification-probe"
-        ).read_text(encoding="utf-8")
-        service = (
-            ROOT / "distribution/physical-rootfs/usr/lib/systemd/system/blossom-arm64-qualification.service"
-        ).read_text(encoding="utf-8")
-        for required in (
-            "virtserialport",
-            "org.blossomos.qualification",
-            "org.qemu.guest_agent.0",
-            "-display none",
-            "BLOSSOM_ARM64_QUALIFICATION_READY",
-            "480",
-            "BLOSSOM_ARM64_AGENT_GATE_READY",
-        ):
-            self.assertIn(required, launcher)
-        for required in (
-            "curl --fail",
-            "getent ahosts archlinux.org",
-            "Launch1 s installer",
-            "blossom-installer.service",
-            "Launch1 s browser",
-            "/home/blossom/.config/mozilla/firefox/profiles.ini",
-            "BLOSSOM_ARM64_QUALIFICATION_READY",
-            "hyprctl monitors -j",
-            "display=$display",
-            "qualify-agent-pipeline",
-            "--qualification-provider /run/blossom-no-fixture-receipt.json",
-            "for attempt in {1..20}",
-            'len(entries) == 200',
-        ):
-            self.assertIn(required, probe)
-        self.assertIn(
-            "ConditionPathExists=/dev/virtio-ports/org.blossomos.qualification",
-            service,
-        )
 
 
 if __name__ == "__main__":

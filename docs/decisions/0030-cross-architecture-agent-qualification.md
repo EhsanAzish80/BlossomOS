@@ -167,4 +167,4 @@ package and security boundaries intact.
 - The 2026-09-28 aarch64 package gate at `9b9a029` passed 20 consecutive
   first-streak suites with stable parsed-proposal, semantic-preview, and
   created-file digests. Its scoped evidence and limitations are recorded in
-  `docs/ARM64_AGENT_PACKAGE_GATE_EVIDENCE.md`.
+  `docs/history/ARM64_AGENT_PACKAGE_GATE_EVIDENCE.md`.

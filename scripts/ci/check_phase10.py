@@ -34,7 +34,7 @@ def main() -> int:
     problems: list[str] = []
     candidate = read(".github/workflows/phase10-beta-candidate.yml")
     security = read(".github/workflows/phase10-security.yml")
-    limitations = read("docs/PHASE_10_LIMITATIONS.md")
+    limitations = read("docs/history/PHASE_10_LIMITATIONS.md")
     release_policy = read("docs/BRANCH_RELEASE_POLICY.md")
     security_policy = read("SECURITY.md")
 

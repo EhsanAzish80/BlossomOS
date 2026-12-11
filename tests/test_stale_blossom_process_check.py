@@ -60,8 +60,8 @@ class StaleProcessCheckTests(unittest.TestCase):
         self.assertNotIn("/usr/", result.stderr)
         self.assertIn("(deleted)", result.stderr)
 
-    def test_deleted_lock_quickshell_fails(self) -> None:
-        add_process(self.proc_root, 13, "/usr/bin/quickshell (deleted)")
+    def test_deleted_gnome_client_fails(self) -> None:
+        add_process(self.proc_root, 13, "/usr/lib/blossom-os/blossom-gnome-client (deleted)")
 
         result = run_check(self.proc_root)
 

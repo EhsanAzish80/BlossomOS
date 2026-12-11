@@ -66,7 +66,7 @@ evidence remains valid within its narrower boundary.
 
 ## Validation
 
-Phase 10 requires the ordered checkpoints in `docs/PHASE_10_BASELINE.md`, a
+Phase 10 requires the ordered checkpoints in `docs/history/PHASE_10_BASELINE.md`, a
 protected beta-candidate workflow, locally reproducible metadata tests, a real
 advisory scan, bounded fuzz runs, signed provenance verification, and an
 independent exit audit.

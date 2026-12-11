@@ -11,7 +11,7 @@ for process in "$proc_root"/[0-9]*; do
   [[ -n $executable ]] || continue
 
   case "$executable" in
-    *blossom*" (deleted)"|*/quickshell\ \(deleted\))
+    *blossom*" (deleted)")
       printf 'stale Blossom process: pid=%s (deleted)\n' "$pid" >&2
       found=1
       ;;

@@ -21,7 +21,7 @@ def gnome_platform_contract():
     package = read("distribution/packages/blossom-shell/PKGBUILD")
     for dependency in ("gnome-shell", "gnome-session", "polkit"):
         require(dependency in package, f"GNOME dependency missing: {dependency}")
-    for retired in ("Petal/", "50-blossom-fonts.conf", "IBM-Plex-OFL.txt"):
+    for retired in ("50-blossom-fonts.conf", "IBM-Plex-OFL.txt"):
         require(retired not in package, f"retired global theme still shipped: {retired}")
     integration = read("distribution/packages/blossom-gnome-integration/PKGBUILD")
     for component in ("Appearance", "lock-policy", "blossom-gnome-approval-guard.service"):

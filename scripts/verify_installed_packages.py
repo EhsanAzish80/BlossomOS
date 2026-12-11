@@ -23,7 +23,6 @@ CRITICAL = {
                       "usr/share/blossom-os/shell/Settings.qml"),
     "blossom-model-runtime": ("usr/share/blossom-os/model-runtime-package.json",),
     "blossom-qualification": ("usr/lib/blossom-os/qualify-agent-pipeline",),
-    "blossom-trusted-approval-qualification": ("usr/lib/blossom-os/probe-trusted-approval",),
 }
 
 

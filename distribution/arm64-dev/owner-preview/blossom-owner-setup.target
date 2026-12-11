@@ -1,5 +1,0 @@
-[Unit]
-Description=Set the Blossom desktop owner's password at the console
-Requires=basic.target blossom-owner-setup.service
-After=basic.target blossom-owner-setup.service
-AllowIsolate=yes
