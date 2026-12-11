@@ -4,6 +4,21 @@
 use crate::{Capability, ModelIntentKind, ToolRequest};
 use serde::Serialize;
 
+/// Classification grants no capability, executor, scope or policy permission.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalTier {
+    Read,
+    Reversible,
+    #[default]
+    Authenticated,
+}
+impl ApprovalTier {
+    pub fn requires_polkit(self) -> bool {
+        self == Self::Authenticated
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum ArgumentContract {
     Empty,
@@ -62,6 +77,7 @@ pub struct ToolSpec {
     pub scope: ScopeContract,
     pub executor: ExecutorBoundary,
     pub approval: ApprovalContract,
+    pub tier: ApprovalTier,
     pub verification: VerificationContract,
     pub model_intent: Option<ModelIntentKind>,
     pub model_name: Option<&'static str>,
@@ -70,12 +86,12 @@ pub struct ToolSpec {
 }
 
 macro_rules! catalogue {
-    ($($kind:ident => ($name:literal, $cap:ident, $args:ident, $scope:ident, $executor:ident, $intent:expr, $model_name:expr, $description:expr, $exposure:ident)),+ $(,)?) => {
+    ($($kind:ident => ($name:literal, $cap:ident, $tier:ident, $args:ident, $scope:ident, $executor:ident, $intent:expr, $model_name:expr, $description:expr, $exposure:ident)),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
         pub enum ToolKind { $($kind),+ }
         pub static TOOL_CATALOGUE: &[ToolSpec] = &[$(ToolSpec {
             kind: ToolKind::$kind, tool_name: $name, capability: Capability::$cap,
-            arguments: ArgumentContract::$args, scope: ScopeContract::$scope,
+            tier: ApprovalTier::$tier, arguments: ArgumentContract::$args, scope: ScopeContract::$scope,
             executor: ExecutorBoundary::$executor,
             approval: ApprovalContract::PolicyAndOriginBoundPreparedRequest,
             verification: VerificationContract::IndependentTypedResult,
@@ -93,18 +109,49 @@ macro_rules! catalogue {
 }
 
 catalogue! {
-    SystemUname => ("system.uname", SystemReadKernelIdentity, Empty, FixedSystemObservation, FixedSandboxCommand, None, None, None, ExplicitOnly),
-    SystemOsIdentity => ("system.os.identity", SystemReadOsIdentity, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemOsIdentity), Some("system.os.identity"), Some("Read the operating-system identity."), DiagnosticTurn),
-    SystemUptime => ("system.uptime", SystemReadUptime, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemUptime), Some("system.uptime"), Some("Read the system uptime."), DiagnosticTurn),
-    SystemMemorySummary => ("system.memory.summary", SystemReadMemorySummary, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemMemorySummary), Some("system.memory.summary"), Some("Read a bounded memory summary."), DiagnosticTurn),
-    SystemStorageSummary => ("system.storage.summary", SystemReadStorageSummary, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemStorageSummary), Some("system.storage.summary"), Some("Read a bounded root-storage summary."), DiagnosticTurn),
-    SystemBatterySummary => ("system.battery.summary", SystemReadBatterySummary, Empty, FixedDisplayBattery, TypedReadOnlyProvider, None, None, None, ExplicitOnly),
-    SystemNetworkConnectivity => ("system.network.connectivity", SystemReadNetworkConnectivity, Empty, FixedNetworkState, TypedReadOnlyProvider, None, None, None, ExplicitOnly),
-    ProcessSelf => ("process.self", ProcessReadSelf, Empty, OwnProcess, TypedReadOnlyProvider, Some(ModelIntentKind::ProcessSelf), Some("process.self"), Some("Read the current Blossom process identity."), DiagnosticTurn),
-    ProcessList => ("process.list", ProcessReadList, Empty, BoundedProcessList, TypedReadOnlyProvider, Some(ModelIntentKind::ProcessList), Some("process.list"), Some("Propose reading a bounded process list."), DiagnosticTurn),
-    FilesReadContent => ("files.read.content", FilesReadContent, SelectedFile, HeldSelectedFile, DescriptorFileRead, None, None, None, ExplicitOnly),
-    FilesWriteCreate => ("files.write.create", FilesWriteCreate, WorkspaceCreate, HeldWorkspaceCreateOnly, DescriptorWorkspaceCreate, Some(ModelIntentKind::FilesWriteCreate), Some("files.write:create"), Some("Propose creating one bounded workspace file."), WorkspaceAgent),
-    ServicesReadStatus => ("services.read.status", ServicesReadStatus, SelectedService, AllowlistedService, FixedServiceQuery, None, None, None, ExplicitOnly),
+    SystemUname => ("system.uname", SystemReadKernelIdentity, Read, Empty, FixedSystemObservation, FixedSandboxCommand, None, None, None, ExplicitOnly),
+    SystemOsIdentity => ("system.os.identity", SystemReadOsIdentity, Read, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemOsIdentity), Some("system.os.identity"), Some("Read the operating-system identity."), DiagnosticTurn),
+    SystemUptime => ("system.uptime", SystemReadUptime, Read, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemUptime), Some("system.uptime"), Some("Read the system uptime."), DiagnosticTurn),
+    SystemMemorySummary => ("system.memory.summary", SystemReadMemorySummary, Read, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemMemorySummary), Some("system.memory.summary"), Some("Read a bounded memory summary."), DiagnosticTurn),
+    SystemStorageSummary => ("system.storage.summary", SystemReadStorageSummary, Read, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemStorageSummary), Some("system.storage.summary"), Some("Read a bounded root-storage summary."), DiagnosticTurn),
+    SystemBatterySummary => ("system.battery.summary", SystemReadBatterySummary, Read, Empty, FixedDisplayBattery, TypedReadOnlyProvider, None, None, None, ExplicitOnly),
+    SystemNetworkConnectivity => ("system.network.connectivity", SystemReadNetworkConnectivity, Read, Empty, FixedNetworkState, TypedReadOnlyProvider, None, None, None, ExplicitOnly),
+    ProcessSelf => ("process.self", ProcessReadSelf, Read, Empty, OwnProcess, TypedReadOnlyProvider, Some(ModelIntentKind::ProcessSelf), Some("process.self"), Some("Read the current Blossom process identity."), DiagnosticTurn),
+    ProcessList => ("process.list", ProcessReadList, Read, Empty, BoundedProcessList, TypedReadOnlyProvider, Some(ModelIntentKind::ProcessList), Some("process.list"), Some("Propose reading a bounded process list."), DiagnosticTurn),
+    FilesReadContent => ("files.read.content", FilesReadContent, Read, SelectedFile, HeldSelectedFile, DescriptorFileRead, None, None, None, ExplicitOnly),
+    FilesWriteCreate => ("files.write.create", FilesWriteCreate, Reversible, WorkspaceCreate, HeldWorkspaceCreateOnly, DescriptorWorkspaceCreate, Some(ModelIntentKind::FilesWriteCreate), Some("files.write:create"), Some("Propose creating one bounded workspace file."), WorkspaceAgent),
+    ServicesReadStatus => ("services.read.status", ServicesReadStatus, Read, SelectedService, AllowlistedService, FixedServiceQuery, None, None, None, ExplicitOnly),
+}
+
+/// Existing separate memory capabilities and reserved plan classifications.
+/// These entries do not add tools to TOOL_CATALOGUE or expose a desktop bridge.
+pub const AUXILIARY_TIERS: &[(&str, ApprovalTier)] = &[
+    ("memory.durable:create", ApprovalTier::Reversible),
+    ("memory.durable:edit", ApprovalTier::Reversible),
+    ("memory.durable:inspect", ApprovalTier::Read),
+    ("memory.durable:recall", ApprovalTier::Read),
+    ("memory.durable:delete", ApprovalTier::Authenticated),
+    ("memory.durable:export", ApprovalTier::Authenticated),
+    ("memory.durable:disable", ApprovalTier::Authenticated),
+    ("memory.durable:set_retention", ApprovalTier::Authenticated),
+    ("memory.durable:enable", ApprovalTier::Authenticated),
+    ("workspace.plan:move", ApprovalTier::Reversible),
+    ("workspace.plan:rename", ApprovalTier::Reversible),
+    ("workspace.plan:mkdir", ApprovalTier::Reversible),
+];
+
+pub fn approval_tier(capability: &str) -> ApprovalTier {
+    TOOL_CATALOGUE
+        .iter()
+        .find(|s| s.capability.as_str() == capability)
+        .map(|s| s.tier)
+        .or_else(|| {
+            AUXILIARY_TIERS
+                .iter()
+                .find(|(name, _)| *name == capability)
+                .map(|(_, tier)| *tier)
+        })
+        .unwrap_or_default()
 }
 
 pub fn tool_by_name(name: &str) -> Option<&'static ToolSpec> {
@@ -158,6 +205,42 @@ mod tests {
     use super::*;
     use crate::{ToolRequestWire, TurnIntentCatalogue, validate_provider_completion};
     use std::collections::HashSet;
+
+    #[test]
+    fn every_capability_has_a_reviewed_tier_and_unknown_is_authenticated() {
+        for spec in TOOL_CATALOGUE {
+            assert_eq!(approval_tier(spec.capability.as_str()), spec.tier);
+        }
+        for capability in [
+            Capability::MemoryDurableCreate,
+            Capability::MemoryDurableEdit,
+            Capability::MemoryDurableInspect,
+            Capability::MemoryDurableRecall,
+            Capability::MemoryDurableDelete,
+            Capability::MemoryDurableExport,
+            Capability::MemoryDurableDisable,
+            Capability::MemoryDurableSetRetention,
+            Capability::MemoryDurableEnable,
+        ] {
+            assert!(
+                AUXILIARY_TIERS
+                    .iter()
+                    .any(|(name, _)| *name == capability.as_str())
+            );
+        }
+        for name in [
+            "workspace.plan:move",
+            "workspace.plan:rename",
+            "workspace.plan:mkdir",
+        ] {
+            assert_eq!(approval_tier(name), ApprovalTier::Reversible);
+            assert!(tool_by_name(name).is_none());
+        }
+        assert_eq!(
+            approval_tier("unknown.capability"),
+            ApprovalTier::Authenticated
+        );
+    }
 
     #[test]
     fn registry_names_capabilities_and_model_aliases_are_unique() {

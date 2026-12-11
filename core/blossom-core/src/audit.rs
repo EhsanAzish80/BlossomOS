@@ -195,6 +195,11 @@ pub enum AuditEvent {
         source_bytes: usize,
         source_sha256: String,
     },
+    WorkspaceCreateUndone {
+        request_id: String,
+        succeeded: bool,
+        reason: Option<crate::workspace_create::WorkspaceUndoError>,
+    },
     WorkspaceCreateFinished {
         request_id: String,
         workspace_sha256: String,

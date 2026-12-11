@@ -112,7 +112,11 @@ fn cancellation_is_audited_and_never_executes() {
 
 #[test]
 fn cancellation_remains_audited_after_the_prompt_expires() {
-    let (outcome, calls, _, _) = run(true, ApprovalChoice::Cancel, [1_000, 31_001]);
+    let (outcome, calls, _, _) = run(
+        true,
+        ApprovalChoice::Cancel,
+        [1_000, 1_001 + blossom_cli::APPROVAL_TTL_MS],
+    );
     assert_eq!(outcome.exit_code, 2);
     assert_eq!(calls, 0);
     assert!(
@@ -126,7 +130,11 @@ fn cancellation_remains_audited_after_the_prompt_expires() {
 
 #[test]
 fn expired_approval_is_rejected_and_never_executes() {
-    let (outcome, calls, _, _) = run(true, ApprovalChoice::ApproveOnce, [1_000, 31_001]);
+    let (outcome, calls, _, _) = run(
+        true,
+        ApprovalChoice::ApproveOnce,
+        [1_000, 1_001 + blossom_cli::APPROVAL_TTL_MS],
+    );
     assert_eq!(outcome.exit_code, 3);
     assert_eq!(calls, 0);
     assert!(

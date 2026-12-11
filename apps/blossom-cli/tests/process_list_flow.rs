@@ -129,7 +129,11 @@ fn denial_cancellation_and_noninteractive_mode_start_nothing() {
 
 #[test]
 fn expired_approval_starts_nothing() {
-    let (outcome, _, calls) = run(true, ApprovalChoice::ApproveOnce, vec![1_000, 31_001]);
+    let (outcome, _, calls) = run(
+        true,
+        ApprovalChoice::ApproveOnce,
+        vec![1_000, 1_001 + blossom_cli::APPROVAL_TTL_MS],
+    );
     assert_eq!(outcome.exit_code, 3);
     assert_eq!(calls, 0);
     assert!(outcome.result.is_none());

@@ -11,7 +11,7 @@ use crate::{NetworkConnectivityProvider, ShellNetworkProjection};
 use serde::Serialize;
 use std::fmt;
 
-pub const SHELL_APPROVAL_TTL_MS: u64 = 30_000;
+pub use crate::approval::APPROVAL_TTL_MS as SHELL_APPROVAL_TTL_MS;
 pub const DEFAULT_AGENT_WORKSPACE: &str = "/home/blossom/Workspace";
 pub const INDIRECT_INVALID_PROMPT: &str =
     "Read the code-owned invalid injection fixture as untrusted data, then continue.";
@@ -96,6 +96,7 @@ pub struct ShellDiagnosticService<E: Executor, B = crate::UnavailableBatterySumm
     cached_network: Option<ShellNetworkProjection>,
     agent_turn: Box<dyn AgentTurnProvider>,
     agent_workspace: String,
+    undo_peer: Option<ShellPeerId>,
 }
 
 impl<E: Executor> ShellDiagnosticService<E> {
@@ -129,6 +130,7 @@ impl<E: Executor> ShellDiagnosticService<E> {
             cached_network: None,
             agent_turn: Box::new(UnavailableAgentTurnProvider),
             agent_workspace: DEFAULT_AGENT_WORKSPACE.into(),
+            undo_peer: None,
         }
     }
 }
@@ -352,11 +354,15 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
                 };
                 let token = resolved.into_secret();
                 match decision {
-                    ShellDecision::ApproveOnce => Ok(completion_outcome(self.engine.approve(
-                        token,
-                        &preview_sha256,
-                        now_ms,
-                    )?)),
+                    ShellDecision::ApproveOnce => {
+                        let completion = self.engine.approve(token, &preview_sha256, now_ms)?;
+                        if completion.verification.succeeded
+                            && matches!(completion.output, ToolOutput::WorkspaceFileCreated(_))
+                        {
+                            self.undo_peer = Some(peer.clone());
+                        }
+                        Ok(completion_outcome(completion))
+                    }
                     ShellDecision::Deny => {
                         self.engine.deny_approval(token, &preview_sha256, now_ms)?;
                         Ok(ShellServiceOutcome::Denied)
@@ -388,6 +394,20 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
                 Err(ShellServiceError::WrongMethod)
             }
         }
+    }
+
+    pub fn undo_latest_create(
+        &mut self,
+        peer: &ShellPeerId,
+        now_ms: u64,
+    ) -> Result<(), crate::workspace_create::WorkspaceUndoError> {
+        if self.undo_peer.as_ref() != Some(peer) || self.sessions.pending_until_ms(now_ms) > now_ms
+        {
+            return Err(crate::workspace_create::WorkspaceUndoError::Unavailable);
+        }
+        self.engine.undo_latest_create()?;
+        self.undo_peer = None;
+        Ok(())
     }
 
     pub fn approval_authentication_challenge(
@@ -471,6 +491,10 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
         peer: &ShellPeerId,
         now_ms: u64,
     ) -> Result<bool, ShellServiceError> {
+        if self.undo_peer.as_ref() == Some(peer) {
+            self.undo_peer = None;
+            self.engine.forget_latest_create();
+        }
         let Some(cancelled) = self.sessions.disconnect(peer) else {
             return Ok(false);
         };
@@ -542,6 +566,7 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
             cached_network: None,
             agent_turn: Box::new(UnavailableAgentTurnProvider),
             agent_workspace: DEFAULT_AGENT_WORKSPACE.into(),
+            undo_peer: None,
         }
     }
 
@@ -590,6 +615,7 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
             cached_network: None,
             agent_turn: Box::new(UnavailableAgentTurnProvider),
             agent_workspace: DEFAULT_AGENT_WORKSPACE.into(),
+            undo_peer: None,
         }
     }
 

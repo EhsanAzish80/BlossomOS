@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write};
 
-pub const MEMORY_APPROVAL_TTL_MS: u64 = 30_000;
+pub use crate::approval::APPROVAL_TTL_MS as MEMORY_APPROVAL_TTL_MS;
 pub const MAX_RECALL_RECORDS: usize = 8;
 pub const MAX_RECALL_BYTES: usize = 4 * 1024;
 
@@ -793,7 +793,7 @@ mod tests {
                 &request,
                 &preview.preview_sha256,
                 MemoryDecision::ApproveOnce,
-                31_001
+                1_001 + MEMORY_APPROVAL_TTL_MS
             ),
             Err(MemoryServiceError::ApprovalExpired)
         );

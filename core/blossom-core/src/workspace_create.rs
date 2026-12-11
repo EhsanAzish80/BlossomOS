@@ -251,7 +251,30 @@ impl fmt::Display for WorkspaceCreateError {
 
 impl std::error::Error for WorkspaceCreateError {}
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum WorkspaceUndoError {
+    Unavailable,
+    Changed,
+    WorkspaceChanged,
+    Io,
+    RecoveryRequired,
+}
+impl fmt::Display for WorkspaceUndoError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Unavailable => "No create is available to undo in this session.",
+            Self::Changed => "Undo refused: the created file was changed or replaced.",
+            Self::WorkspaceChanged => "Undo refused: the workspace or destination folder changed.",
+            Self::Io => "Undo could not safely access the file. Nothing was forced.",
+            Self::RecoveryRequired => "Undo stopped: a file is preserved under .blossom-undo-* in its destination folder; the original name was not overwritten.",
+        })
+    }
+}
+
 pub trait WorkspaceCreateProvider {
+    fn undo_created_file(&mut self, _: &WorkspaceFileCreated) -> Result<(), WorkspaceUndoError> {
+        Err(WorkspaceUndoError::Unavailable)
+    }
     fn selection(&self) -> &WorkspaceCreateSelection;
     fn create_selected_file(
         &mut self,
@@ -338,6 +361,8 @@ pub struct AtomicWorkspaceFileCreator {
     selection: WorkspaceCreateSelection,
     root: std::fs::File,
     parent: std::fs::File,
+    created_file: Option<std::fs::File>,
+    created_metadata: Option<Box<std::fs::Metadata>>,
 }
 
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
@@ -451,6 +476,8 @@ impl AtomicWorkspaceFileCreator {
             selection,
             root,
             parent,
+            created_file: None,
+            created_metadata: None,
         })
     }
 
@@ -530,6 +557,8 @@ impl AtomicWorkspaceFileCreator {
         } else {
             WorkspaceCreateState::PublishedDurabilityUncertain
         };
+        self.created_metadata = temp.metadata().ok().map(Box::new);
+        self.created_file = Some(temp);
         Ok(WorkspaceFileCreated {
             workspace_root: expected.workspace_root.clone(),
             relative_destination: expected.relative_destination.clone(),
@@ -547,6 +576,149 @@ impl AtomicWorkspaceFileCreator {
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 impl WorkspaceCreateProvider for AtomicWorkspaceFileCreator {
+    fn undo_created_file(
+        &mut self,
+        receipt: &WorkspaceFileCreated,
+    ) -> Result<(), WorkspaceUndoError> {
+        use nix::fcntl::{OFlag, OpenHow, RenameFlags, ResolveFlag, open, openat2, renameat2};
+        use nix::sys::stat::Mode;
+        use nix::unistd::{UnlinkatFlags, fsync, unlinkat};
+        use std::io::{Read, Seek, SeekFrom};
+        use std::os::unix::fs::MetadataExt;
+        let changed = WorkspaceUndoError::Changed;
+        let io = WorkspaceUndoError::Io;
+        let original = self
+            .created_metadata
+            .as_ref()
+            .ok_or(WorkspaceUndoError::Unavailable)?;
+        let file = self
+            .created_file
+            .as_mut()
+            .ok_or(WorkspaceUndoError::Unavailable)?;
+        let how = OpenHow::new()
+            .flags(OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC)
+            .resolve(
+                ResolveFlag::RESOLVE_BENEATH
+                    | ResolveFlag::RESOLVE_NO_SYMLINKS
+                    | ResolveFlag::RESOLVE_NO_MAGICLINKS,
+            );
+        let slash = open(
+            "/",
+            OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC,
+            Mode::empty(),
+        )
+        .map_err(|_| io)?;
+        let root = std::fs::File::from(
+            openat2(
+                &slash,
+                self.selection.workspace_root.trim_start_matches('/'),
+                how,
+            )
+            .map_err(|_| WorkspaceUndoError::WorkspaceChanged)?,
+        );
+        if directory_identity(&root).ok().as_ref() != Some(&receipt.root_identity) {
+            return Err(WorkspaceUndoError::WorkspaceChanged);
+        }
+        let (parent_path, name) = self
+            .selection
+            .relative_destination
+            .rsplit_once('/')
+            .unwrap_or((".", &self.selection.relative_destination));
+        let parent = std::fs::File::from(
+            openat2(&root, parent_path, how).map_err(|_| WorkspaceUndoError::WorkspaceChanged)?,
+        );
+        if directory_identity(&parent).ok().as_ref() != Some(&receipt.parent_identity) {
+            return Err(WorkspaceUndoError::WorkspaceChanged);
+        }
+        let same = |m: &std::fs::Metadata| {
+            m.is_file()
+                && m.nlink() == 1
+                && m.dev() == receipt.created_device
+                && m.ino() == receipt.created_inode
+                && m.len() == receipt.source_bytes as u64
+                && m.mtime() == original.mtime()
+                && m.mtime_nsec() == original.mtime_nsec()
+        };
+        let read_matches = |f: &mut std::fs::File| -> Result<bool, WorkspaceUndoError> {
+            let before = f.metadata().map_err(|_| io)?;
+            f.seek(SeekFrom::Start(0)).map_err(|_| io)?;
+            let mut bytes = Vec::new();
+            Read::by_ref(f)
+                .take((MAX_FILE_CONTENT_BYTES + 1) as u64)
+                .read_to_end(&mut bytes)
+                .map_err(|_| io)?;
+            let after = f.metadata().map_err(|_| io)?;
+            Ok(same(&before)
+                && same(&after)
+                && before.ctime() == after.ctime()
+                && before.ctime_nsec() == after.ctime_nsec()
+                && digest(&bytes) == receipt.source_sha256)
+        };
+        if !read_matches(file)?
+            || file.metadata().map_err(|_| io)?.ctime() != original.ctime()
+            || file.metadata().map_err(|_| io)?.ctime_nsec() != original.ctime_nsec()
+        {
+            return Err(changed);
+        }
+        let file_how = OpenHow::new()
+            .flags(OFlag::O_RDONLY | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC)
+            .resolve(
+                ResolveFlag::RESOLVE_BENEATH
+                    | ResolveFlag::RESOLVE_NO_SYMLINKS
+                    | ResolveFlag::RESOLVE_NO_MAGICLINKS,
+            );
+        let named = std::fs::File::from(openat2(&parent, name, file_how).map_err(|_| changed)?);
+        if !same(&named.metadata().map_err(|_| io)?) {
+            return Err(changed);
+        }
+        let mut random = [0u8; 16];
+        getrandom::fill(&mut random).map_err(|_| io)?;
+        let stage = format!(
+            ".blossom-undo-{}",
+            random
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        );
+        // Never unlink the caller-visible path after a check: isolate first,
+        // then revalidate the moved entry and retained inode before deletion.
+        renameat2(
+            &parent,
+            name,
+            &parent,
+            stage.as_str(),
+            RenameFlags::RENAME_NOREPLACE,
+        )
+        .map_err(|_| io)?;
+        let verified = (|| {
+            let staged = std::fs::File::from(
+                openat2(&parent, stage.as_str(), file_how).map_err(|_| changed)?,
+            );
+            if !same(&staged.metadata().map_err(|_| io)?) || !read_matches(file)? {
+                return Err(changed);
+            }
+            unlinkat(&parent, stage.as_str(), UnlinkatFlags::NoRemoveDir).map_err(|_| io)
+        })();
+        if let Err(error) = verified {
+            if renameat2(
+                &parent,
+                stage.as_str(),
+                &parent,
+                name,
+                RenameFlags::RENAME_NOREPLACE,
+            )
+            .is_err()
+            {
+                return Err(WorkspaceUndoError::RecoveryRequired);
+            }
+            return Err(error);
+        }
+        let _ = fsync(&parent);
+        self.created_file = None;
+        self.created_metadata = None;
+        Ok(())
+    }
+
     fn selection(&self) -> &WorkspaceCreateSelection {
         &self.selection
     }

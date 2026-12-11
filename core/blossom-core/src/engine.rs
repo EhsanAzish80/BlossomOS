@@ -69,6 +69,11 @@ pub struct BlossomEngine<
     battery_summary: B,
     network_connectivity: Box<dyn NetworkConnectivityProvider + Send>,
     audit: AuditLog,
+    last_create: Option<(
+        crate::RequestId,
+        crate::AtomicWorkspaceFileCreator,
+        WorkspaceFileCreated,
+    )>,
 }
 
 impl<E: Executor>
@@ -98,6 +103,7 @@ impl<E: Executor>
             battery_summary: UnavailableBatterySummaryProvider,
             network_connectivity: Box::new(UnavailableNetworkConnectivityProvider),
             audit: AuditLog::default(),
+            last_create: None,
         }
     }
 }
@@ -126,6 +132,7 @@ impl<E: Executor, O: OsIdentityProvider>
             battery_summary: UnavailableBatterySummaryProvider,
             network_connectivity: Box::new(UnavailableNetworkConnectivityProvider),
             audit: AuditLog::default(),
+            last_create: None,
         }
     }
 }
@@ -154,6 +161,7 @@ impl<E: Executor, U: UptimeProvider>
             battery_summary: UnavailableBatterySummaryProvider,
             network_connectivity: Box::new(UnavailableNetworkConnectivityProvider),
             audit: AuditLog::default(),
+            last_create: None,
         }
     }
 }
@@ -182,6 +190,7 @@ impl<E: Executor, M: MemorySummaryProvider>
             battery_summary: UnavailableBatterySummaryProvider,
             network_connectivity: Box::new(UnavailableNetworkConnectivityProvider),
             audit: AuditLog::default(),
+            last_create: None,
         }
     }
 }
@@ -216,6 +225,7 @@ impl<E: Executor, S: StorageSummaryProvider>
             battery_summary: UnavailableBatterySummaryProvider,
             network_connectivity: Box::new(UnavailableNetworkConnectivityProvider),
             audit: AuditLog::default(),
+            last_create: None,
         }
     }
 }
@@ -252,6 +262,7 @@ impl<E: Executor, P: ProcessSelfProvider>
             battery_summary: UnavailableBatterySummaryProvider,
             network_connectivity: Box::new(UnavailableNetworkConnectivityProvider),
             audit: AuditLog::default(),
+            last_create: None,
         }
     }
 }
@@ -288,6 +299,7 @@ impl<E: Executor, L: ProcessListProvider>
             battery_summary: UnavailableBatterySummaryProvider,
             network_connectivity: Box::new(UnavailableNetworkConnectivityProvider),
             audit: AuditLog::default(),
+            last_create: None,
         }
     }
 }
@@ -325,6 +337,7 @@ impl<E: Executor, V: ServiceStatusProvider>
             battery_summary: UnavailableBatterySummaryProvider,
             network_connectivity: Box::new(UnavailableNetworkConnectivityProvider),
             audit: AuditLog::default(),
+            last_create: None,
         }
     }
 }
@@ -363,6 +376,7 @@ impl<E: Executor, B: BatterySummaryProvider>
             battery_summary,
             network_connectivity: Box::new(UnavailableNetworkConnectivityProvider),
             audit: AuditLog::default(),
+            last_create: None,
         }
     }
 }
@@ -601,6 +615,28 @@ impl<
         });
     }
 
+    pub fn forget_latest_create(&mut self) {
+        self.last_create = None;
+    }
+
+    pub fn undo_latest_create(
+        &mut self,
+    ) -> Result<(), crate::workspace_create::WorkspaceUndoError> {
+        let Some((id, provider, receipt)) = self.last_create.as_mut() else {
+            return Err(crate::workspace_create::WorkspaceUndoError::Unavailable);
+        };
+        let result = provider.undo_created_file(receipt);
+        self.audit.append(AuditEvent::WorkspaceCreateUndone {
+            request_id: id.as_str().into(),
+            succeeded: result.is_ok(),
+            reason: result.as_ref().err().copied(),
+        });
+        if result.is_ok() {
+            self.last_create = None;
+        }
+        result
+    }
+
     fn execute(
         &mut self,
         prepared: PreparedToolRequest,
@@ -639,7 +675,14 @@ impl<
             },
             crate::capability_catalogue::ToolKind::FilesWriteCreate => match authority {
                 PreparedAuthority::WorkspaceCreate(mut provider) => {
-                    self.execute_workspace_create_with(request, &mut provider)
+                    let id = request.request_id().clone();
+                    let completion = self.execute_workspace_create_with(request, &mut provider)?;
+                    if completion.verification.succeeded
+                        && let ToolOutput::WorkspaceFileCreated(result) = &completion.output
+                    {
+                        self.last_create = Some((id, provider, (**result).clone()));
+                    }
+                    Ok(completion)
                 }
                 _ => unreachable!("prepared workspace create must retain workspace authority"),
             },

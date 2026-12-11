@@ -18,7 +18,7 @@ use blossom_core::{
 };
 use std::fmt::Write as _;
 
-pub const APPROVAL_TTL_MS: u64 = 30_000;
+pub use blossom_core::approval::APPROVAL_TTL_MS;
 
 macro_rules! prepare_cli_json {
     ($engine:expr, $json:expr, $workspace:expr) => {{
@@ -1209,6 +1209,11 @@ fn describe_event(event: &AuditEvent) -> String {
         } => format!(
             "request {request_id} started workspace create root_sha256={workspace_sha256}, destination_sha256={destination_sha256}, root={root_device}:{root_inode}, parent={parent_device}:{parent_inode}, bytes={source_bytes}, content_sha256={source_sha256}"
         ),
+        AuditEvent::WorkspaceCreateUndone {
+            request_id,
+            succeeded,
+            reason,
+        } => format!("request {request_id} undo succeeded={succeeded} reason={reason:?}"),
         AuditEvent::WorkspaceCreateFinished {
             request_id,
             workspace_sha256,

@@ -1,3 +1,5 @@
+pub const APPROVAL_TTL_MS: u64 = 60_000;
+
 use serde::Serialize;
 use std::fmt;
 

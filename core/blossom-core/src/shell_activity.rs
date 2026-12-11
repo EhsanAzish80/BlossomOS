@@ -284,6 +284,19 @@ fn project_event(
             ShellActivityKind::Request,
             ShellActivityCategory::PublicationStarted,
         ),
+        AuditEvent::WorkspaceCreateUndone {
+            request_id,
+            succeeded,
+            ..
+        } => (
+            request_id,
+            ShellActivityKind::Effect,
+            if *succeeded {
+                ShellActivityCategory::ExecutionFinished
+            } else {
+                ShellActivityCategory::ExecutionFailed
+            },
+        ),
         AuditEvent::WorkspaceCreateFinished { request_id, .. } => (
             request_id,
             ShellActivityKind::Effect,
@@ -394,6 +407,22 @@ mod tests {
             },
         });
         audit
+    }
+
+    #[test]
+    fn undo_success_and_refusal_remain_projectable() {
+        let mut audit = AuditLog::default();
+        for succeeded in [true, false] {
+            audit.append(AuditEvent::WorkspaceCreateUndone {
+                request_id: "undo-projection".into(),
+                succeeded,
+                reason: (!succeeded)
+                    .then_some(crate::workspace_create::WorkspaceUndoError::Changed),
+            });
+        }
+        let rows = project_shell_activity(&audit, None, 64).unwrap();
+        assert_eq!(rows[0].category, ShellActivityCategory::ExecutionFinished);
+        assert_eq!(rows[1].category, ShellActivityCategory::ExecutionFailed);
     }
 
     #[test]
