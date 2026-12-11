@@ -123,21 +123,13 @@ public slots:
     bool ReviewPackageInstall1(const QString &name) {
         static const QRegularExpression safe(QStringLiteral("\\A[a-z0-9][a-z0-9@+_.-]{0,63}\\z"));
         if (!safe.match(name).hasMatch()) { qWarning() << "Package review identifier refused"; return false; }
-        const QString path = QStringLiteral("/usr/lib/blossom-os/blossom-app-installer");
-        const QFileInfo target(path);
-        const uint rootInThisNamespace = QFileInfo(QStringLiteral("/usr")).ownerId();
-        if (!target.isFile() || target.isSymLink() || target.ownerId() != rootInThisNamespace || !target.isExecutable() ||
-            target.permissions().testFlag(QFileDevice::WriteGroup) || target.permissions().testFlag(QFileDevice::WriteOther)) { qWarning() << "Package review executable failed ownership/mode check" << target.ownerId() << target.permissions(); return false; }
-        QProcess job;
-        job.start(QStringLiteral("/usr/bin/systemd-run"), {
-            QStringLiteral("--user"), QStringLiteral("--collect"), QStringLiteral("--quiet"),
-            QStringLiteral("--property=Type=exec"), QStringLiteral("--property=ExitType=cgroup"),
-            QStringLiteral("--property=Slice=app-graphical.slice"),
-            QStringLiteral("--unit=app-blossom-package-installer@") + QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".service"),
-            QStringLiteral("--"), path, name});
-        const bool ok = job.waitForFinished(4000) && job.exitStatus() == QProcess::NormalExit && job.exitCode() == 0;
-        if (!ok) qWarning().noquote() << "Package review launch failed:" << job.errorString() << job.readAllStandardError().left(1024);
-        return ok;
+        return launchPackageReview({name});
+    }
+
+    bool ReviewSoftwareRequest1(const QString &query) {
+        static const QRegularExpression safe(QStringLiteral("\\A[\\p{L}\\p{N} @+_.?'-]{1,256}\\z"));
+        if (query.trimmed().isEmpty() || query.toUtf8().size() > 256 || query.startsWith(QLatin1Char('-')) || !safe.match(query).hasMatch()) return false;
+        return launchPackageReview({QStringLiteral("--request"), query});
     }
 
     bool Launch1(const QString &action) {
@@ -231,6 +223,26 @@ signals:
     void ClockPreferencesChanged1();
 
 private:
+    bool launchPackageReview(const QStringList &request) {
+        const QString path = QStringLiteral("/usr/lib/blossom-os/blossom-app-installer");
+        const QFileInfo target(path);
+        const uint rootInThisNamespace = QFileInfo(QStringLiteral("/usr")).ownerId();
+        if (!target.isFile() || target.isSymLink() || target.ownerId() != rootInThisNamespace || !target.isExecutable() ||
+            target.permissions().testFlag(QFileDevice::WriteGroup) || target.permissions().testFlag(QFileDevice::WriteOther)) { qWarning() << "Package review executable failed ownership/mode check" << target.ownerId() << target.permissions(); return false; }
+        QProcess job;
+        QStringList arguments = {
+            QStringLiteral("--user"), QStringLiteral("--collect"), QStringLiteral("--quiet"),
+            QStringLiteral("--property=Type=exec"), QStringLiteral("--property=ExitType=cgroup"),
+            QStringLiteral("--property=Slice=app-graphical.slice"),
+            QStringLiteral("--unit=app-blossom-package-installer@") + QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".service"),
+            QStringLiteral("--"), path};
+        arguments.append(request);
+        job.start(QStringLiteral("/usr/bin/systemd-run"), arguments);
+        const bool ok = job.waitForFinished(4000) && job.exitStatus() == QProcess::NormalExit && job.exitCode() == 0;
+        if (!ok) qWarning().noquote() << "Package review launch failed:" << job.errorString() << job.readAllStandardError().left(1024);
+        return ok;
+    }
+
     static QString clockPreferencesPath() {
         const QString base = qEnvironmentVariable("STATE_DIRECTORY");
         return base.isEmpty() ? QString() : base + QStringLiteral("/clock-preferences.json");

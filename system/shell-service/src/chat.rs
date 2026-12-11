@@ -159,6 +159,7 @@ pub enum DirectInstall {
     NoMatch,
     Invalid,
     Package(String),
+    Search(String),
 }
 pub fn direct_install(prompt: &str) -> DirectInstall {
     let value = prompt.trim();
@@ -173,15 +174,22 @@ pub fn direct_install(prompt: &str) -> DirectInstall {
         return DirectInstall::NoMatch;
     }
     let name = rest.trim();
-    if name == "install"
-        || name.is_empty()
-        || name.len() > 64
-        || !name.as_bytes()[0].is_ascii_lowercase() && !name.as_bytes()[0].is_ascii_digit()
+    if name.is_empty()
+        || name.len() > 256
+        || name.starts_with('-')
+        || !name
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == ' ' || "@+_.?'-".contains(c))
+    {
+        return DirectInstall::Invalid;
+    }
+    if name.len() > 64
         || !name
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"@+_.-".contains(&b))
+        || !name.as_bytes()[0].is_ascii_alphanumeric()
     {
-        return DirectInstall::Invalid;
+        return DirectInstall::Search(name.into());
     }
     DirectInstall::Package(name.into())
 }
@@ -201,14 +209,18 @@ mod install_tests {
         for x in [
             "install",
             "install --yes",
-            "install Chromium",
             "install chromium; reboot",
             "install chromium && reboot",
             "install /tmp/x",
             "install https://x",
-            "install two names",
         ] {
             assert_eq!(direct_install(x), DirectInstall::Invalid, "{x}");
+        }
+        for query in ["Chromium", "a calculator for me", "two names"] {
+            assert_eq!(
+                direct_install(&format!("install {query}")),
+                DirectInstall::Search(query.into())
+            );
         }
         assert_eq!(
             direct_install("How do I install Chromium?"),

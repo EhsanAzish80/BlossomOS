@@ -14,6 +14,7 @@ class BlossomBroker final : public QObject {
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString state READ state NOTIFY stateChanged FINAL)
+    Q_PROPERTY(QString installQuery READ installQuery NOTIFY installPackageChanged FINAL)
     Q_PROPERTY(QString installPackage READ installPackage NOTIFY installPackageChanged FINAL)
     Q_PROPERTY(QString chatReply READ chatReply NOTIFY chatReplyChanged FINAL)
     Q_PROPERTY(QVariantMap preview READ preview NOTIFY previewChanged FINAL)
@@ -55,6 +56,7 @@ public:
     [[nodiscard]] QString chatReply() const { return m_chatReply; }
     Q_INVOKABLE void askBlossom(const QString &prompt);
     Q_INVOKABLE void clearChat();
+    [[nodiscard]] QString installQuery() const { return m_installQuery; }
     [[nodiscard]] QString installPackage() const { return m_installPackage; }
     Q_INVOKABLE void reviewPackageInstall();
     Q_INVOKABLE void requestAgentTurn(const QString &prompt);
@@ -144,6 +146,7 @@ private:
 
     QString m_chatReply;
     QString m_installPackage;
+    QString m_installQuery;
     QJsonArray m_chatHistory;
     quint64 m_chatEpoch = 0;
     QString m_state = QStringLiteral("idle");

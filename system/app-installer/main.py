@@ -12,6 +12,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, Gio, GLib, Gtk
 from install_plan import Refused, package_name
 from root_backend import Backend, BackendError
+from software_suggestions import arguments, discover, model_advice
 
 
 class Installer(Adw.Application):
@@ -21,6 +22,8 @@ class Installer(Adw.Application):
         self.plan = None
         self.busy = False
         self.started = False
+        self.completed = False
+        self.search_generation = 0
         self.cancel = None
         self.connect('activate', self.activate)
         self.connect('command-line', self.command_line)
@@ -34,22 +37,27 @@ class Installer(Adw.Application):
         self.window.set_content(content)
         content.append(Gtk.Label(label='Install an app', xalign=0, css_classes=['title-1']))
         content.append(Gtk.Label(label='Experimental preview · official repository packages only', xalign=0, wrap=True))
-        self.entry = Gtk.Entry(placeholder_text='Package name, such as chromium', max_length=96, text=self.initial)
-        self.entry.update_property([Gtk.AccessibleProperty.LABEL], ['Package name'])
+        self.entry = Gtk.Entry(placeholder_text='An app, such as calculator, or a package name', max_length=256, text=self.initial)
+        self.entry.update_property([Gtk.AccessibleProperty.LABEL], ['App or package name'])
         self.entry.connect('activate', lambda *_: self.prepare())
         self.entry.connect('changed', lambda *_: self.invalidate())
         content.append(self.entry)
         self.status = Gtk.Label(label='Review the packages before installing. Your administrator password is checked by Linux, not Blossom.', wrap=True, xalign=0, selectable=True)
         content.append(self.status)
+        self.choices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.choice_scroll = Gtk.ScrolledWindow(min_content_height=200, max_content_height=260, propagate_natural_height=True, visible=False, child=self.choices)
+        content.append(self.choice_scroll)
+        self.advice = Gtk.Label(wrap=True, xalign=0, selectable=True, visible=False)
+        content.append(self.advice)
         self.review = Gtk.TextView(editable=False, cursor_visible=False, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR)
         self.review.update_property([Gtk.AccessibleProperty.LABEL], ['Complete package installation preview'])
-        scroll = Gtk.ScrolledWindow(vexpand=True, min_content_height=200, child=self.review)
-        content.append(scroll)
-        content.append(Gtk.Label(label='Installation is system-wide. Signed packages can run administrator installation scripts. Nothing is sent to an AI model.', wrap=True, xalign=0))
+        self.preview_scroll = Gtk.ScrolledWindow(vexpand=True, min_content_height=200, child=self.review, visible=False)
+        content.append(self.preview_scroll)
+        content.append(Gtk.Label(label='Installation is system-wide. Signed packages can run administrator installation scripts. Only your app request and the displayed public package metadata may be sent to the local model for suggestions. The model cannot install anything.', wrap=True, xalign=0))
         buttons = Gtk.Box(spacing=12)
-        self.review_button = Gtk.Button(label='Review installation')
+        self.review_button = Gtk.Button(label='Find apps')
         self.review_button.connect('clicked', lambda *_: self.prepare())
-        self.install_button = Gtk.Button(label='Install', sensitive=False, css_classes=['suggested-action'])
+        self.install_button = Gtk.Button(label='Install', sensitive=False, visible=False, css_classes=['suggested-action'])
         self.install_button.connect('clicked', lambda *_: self.install())
         self.cancel_button = Gtk.Button(label='Cancel')
         self.cancel_button.connect('clicked', lambda *_: self.cancel_or_close())
@@ -63,10 +71,8 @@ class Installer(Adw.Application):
 
     def command_line(self, _app, command):
         args = command.get_arguments()[1:]
-        if len(args) > 1:
-            return 2
         try:
-            requested = package_name(args[0]) if args else ''
+            requested = arguments(args)
         except Refused:
             return 2
         self.activate(self)
@@ -80,9 +86,20 @@ class Installer(Adw.Application):
 
     def invalidate(self):
         if not self.busy:
-            if self.plan is not None and hasattr(self.plan, "abort"):
+            if not self.completed and self.plan is not None and hasattr(self.plan, "abort"):
                 self.plan.abort()
+            self.search_generation += 1
+            self.completed = False
+            self.cancel_button.set_label('Cancel')
+            self.entry.set_sensitive(True)
+            self.review_button.set_sensitive(True)
+            self.review_button.set_visible(True)
             self.plan = None
+            self.clear_choices()
+            self.choice_scroll.set_visible(False)
+            self.preview_scroll.set_visible(False)
+            self.install_button.set_visible(False)
+            self.advice.set_visible(False)
             self.install_button.set_sensitive(False)
             self.review.get_buffer().set_text('')
             self.open_button.set_visible(False)
@@ -119,20 +136,68 @@ class Installer(Adw.Application):
             done(result)
         return GLib.SOURCE_REMOVE
 
+    def clear_choices(self):
+        child = self.choices.get_first_child()
+        while child:
+            following = child.get_next_sibling()
+            self.choices.remove(child)
+            child = following
+
     def prepare(self):
         if self.busy:
             return
-        self.started = False
-        try:
-            name = package_name(self.entry.get_text())
-        except Refused as error:
-            self.status.set_text(str(error)); return
+        query = self.entry.get_text()
         self.invalidate()
-        self.status.set_text('Checking the official repositories and required packages…')
+        self.started = False
+        self.status.set_text('Looking for matching apps in the local official repository catalogue…')
+        self.worker(lambda _backend: discover(query), lambda choices: self.show_choices(query, choices))
+
+    def show_choices(self, query, choices):
+        if not choices:
+            self.status.set_text('No matching app was found in the official repositories. Try a shorter app name, such as calculator. Nothing was installed.')
+            return
+        exact = next((c for c in choices if c.name == query.strip() and not c.installed), None)
+        if exact:
+            self.prepare_exact(exact.name)
+            return
+        self.choice_scroll.set_visible(True)
+        self.status.set_text('Choose an app below to review its exact packages and dependencies. Nothing has been installed.')
+        for choice in choices:
+            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            row.append(Gtk.Label(label=f'{choice.name} · {choice.repository} · {choice.version}', xalign=0, wrap=True, selectable=True))
+            row.append(Gtk.Label(label=choice.description, xalign=0, wrap=True))
+            button = Gtk.Button(label='Already installed' if choice.installed else 'Review ' + choice.name, sensitive=not choice.installed)
+            button.connect('clicked', lambda _b, name=choice.name: self.prepare_exact(name))
+            row.append(button)
+            self.choices.append(row)
+        generation = self.search_generation
+        self.advice.set_text('Local model suggestion is optional. You can choose an app now.')
+        self.advice.set_visible(True)
+        def advise():
+            try:
+                message = model_advice(query, choices)
+            except Exception:
+                message = None
+            GLib.idle_add(self.show_advice, generation, message)
+        threading.Thread(target=advise, daemon=True).start()
+
+    def show_advice(self, generation, message):
+        if generation == self.search_generation and not self.busy and not self.completed and self.plan is None:
+            self.advice.set_text('Local model suggestion: ' + message if message else 'Choose from the verified repository matches above. No model recommendation is available.')
+        return GLib.SOURCE_REMOVE
+
+    def prepare_exact(self, name):
+        if self.busy:
+            return
+        name = package_name(name)
+        self.invalidate()
+        self.status.set_text('Checking the selected app and its complete package plan…')
         self.worker(lambda backend: backend.prepare(name), self.show_plan)
 
     def show_plan(self, plan):
         self.plan = plan
+        self.preview_scroll.set_visible(True)
+        self.install_button.set_visible(True)
         lines = [f'Install {plan.requested}', f'{len(plan.packages)} package(s)',
                  f'Download: {plan.download_bytes / 1024**2:.1f} MiB',
                  f'Installed package size: {plan.installed_bytes / 1024**2:.1f} MiB', '',
@@ -160,6 +225,12 @@ class Installer(Adw.Application):
         self.status.set_text(f'{self.plan.requested} is installed. The listed package versions were verified.')
         self.record('verified')
         self.started = False
+        self.completed = True
+        self.search_generation += 1
+        self.cancel_button.set_label('Done')
+        self.install_button.set_visible(False)
+        self.entry.set_sensitive(False)
+        self.review_button.set_visible(False)
         self.open_button.set_visible(self.desktop_app() is not None)
 
     def desktop_app(self):
@@ -205,7 +276,7 @@ class Installer(Adw.Application):
         if self.busy:
             self.cancel_or_close()
             return True
-        if self.plan is not None and hasattr(self.plan, "abort"):
+        if not self.completed and self.plan is not None and hasattr(self.plan, "abort"):
             self.plan.abort()
         return False
 
@@ -213,7 +284,5 @@ class Installer(Adw.Application):
 if __name__ == '__main__':
     if os.geteuid() == 0:
         raise SystemExit('Run this interface as a normal desktop user.')
-    if len(sys.argv) > 2:
-        raise SystemExit('Expected at most one package name.')
-    initial = package_name(sys.argv[1]) if len(sys.argv) == 2 else ''
+    initial = arguments(sys.argv[1:])
     raise SystemExit(Installer(initial).run(sys.argv))

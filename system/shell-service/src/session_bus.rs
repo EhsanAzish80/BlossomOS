@@ -645,10 +645,19 @@ impl ShellBusService {
                 return encode(&serde_json::json!({"status":"install_review", "package":package}))
                     .map_err(handler_error);
             }
-            crate::chat::DirectInstall::Invalid => return Err(zbus::fdo::Error::InvalidArgs(
-                "Use install followed by one exact package name; commands and options are refused"
-                    .into(),
-            )),
+            crate::chat::DirectInstall::Search(query) => {
+                if !(self.installer_check)() {
+                    return encode(&serde_json::json!({"status":"install_unavailable"}))
+                        .map_err(handler_error);
+                }
+                return encode(&serde_json::json!({"status":"install_search", "query":query}))
+                    .map_err(handler_error);
+            }
+            crate::chat::DirectInstall::Invalid => {
+                return Err(zbus::fdo::Error::InvalidArgs(
+                    "Describe an app after install; commands, paths and options are refused".into(),
+                ));
+            }
             crate::chat::DirectInstall::NoMatch => {}
         }
         match parse_obvious_workspace_create(&request.prompt) {
@@ -1761,6 +1770,19 @@ mod tests {
                 assert_eq!(model_calls.load(Ordering::SeqCst), 1);
                 assert_eq!(executions.load(Ordering::SeqCst), 0);
             }
+            let search = serde_json::to_vec(
+                &serde_json::json!({"version":1,"prompt":"install a calculator for me"}),
+            )
+            .unwrap();
+            let response: Vec<u8> = proxy.call("AskBlossom1", &(search,)).await.unwrap();
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&response).unwrap(),
+                serde_json::json!({"status":"install_search","query":"a calculator for me"})
+            );
+            assert_eq!(model_calls.load(Ordering::SeqCst), 1);
+            assert_eq!(executions.load(Ordering::SeqCst), 0);
+            let until: u64 = proxy.call("ReadApprovalPending1", &(1_u16,)).await.unwrap();
+            assert_eq!(until, 0);
             let create = serde_json::to_vec(
                 &serde_json::json!({"version":1,"prompt":"create notes.txt containing hi"}),
             )

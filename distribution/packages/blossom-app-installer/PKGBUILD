@@ -1,6 +1,6 @@
 pkgname=blossom-app-installer
 pkgver=0.1.0
-pkgrel=7
+pkgrel=8
 pkgdesc='Root-bound reviewed signed package installation'
 arch=('aarch64' 'x86_64')
 license=('Apache-2.0')
@@ -15,7 +15,7 @@ build() {
 package() {
   local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
   local native="$repo_root/system/app-installer"
-  for file in main.py install_plan.py bound_install.py root_backend.py root_service.py; do
+  for file in main.py software_suggestions.py install_plan.py bound_install.py root_backend.py root_service.py; do
     install -Dm644 "$native/$file" "$pkgdir/usr/share/blossom-os/app-installer/$file"
   done
   install -Dm755 "$srcdir/blossom-alpm-engine" "$pkgdir/usr/lib/blossom-os/blossom-alpm-engine"
