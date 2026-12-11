@@ -103,26 +103,25 @@ class TrustedApprovalQualificationTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("Type=simple", service)
         self.assertNotIn("After=graphical.target", service)
-        self.assertIn("After=greetd.service NetworkManager-wait-online.service", service)
+        self.assertIn("After=gdm.service NetworkManager-wait-online.service", service)
         self.assertNotIn("Wants=NetworkManager-wait-online.service blossom-shell-broker@1000.service", service)
         self.assertIn("BLOSSOM_ARM64_TRUSTED_APPROVAL_ACTIVATED", orchestrator)
         self.assertIn("systemd-cat", orchestrator)
         self.assertIn(">/dev/console", orchestrator)
 
-    def test_probe_image_has_session_autologin_but_physical_image_does_not(self):
+    def test_images_require_explicit_credentialed_overlay_login(self):
         arm_builder = (
             ROOT / "scripts/distribution/build_arm64_development_image.sh"
         ).read_text(encoding="utf-8")
         physical_builder = (
             ROOT / "scripts/distribution/build_physical_candidate.sh"
         ).read_text(encoding="utf-8")
-        physical_greetd = (
-            ROOT / "distribution/physical-rootfs/etc/greetd/config.toml"
+        physical_gdm = (
+            ROOT / "distribution/physical-rootfs/etc/gdm/custom.conf"
         ).read_text(encoding="utf-8")
-        self.assertIn("[initial_session]", arm_builder)
-        self.assertIn('user = "blossom"', arm_builder)
+        self.assertIn('cp -a "$repo/distribution/physical-rootfs/."', arm_builder)
         self.assertNotIn("[initial_session]", physical_builder)
-        self.assertNotIn("[initial_session]", physical_greetd)
+        self.assertIn("AutomaticLoginEnable=False", physical_gdm)
 
     def test_test_only_package_is_not_referenced_by_physical_builds(self):
         package_name = "blossom-trusted-approval-qualification"

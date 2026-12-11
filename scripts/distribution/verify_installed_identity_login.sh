@@ -12,8 +12,8 @@ user=$1
 }
 
 test "$(systemctl get-default)" = graphical.target
-systemctl is-enabled --quiet greetd.service
-systemctl is-active --quiet greetd.service
+systemctl is-enabled --quiet gdm.service
+systemctl is-active --quiet gdm.service
 test ! -e /etc/systemd/system/getty@tty1.service.d/autologin.conf
 test ! -e /etc/systemd/system/getty@tty1.service.d/override.conf
 
@@ -22,10 +22,9 @@ test "$owner" = "$user"
 getent passwd "$user" >/dev/null
 test "$(passwd -S "$user" | awk '{print $2}')" = P
 test "$(find /home -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)" = "$user"
-test -f "/home/$user/.config/hypr/hyprland.conf"
-test -f /usr/share/wayland-sessions/blossom.desktop
-grep -Fq 'Exec=/usr/bin/start-hyprland' /usr/share/wayland-sessions/blossom.desktop
+test -f /usr/share/wayland-sessions/gnome.desktop
+grep -Fq 'gnome-session' /usr/share/wayland-sessions/gnome.desktop
 loginctl show-user "$user" -p State --value | grep -Eq 'active|online'
-pgrep -u "$user" -x Hyprland >/dev/null
+pgrep -u "$user" -x gnome-shell >/dev/null
 
 echo "Installed identity and graphical-login runtime gate passed for $user."

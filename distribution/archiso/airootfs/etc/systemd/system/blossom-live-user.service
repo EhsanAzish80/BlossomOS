@@ -1,6 +1,6 @@
 [Unit]
 Description=Provision the Blossom OS live-session account
-Before=getty@tty1.service blossom-desktop-probe.service
+Before=gdm.service getty@tty1.service blossom-desktop-probe.service
 
 [Service]
 Type=oneshot

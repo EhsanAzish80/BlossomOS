@@ -1,7 +1,7 @@
 [Unit]
 Description=Blossom OS production-policy trusted approval qualification
 ConditionPathExists=/dev/virtio-ports/org.blossomos.qualification
-After=greetd.service NetworkManager-wait-online.service
+After=gdm.service NetworkManager-wait-online.service
 Wants=NetworkManager-wait-online.service
 
 [Service]

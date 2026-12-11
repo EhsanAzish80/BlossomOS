@@ -40,12 +40,6 @@ candidate_packages = read("distribution/archiso/packages.x86_64")
 vm_workflow = read(".github/workflows/phase11-vm-install-qualification.yml")
 shell_package = read("distribution/packages/blossom-shell/PKGBUILD")
 core_package = read("distribution/packages/blossom-core/PKGBUILD")
-shell_unit = read("system/shell/packaging/blossom-shell-ui.service")
-recovery_unit = read("system/shell/packaging/blossom-shell-recovery.service")
-recovery_command = read("system/shell/packaging/blossom-shell-recovery")
-live_hyprland = read("distribution/archiso/airootfs/home/blossom/.config/hypr/hyprland.conf")
-legacy_desktop = "'gnome-shell'" not in read("distribution/packages/blossom-shell/PKGBUILD")
-shell_qml = read("system/shell/qml/shell.qml") if legacy_desktop else ""
 broker_header = read("system/shell/client-plugin/blossombroker.h")
 broker_source = read("system/shell/client-plugin/blossombroker.cpp")
 installer_rule = read("distribution/archiso/airootfs/etc/polkit-1/rules.d/49-blossom-live-installer.rules")
@@ -54,8 +48,6 @@ graphical_installer = read("system/installer/main.cpp")
 graphical_backend = read("scripts/distribution/graphical_install_backend.py")
 graphical_observer = read("scripts/distribution/graphical_install_observe.py")
 install_context = read("scripts/distribution/physical_install_context.py")
-installed_greetd = read("distribution/physical-rootfs/etc/greetd/config.toml")
-installed_session = read("distribution/physical-rootfs/usr/share/wayland-sessions/blossom.desktop")
 installed_sudoers = read("distribution/physical-rootfs/etc/sudoers.d/10-blossom-wheel")
 desktop_probe = read("distribution/archiso/airootfs/usr/local/bin/blossom-desktop-probe")
 desktop_probe_unit = read("distribution/archiso/airootfs/etc/systemd/system/blossom-desktop-probe.service")
@@ -225,17 +217,16 @@ for required in (
     ': > "$rootfs/etc/machine-id"',
     'rm -f "$profile/airootfs/etc/systemd/system/blossom-evidence-install.service"',
 ):
-    if required not in candidate_builder:
+    if required not in candidate_builder and required not in candidate_packages:
         fail(f"physical candidate builder is incomplete: {required}")
 if 'useradd --root "$rootfs"' in candidate_builder or "getty-autologin.conf" in candidate_builder:
     fail("installed image must not contain a fixed account or console autologin")
-for required in ("greetd", "regreet", "graphical.target.wants/greetd.service"):
+installed_gdm = read("distribution/physical-rootfs/etc/gdm/custom.conf")
+if "AutomaticLoginEnable=False" not in installed_gdm:
+    fail("installed GDM must not autologin")
+for required in ("gdm.service", "blossom-gnome-integration", "blossom-gnome-desktop-defaults"):
     if required not in candidate_builder:
-        fail(f"installed graphical login is incomplete: {required}")
-if 'command = "Hyprland --config /etc/greetd/hyprland.conf"' not in installed_greetd:
-    fail("installed greetd session is not Wayland-hosted")
-if "Exec=/usr/bin/start-hyprland" not in installed_session:
-    fail("installed Blossom session bypasses the supported launcher")
+        fail("native image input missing: "+required)
 if installed_sudoers.strip() != "%wheel ALL=(ALL:ALL) ALL":
     fail("installed administrator role is not password-authenticated")
 for forbidden in ("systemctl enable",):
@@ -269,25 +260,16 @@ for required in (
 for required in (
     "Boot exact candidate and require the graphical desktop",
     "blossom.desktop-probe=1",
-    "BLOSSOM_DESKTOP_READY security=active broker=active desktop=active layers=4",
+    "BLOSSOM_DESKTOP_READY security=active broker=active desktop=active compositor=gnome",
     "-device virtio-vga",
     "archisosearchuuid=$uuid",
 ):
     if required not in candidate_workflow:
         fail(f"physical candidate graphical acceptance is incomplete: {required}")
-for required in (
-    "blossom-shell-ui.service",
-    "blossom-shell-broker@1000.service",
-    "hyprctl layers -j",
-    '"blossom-background"',
-    '"blossom-top-bar"',
-    '"blossom-dock"',
-    '"blossom-welcome"',
-    "blossom-desktop-shell.service",
-    "BLOSSOM_DESKTOP_FAILED",
-):
+for required in ("gdm.service", "gnome-shell", "blossom-shell-broker@1000.service",
+                 "/run/blossom-gnome-approval/unlocked", "BLOSSOM_DESKTOP_FAILED"):
     if required not in desktop_probe:
-        fail(f"physical candidate desktop probe is incomplete: {required}")
+        fail("native desktop readiness evidence missing: "+required)
 if "ExecCondition=/usr/bin/grep -qw blossom.desktop-probe=1 /proc/cmdline" not in desktop_probe_unit:
     fail("desktop probe must remain dormant outside explicit qualification boots")
 if "systemd.getty_auto=no" not in candidate_workflow:
@@ -301,17 +283,16 @@ for required in (
 ):
     if required not in live_user:
         fail(f"live-session account provisioning is incomplete: {required}")
-if "Before=getty@tty1.service blossom-desktop-probe.service" not in live_user_unit:
+if "Before=gdm.service getty@tty1.service blossom-desktop-probe.service" not in live_user_unit:
     fail("live-session account must be provisioned before autologin and qualification")
 if not live_user_link.is_symlink() or live_user_link.readlink() != Path("../blossom-live-user.service"):
     fail("live-session account provisioning is not enabled")
 for required in (
     "verify_physical_candidate_image.sh",
     "blossom-shell-service",
-    "blossom-shell-ui",
-    "blossom-start-session",
+    "blossom-gnome-client",
     'test -x "$root/$path"',
-    "Welcome to Blossom OS",
+    "GnomeApprovalCard",
 ):
     if required not in candidate_workflow and required not in candidate_image_verifier:
         fail(f"physical candidate image verification is incomplete: {required}")
@@ -323,11 +304,8 @@ for required in (
     '["/usr/lib/blossom-os/blossom-shell-service"]="0:0:755"',
     '["/usr/lib/blossom-os/blossom-model-gateway"]="0:0:755"',
     '["/usr/lib/blossom-os/blossom-privileged-helper"]="0:0:755"',
-    '["/usr/lib/blossom-os/blossom-shell-ui"]="0:0:755"',
     '["/usr/lib/blossom-os/blossom-desktop-launcher"]="0:0:755"',
     '["/usr/lib/blossom-os/blossom-installer"]="0:0:755"',
-    '["/usr/local/bin/blossom-shell-recovery"]="0:0:755"',
-    '["/usr/local/bin/blossom-start-session"]="0:0:755"',
     '["/usr/local/bin/blossom-desktop-probe"]="0:0:755"',
     '["/usr/local/libexec/blossom-provision-live-user"]="0:0:755"',
     '["/usr/local/bin/blossom-install-observe"]="0:0:755"',
@@ -362,63 +340,21 @@ for required in (
         fail(f"candidate builder does not use the repository-owned pacman configuration: {required}")
 if "syslinux" not in candidate_packages.splitlines():
     fail("candidate package list is missing syslinux required by the ArchISO memdisk hook")
-for required in ("adwaita-cursors", "foot", "noto-fonts", "noto-fonts-emoji"):
+for required in ("adwaita-cursors", "gnome-console", "noto-fonts", "noto-fonts-emoji"):
     if required not in candidate_packages.splitlines():
         fail(f"candidate package list is missing desktop dependency: {required}")
-if legacy_desktop:
-    for required in (
-        "client-build/blossom-shell-ui",
-        "/usr/lib/qt6/qml/Blossom/Shell",
-        "blossom-shell-ui.service",
-        "blossom-shell-recovery.service",
-        "/usr/local/bin/blossom-shell-recovery",
-    ):
-        if required not in shell_package:
-            fail(f"Blossom shell package omits installed desktop artifact: {required}")
-else:
-    for required in ("SecurityHost.qml", "ApprovalPanel.qml", "SecurityField.qml"):
-        if required not in shell_package:
-            fail(f"GNOME package omits trusted approval view: {required}")
-    if "gnome-shell" not in shell_package:
-        fail("GNOME package lacks its native session dependency")
+if "gnome-shell" not in shell_package:
+    fail("GNOME package lacks its native session dependency")
+if not (ROOT/"system/gnome/GnomeApprovalCard.qml").is_file():
+    fail("native approval card absent")
 for required in (
     "--package blossom-shell-service",
     "--features production-dbus-service",
 ):
     if required not in core_package:
         fail(f"Blossom core package builds an inactive shell broker: {required}")
-for required in (
-    "ExecStart=/usr/lib/blossom-os/blossom-shell-ui",
-    "Restart=on-failure",
-    "NoNewPrivileges=yes",
-    "OnFailure=blossom-shell-recovery.service",
-):
-    if required not in shell_unit:
-        fail(f"Blossom shell UI service is incomplete: {required}")
-for required in ("blossom-shell-recovery", "NoNewPrivileges=yes"):
-    if required not in recovery_unit:
-        fail(f"Blossom shell recovery service is incomplete: {required}")
-if "restart-shell" not in recovery_command:
-    fail("Blossom shell recovery command cannot restart the shell")
-session_command = read("system/shell/runtime/blossom-start-session")
-if "systemctl --user start blossom-shell-ui.service" not in session_command:
-    fail("desktop session does not start the concrete shell unit")
-if "start graphical-session.target" in session_command:
-    fail("desktop session attempts to manually start a protected systemd special target")
-for required in (
-    "XCURSOR_THEME,Adwaita",
-    "background_color = rgb(121015)",
-    "/usr/local/bin/blossom-start-session",
-):
-    if required not in live_hyprland:
-        fail(f"live desktop startup is incomplete: {required}")
-if legacy_desktop:
-    for required in ("Welcome to Blossom OS", "Install Blossom OS", "External disks are excluded"):
-        if required not in shell_qml:
-            fail(f"Blossom welcome surface is incomplete: {required}")
-else:
-    if not (ROOT / "system/gnome/GnomeHost.qml").is_file():
-        fail("GNOME Ask Blossom surface is absent")
+from check_gnome_security import main as check_native_security
+check_native_security()
 for required in ("liveEnvironment", "openTerminal", "openInstaller", "requestAgentTurn"):
     if required not in broker_header:
         fail(f"Blossom shell broker action is missing: {required}")

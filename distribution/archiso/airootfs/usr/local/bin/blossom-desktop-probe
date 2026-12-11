@@ -1,65 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
-marker_device=/dev/ttyS0
-if [[ -w $marker_device ]]; then
-  exec >"$marker_device" 2>&1
-fi
-
-deadline=$((SECONDS + 240))
-runtime=/run/user/1000
-
-user_systemctl() {
-  id -u blossom >/dev/null 2>&1 || return 1
-  runuser -u blossom -- env \
-    XDG_RUNTIME_DIR="$runtime" \
-    DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus" \
-    systemctl --user "$@"
-}
-
-desktop_layers_ready() {
-  local instance wayland layers
-  id -u blossom >/dev/null 2>&1 || return 1
-  instance=$(find "$runtime/hypr" -mindepth 1 -maxdepth 1 -type d -print -quit 2>/dev/null || true)
-  [[ -n $instance ]] || return 1
-  wayland=$(find "$runtime" -maxdepth 1 -type s -name 'wayland-*' -print -quit 2>/dev/null || true)
-  [[ -n $wayland ]] || return 1
-  layers=$(runuser -u blossom -- env \
-    XDG_RUNTIME_DIR="$runtime" \
-    WAYLAND_DISPLAY="$(basename "$wayland")" \
-    HYPRLAND_INSTANCE_SIGNATURE="$(basename "$instance")" \
-    hyprctl layers -j 2>/dev/null) || return 1
-  python3 -c '
-import json, sys
-outputs = json.load(sys.stdin)
-namespaces = set()
-for output in outputs.values():
-    for surfaces in output.get("levels", {}).values():
-        for surface in surfaces:
-            namespace = surface.get("namespace")
-            if namespace:
-                namespaces.add(namespace)
-required = {"blossom-background", "blossom-top-bar", "blossom-dock", "blossom-welcome"}
-raise SystemExit(0 if required <= namespaces else 1)
-' <<<"$layers"
-}
-
-while ((SECONDS < deadline)); do
-  if [[ $(id -u blossom 2>/dev/null || true) == 1000 ]] \
-      && user_systemctl is-active --quiet blossom-shell-ui.service \
-      && systemctl is-active --quiet blossom-shell-broker@1000.service \
-      && user_systemctl is-active --quiet blossom-desktop-shell.service \
-      && desktop_layers_ready; then
-    echo "BLOSSOM_DESKTOP_READY security=active broker=active desktop=active layers=4"
-    systemctl poweroff
+for _ in {1..90}; do
+  if systemctl is-active --quiet gdm.service \
+     && systemctl is-active --quiet blossom-gnome-approval-guard.service \
+     && systemctl is-active --quiet blossom-shell-broker@1000.service \
+     && pgrep -u blossom -x gnome-shell >/dev/null \
+     && [[ -f /run/blossom-gnome-approval/unlocked ]]; then
+    echo "BLOSSOM_DESKTOP_READY security=active broker=active desktop=active compositor=gnome"
     exit 0
   fi
   sleep 2
 done
-
-echo "BLOSSOM_DESKTOP_FAILED security=$(user_systemctl is-active blossom-shell-ui.service 2>/dev/null || true) broker=$(systemctl is-active blossom-shell-broker@1000.service 2>/dev/null || true) desktop=$(user_systemctl is-active blossom-desktop-shell.service 2>/dev/null || true)"
-systemctl --no-pager --full status blossom-shell-broker@1000.service || true
-user_systemctl --no-pager --full status blossom-shell-ui.service blossom-desktop-shell.service || true
-journalctl -b _UID=1000 --no-pager -n 160 || true
-systemctl poweroff
+echo "BLOSSOM_DESKTOP_FAILED native_session_not_ready"
 exit 1
