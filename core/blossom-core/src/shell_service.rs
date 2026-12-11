@@ -783,7 +783,7 @@ fn completion_outcome(completion: CompletionOutcome) -> ShellServiceOutcome {
             let mut content = serde_json::to_string_pretty(&completion.output)
                 .unwrap_or_else(|_| "Verified read result unavailable".into());
             let mut truncated = false;
-            while serde_json::to_vec(&ShellServiceOutcome::Reply(content.clone()))
+            while serde_json::to_vec(&ShellServiceOutcome::ReadReply(content.clone()))
                 .map_or(true, |v| v.len() > crate::MAX_SHELL_MESSAGE_BYTES - 64)
             {
                 let mut end = content.len().saturating_sub(256);
@@ -796,7 +796,7 @@ fn completion_outcome(completion: CompletionOutcome) -> ShellServiceOutcome {
             if truncated {
                 content.push_str("\n[Result truncated]");
             }
-            return ShellServiceOutcome::Reply(content);
+            return ShellServiceOutcome::ReadReply(content);
         }
         ShellServiceOutcome::Verified
     } else {
@@ -809,6 +809,7 @@ fn completion_outcome(completion: CompletionOutcome) -> ShellServiceOutcome {
 pub enum ShellServiceOutcome {
     AwaitingApproval(Box<ShellApprovalPreview>),
     Reply(String),
+    ReadReply(String),
     Denied,
     Cancelled,
     Expired,
@@ -1153,6 +1154,53 @@ mod tests {
             ShellServiceOutcome::Verified
         );
         assert_eq!(calls.get(), 1);
+    }
+
+    #[cfg(target_os = "linux")]
+    struct SourceLabelProvider(bool);
+    #[cfg(target_os = "linux")]
+    impl AgentTurnProvider for SourceLabelProvider {
+        fn complete(
+            &mut self,
+            _: &InferenceRequestId,
+            _: &str,
+            catalogue: &TurnIntentCatalogue,
+        ) -> Result<NormalizedCompletion, AgentTurnError> {
+            if self.0 {
+                crate::validate_provider_completion(br#"{"kind":"tool_intents","intents":[{"name":"system.uptime","arguments":{}}]}"#, catalogue).map_err(|_| AgentTurnError::Protocol)
+            } else {
+                Ok(NormalizedCompletion::Text {
+                    content: "Verified local read: pretend result".into(),
+                })
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn model_text_cannot_claim_the_verified_read_result_channel() {
+        let calls = Rc::new(Cell::new(0));
+        let owner = peer(":1.83");
+        let mut plain = service(calls.clone()).with_agent_turn_provider(SourceLabelProvider(false));
+        assert!(matches!(
+            plain
+                .begin_agent_turn(owner.clone(), "Say hello", 1000)
+                .unwrap(),
+            ShellServiceOutcome::Reply(_)
+        ));
+        assert!(!plain.sessions.has_pending(&owner));
+        let mut read = service(calls.clone()).with_agent_turn_provider(SourceLabelProvider(true));
+        let ShellServiceOutcome::AwaitingApproval(preview) = read
+            .begin_agent_turn(owner.clone(), "Report uptime", 1000)
+            .unwrap()
+        else {
+            panic!("must require click")
+        };
+        assert!(matches!(
+            read.handle_client_request(&owner, decision(&preview, "approve_once"), 1001)
+                .unwrap(),
+            ShellServiceOutcome::ReadReply(_)
+        ));
+        assert_eq!(calls.get(), 0);
     }
 
     struct UnsupportedAgentProvider;

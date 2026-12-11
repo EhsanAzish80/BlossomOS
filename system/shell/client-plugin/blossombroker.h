@@ -18,6 +18,7 @@ class BlossomBroker final : public QObject {
     Q_PROPERTY(QString installQuery READ installQuery NOTIFY installPackageChanged FINAL)
     Q_PROPERTY(QString installPackage READ installPackage NOTIFY installPackageChanged FINAL)
     Q_PROPERTY(QString chatReply READ chatReply NOTIFY chatReplyChanged FINAL)
+    Q_PROPERTY(bool chatReplyVerified READ chatReplyVerified NOTIFY chatReplyChanged FINAL)
     Q_PROPERTY(QVariantMap preview READ preview NOTIFY previewChanged FINAL)
     Q_PROPERTY(QVariantList activity READ activity NOTIFY activityChanged FINAL)
     Q_PROPERTY(QVariantMap battery READ battery NOTIFY batteryChanged FINAL)
@@ -55,6 +56,7 @@ public:
 
     Q_INVOKABLE void requestSystemUname();
     [[nodiscard]] QString chatReply() const { return m_chatReply; }
+    [[nodiscard]] bool chatReplyVerified() const { return m_chatReplyVerified; }
     Q_INVOKABLE void askBlossom(const QString &prompt);
     Q_INVOKABLE void clearChat();
     [[nodiscard]] QString installQuery() const { return m_installQuery; }
@@ -149,6 +151,7 @@ private:
 
     bool m_canUndo = false;
     QString m_chatReply;
+    bool m_chatReplyVerified = false;
     QString m_installPackage;
     QString m_installQuery;
     bool m_removeRequest = false;
