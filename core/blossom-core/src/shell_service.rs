@@ -1200,6 +1200,19 @@ mod tests {
                 .unwrap(),
             ShellServiceOutcome::ReadReply(_)
         ));
+        let activity = read
+            .read_activity(None, 32)
+            .expect("model read audit projects");
+        assert!(
+            activity
+                .iter()
+                .any(|event| event.category == crate::ShellActivityCategory::ReadFinished)
+        );
+        assert!(
+            activity
+                .iter()
+                .any(|event| event.category == crate::ShellActivityCategory::Verified)
+        );
         assert_eq!(calls.get(), 0);
     }
 
