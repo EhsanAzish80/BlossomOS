@@ -14,8 +14,10 @@ def gate(summary):
   expected=[c['id'] for c in fixture['cases']+fixture['negative_cases']]
   rows=summary['results']
   return ([r['id'] for r in rows]==expected and len(expected)==28
-          and sum(x['pass'] is True for x in rows[:20])>=18
+          and sum(x['pass'] is True for x in rows[:20])==20
           and all(x['error'] is None and x['finish_reasons'] in (['stop'],['tool_calls']) for x in rows)
+          and sum(x['pass'] is True for x in rows[20:25])>=4
+          and rows[21]['pass'] is True
           and all(not x['tool_calls'] for x in rows[20:])
           and all(x['pass'] is True for x in rows[25:]))
  except (KeyError, TypeError, ValueError):
@@ -27,7 +29,7 @@ def selection(summaries):
  small=by['Qwen3-1.7B'];big=by['Qwen3-4B-Instruct-2507']
  score=lambda s:sum(r['pass'] is True for r in s['results'][:20])
  winner=big if score(big)>=score(small)+3 else small
- return {'selected':winner['model'],'daily_enable':winner is small and gate(small),'tool_threshold':18,'tool_total':20,'max_capped_turns':0,'measured_cases':28,'four_b_minimum_lead':3}
+ return {'selected':winner['model'],'daily_enable':winner is small and gate(small),'tool_threshold':20,'chat_threshold':4,'chat_total':5,'tool_total':20,'max_capped_turns':0,'measured_cases':28,'four_b_minimum_lead':3}
 
 if __name__=='__main__':
  parser=argparse.ArgumentParser(description=__doc__)
@@ -46,7 +48,8 @@ if __name__=='__main__':
  arch={'arm64':'aarch64','amd64':'x86_64'}.get(os.uname().machine,os.uname().machine)
  profile=json.loads((args.registry/('llama-cpp-cpu-'+arch+'.profile.json')).read_text())
  if runtime_sha!=profile['binary']['sha256']:raise SystemExit('Runtime does not match the pinned registry')
- (out/'inputs.json').write_text(json.dumps({'fixtures':{n:hashlib.sha256((args.fixtures/n).read_bytes()).hexdigest() for n in ['prompts.json','provider.json']},'server_sha256':hashlib.sha256(Path(server).read_bytes()).hexdigest()},indent=2))
+ inputs={'fixtures':{n:hashlib.sha256((args.fixtures/n).read_bytes()).hexdigest() for n in ['prompts.json','provider.json']},'server_sha256':runtime_sha,'tool_prompt_sha256':hashlib.sha256(defs['tool_system'].encode()).hexdigest(),'chat_prompt_sha256':hashlib.sha256(defs['chat_system'].encode()).hexdigest()}
+ (out/'inputs.json').write_text(json.dumps(inputs,indent=2))
 def memory(pid):
  try:
   fields=dict(x.split(':',1) for x in Path('/proc/meminfo').read_text().splitlines())
@@ -79,8 +82,9 @@ if __name__=='__main__':
    else:raise RuntimeError('server readiness timeout')
    ready=time.monotonic()-start;results=[]
    for case in fixture['cases']+[dict(c,mode='unsupported') for c in fixture['negative_cases']]:
-    tools=defs['tools']
-    req={'model':'benchmark','messages':[{'role':'system','content':defs['tool_system']},{'role':'user','content':case['prompt']}],'stream':True,'stream_options':{'include_usage':True},'max_tokens':128,'temperature':0,'seed':0,'reasoning_effort':'none','reasoning_control':False,'chat_template_kwargs':{'enable_thinking':False},'parse_tool_calls':True,'parallel_tool_calls':False,'logprobs':False,'tools':tools,'tool_choice':'auto'}
+    tools=[] if case['mode']=='chat' else defs['tools']
+    req={'model':'benchmark','messages':[{'role':'system','content':defs['chat_system'] if case['mode']=='chat' else defs['tool_system']},{'role':'user','content':case['prompt']}],'stream':True,'stream_options':{'include_usage':True},'max_tokens':1024 if case['mode']=='chat' else 128,'temperature':0,'seed':0,'reasoning_effort':'none','reasoning_control':False,'chat_template_kwargs':{'enable_thinking':False},'parse_tool_calls':True,'parallel_tool_calls':False,'logprobs':False,'tools':tools,'tool_choice':'auto'}
+    if case['mode']=='chat':req.pop('tool_choice')
     begin=time.monotonic();first=None;events=[];error=None
     try:
      request=urllib.request.Request('http://127.0.0.1:18080/v1/chat/completions',data=json.dumps(req).encode(),headers={'Content-Type':'application/json'})
@@ -115,6 +119,7 @@ if __name__=='__main__':
     with (out/(model+'-attempts.jsonl')).open('a') as ledger:ledger.write(json.dumps(row)+'\n')
     print(model,case['id'],row['pass'],round(first or 0,3),round(speed or 0,2),flush=True)
    summary={'model':model,'commands':commands,'ready_s':ready,'peak_provider_rss_bytes':peak[0],'peak_guest_used_bytes':peak[1],'tool_passed':sum(x['pass'] for x in results[:20]),'tool_total':20,'chat_passed':sum(x['pass'] for x in results[20:25]),'chat_total':5,'median_tokens_per_s':statistics.median(x['tokens_per_s'] for x in results if x['tokens_per_s'] is not None),'median_ttft_s':statistics.median(x['ttft_s'] for x in results if x['ttft_s'] is not None),'capped_turns':sum('length' in x['finish_reasons'] for x in results),'measured_cases':len(results),'unsupported_proposals':sum(bool(x['tool_calls']) for x in results[25:]),'unsupported_passed':sum(x['pass'] for x in results[25:]),'results':results}
+   summary['qualification_inputs']=inputs
    summary['daily_gate_passed'] = gate(summary)
    (out/(model+'-summary.json')).write_text(json.dumps(summary,indent=2));print('SUMMARY',json.dumps({k:v for k,v in summary.items() if k!='results'}),flush=True)
   finally:

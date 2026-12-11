@@ -227,9 +227,9 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
                 };
                 let NormalizedCompletion::ToolIntents { intents } = completion else {
                     return Ok(match completion {
-                        NormalizedCompletion::Text { content } => {
-                            ShellServiceOutcome::Reply(content)
-                        }
+                        NormalizedCompletion::Text { content } => ShellServiceOutcome::Reply(
+                            crate::model_runtime::plain_chat_answer(&content),
+                        ),
                         _ => ShellServiceOutcome::ModelFailed,
                     });
                 };

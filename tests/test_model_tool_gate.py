@@ -14,8 +14,8 @@ class ModelToolGateTests(unittest.TestCase):
         return {'results':[{'id':c['id'],'pass':True,'error':None,'tool_calls':{'0':{}} if i<20 else {},'finish_reasons':['tool_calls'] if i<20 else ['stop']} for i,c in enumerate(f['cases']+f['negative_cases'])]}
     def test_threshold_caps_missing_and_unintended_chat_calls_fail(self):
         s=self.fixture();self.assertTrue(module.gate(s))
-        for i in range(2):s['results'][i]['pass']=False
-        self.assertTrue(module.gate(s));s['results'][2]['pass']=False;self.assertFalse(module.gate(s))
+        s['results'][0]['pass']=False
+        self.assertFalse(module.gate(s), '19/20 must not qualify')
         for change in ('cap','missing','duplicate','chat_call','unsupported_call','error','unterminated'):
             s=self.fixture()
             if change=='cap':s['results'][0]['finish_reasons']=['length']
@@ -39,3 +39,11 @@ class ModelToolGateTests(unittest.TestCase):
         decision=module.selection(results)
         self.assertEqual(decision['selected'],'Qwen3-1.7B')
         self.assertTrue(decision['daily_enable'])
+
+    def test_text_chat_threshold_and_required_os_case(self):
+        s=self.fixture();s['results'][20]['pass']=False
+        self.assertTrue(module.gate(s), '4/5 may pass when only math fails')
+        s['results'][22]['pass']=False
+        self.assertFalse(module.gate(s), '3/5 must fail')
+        s=self.fixture();s['results'][21]['pass']=False
+        self.assertFalse(module.gate(s), 'chat-os is required even at 4/5')

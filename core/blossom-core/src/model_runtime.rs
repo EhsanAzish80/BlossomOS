@@ -1272,3 +1272,127 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 }
+
+/// Display-only cleanup; markup is never parsed into an action.
+pub fn plain_chat_answer(content: &str) -> String {
+    if serde_json::from_str::<serde_json::Value>(content.trim())
+        .ok()
+        .is_some_and(|value| {
+            value.as_object().is_some_and(|object| {
+                object.contains_key("tool_calls")
+                    || (object.contains_key("name") && object.contains_key("arguments"))
+                    || object
+                        .get("function")
+                        .is_some_and(|f| f.get("name").is_some() && f.get("arguments").is_some())
+            })
+        })
+    {
+        return "I couldn't answer that request. Nothing was done.".into();
+    }
+    let mut rest = content;
+    let mut plain = String::new();
+    loop {
+        let lower = rest.to_ascii_lowercase();
+        let next = [
+            ("<tool_call", "</tool_call>"),
+            ("<tool", "</tool>"),
+            ("<function", "</function>"),
+            ("<|tool", ""),
+            ("[tool_calls]", ""),
+            ("```tool", "```"),
+            ("</tool", ""),
+            ("</function", ""),
+        ]
+        .iter()
+        .filter_map(|(open, close)| lower.find(open).map(|at| (at, *open, *close)))
+        .min_by_key(|(at, _, _)| *at);
+        let Some((at, open, close)) = next else {
+            plain.push_str(rest);
+            break;
+        };
+        plain.push_str(&rest[..at]);
+        if close.is_empty() {
+            break;
+        }
+        let after = at + open.len();
+        let Some(end) = lower[after..].find(close) else {
+            break;
+        };
+        rest = &rest[after + end + close.len()..];
+    }
+    if plain.trim().is_empty() {
+        "I couldn't answer that request. Nothing was done.".into()
+    } else {
+        plain.trim().to_owned()
+    }
+}
+
+#[cfg(test)]
+mod chat_display_tests {
+    use super::plain_chat_answer;
+    #[test]
+    fn qualified_prompt_and_fixtures_require_matching_eval_receipts() {
+        let provider = include_bytes!("../../../tests/fixtures/model_eval/provider.json");
+        let prompts = include_bytes!("../../../tests/fixtures/model_eval/prompts.json");
+        let rows: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/model_eval/results-aarch64.json"
+        ))
+        .unwrap();
+        let rows = rows.as_array().unwrap();
+        assert_eq!(rows.len(), 3, "all three models must be measured");
+        for row in rows {
+            let inputs = &row["qualification_inputs"];
+            assert_eq!(
+                inputs["tool_prompt_sha256"],
+                crate::audit::digest_bytes(super::TOOL_SYSTEM_PROMPT.as_bytes()),
+                "rerun eval after changing the qualified tool prompt"
+            );
+            assert_eq!(
+                inputs["fixtures"]["provider.json"],
+                crate::audit::digest_bytes(provider),
+                "rerun eval after changing provider definitions"
+            );
+            assert_eq!(
+                inputs["fixtures"]["prompts.json"],
+                crate::audit::digest_bytes(prompts),
+                "rerun eval after changing prompts"
+            );
+        }
+        let selected = rows
+            .iter()
+            .find(|row| row["model"] == "Qwen3-1.7B")
+            .unwrap();
+        assert_eq!(selected["tool_passed"], 20);
+        assert!(selected["chat_passed"].as_u64().unwrap() >= 4);
+        assert_eq!(selected["capped_turns"], 0);
+        assert_eq!(selected["measured_cases"], 28);
+        assert_eq!(selected["daily_gate_passed"], true);
+    }
+
+    #[test]
+    fn chat_os_tool_markup_is_plain_no_effect_feedback() {
+        // Exact Qwen3-1.7B chat-os response from v3.
+        let reply = "<tool>\n{\"name\": \"system.os.identity\", \"arguments\": {}}\n</tool>";
+        assert_eq!(
+            plain_chat_answer(r#"{"name":"system.os.identity","arguments":{}}"#),
+            "I couldn't answer that request. Nothing was done."
+        );
+        assert_eq!(
+            plain_chat_answer(reply),
+            "I couldn't answer that request. Nothing was done."
+        );
+        assert_eq!(
+            plain_chat_answer("Before <tool>{bad}</tool> after"),
+            "Before  after"
+        );
+        assert_eq!(
+            plain_chat_answer("Use pacman. <tool_call>{bad}</tool_call> Offline."),
+            "Use pacman.  Offline."
+        );
+        assert_eq!(plain_chat_answer("Hello <tool_call>{unfinished"), "Hello");
+        assert_eq!(
+            plain_chat_answer("2 < 3; use pacman."),
+            "2 < 3; use pacman."
+        );
+    }
+}

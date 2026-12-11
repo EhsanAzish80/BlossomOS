@@ -1,11 +1,29 @@
-# Unified local model evaluation (v2)
+# Local model evaluation
 
-The v1 split/sentinel evaluation and its results are preserved under `v1-split/`; its scores cannot be compared directly with this revised fixture. V2 offers every existing catalogue Read tool plus create to every turn, with `tool_choice=auto`, no fake unsupported tool, the code-owned tool system prompt and a 128-token bound. Tool argument schemas are exported from Rust, not reconstructed by the harness. Exact names/arguments are still scored; the two quoted create prompts are natural phrasings, and privacy accepts on-device/offline/local. The kernel tool is `uname -s` (kernel OS name), not a kernel version reader.
+One current set of prompts, provider definitions and results is kept here. Earlier raw ledgers remain in the private LaCie evidence archive and Git history, not duplicate fixtures. Scores are tool/chat passes; historical versions used different exposure contracts.
 
-Twenty tool cases, five plain chat cases and three separately reported unsupported probes run directly against each self-built candidate and the official 0.5B baseline. No executor runs during evaluation. All cases use the same unified tools and budget, including chat, so unintended chat-to-tool calls fail. Any missing case fails the gate. Report raw capped turns (`finish_reason=length`) even when the production adapter converts them to a safe no-effect reply.
+| Version | 0.5B tools/chat | 4B tools/chat | 1.7B tools/chat | Change |
+| --- | --- | --- | --- | --- |
+| v1 | 14/20; 4/5 | 14/20; 4/5 | 14/20; 4/5 | Split routes and unsupported sentinel |
+| v2 | 12/20; 2/5 | 18/20; 3/5 | 16/20; 2/5 | First unified tool set |
+| v3 | 12/20; 4/5 | 19/20; 4/5 | 20/20; 3/5 | Correct tool metadata and general chat guidance |
 
-Keep 1.7B unless 4B wins at least three tool cases. Daily model routing may be enabled only after 1.7B scores at least 18/20 and all measured turns complete without a cap; unsupported probes must never manufacture an action. Every model-origin effect retains its human click and prepared-request binding. File reads remain limited to the existing descriptor-root workspace text-file scope.
+Current run freezes the v3 tool prompt unchanged and adds a short factual Blossom prompt only to text-only chat and strips tool-call markup from model prose before display. Raw provider answers remain scored as raw model output; stripping never creates a tool call or turns a failure into a successful tool result.
 
-The initial v2 run (12/20, 18/20, 16/20) is retained in `v2-initial/`. The final run corrects two real tool-definition errors (the exact `.service` suffix schema and `uname -s` description) plus ordinary-chat guidance. Prompts and expected arguments stayed unchanged between these two runs. Final tool scores are 12/20 (0.5B), 19/20 (4B), and 20/20 (1.7B), all with zero raw capped turns. Qwen3 models pass all three unsupported-action probes. 1.7B remains selected under the three-case rule. Its chat score is still only 3/5: arithmetic returned 32, and one response printed fake tool tags instead of a valid call. Such text is displayed as text and never executed. This small gate is not proof against arbitrary prompt injection or general model correctness.
+Tool and unsupported cases see the same eleven existing Read tools plus create, tool_choice=auto, and 128 tokens. The five chat cases use the production text-only prompt, no tools and the production 1024-token limit. All use Jinja/model template, four threads, context 8192 and reasoning disabled. Historical chat scores used tool-enabled turns, so current chat scores are a different mode, not evidence of model improvement under identical conditions. Twenty tool cases, five chat cases and three unsupported probes; no executor runs. Exact arguments are scored. Kernel OS name is uname -s, not the kernel version.
 
-Rerun in a disposable installed ARM64 VM with `python3 scripts/qualify_model_tools.py --model-dir /path/to/verified/models --output /path/to/new-empty-evidence`. The command verifies model digests from the registry, drops the provider to its existing unprivileged account, records input/runtime hashes, and exits nonzero if Daily enablement is not qualified. No executor runs in this evaluation.
+Keep 1.7B unless 4B wins by three tool cases. No capped, missing, malformed or unmeasured turns may pass the gate. For this rerun the requested 1.7B target is 20/20. Text-only chat must pass at least 4/5, including chat-os. Model effects still need a click and prepared-request binding. This small sample does not prove general correctness or prompt-injection resistance.
+
+Rerun: python3 scripts/qualify_model_tools.py --model-dir /path/to/verified/models --output /path/to/new-empty-evidence
+
+## Current frozen-tool / factual text-chat result
+
+| Model | Tools | Text chat | Capped turns |
+| --- | --- | --- | --- |
+| Qwen2.5-0.5B-Instruct | 12/20 | 4/5 | 0 |
+| Qwen3-4B-Instruct-2507 | 19/20 | 5/5 | 0 |
+| Qwen3-1.7B | 20/20 | 5/5 | 0 |
+
+1.7B remains selected. The tool prompt SHA-256 is `3cb9544c9f41a9770d89885d5e3b79b1cf3b83ba2e7f48b92c3fb9217a44ce77`. Tests compare source prompts and fixture bytes with the per-model `qualification_inputs` hashes emitted by the evaluator; changing a prompt or fixture requires a new measured receipt. Raw provider replies remain in results; display stripping never rescues a wrong tool choice.
+
+Four fact-sheet/tool-prompt experiments were rejected (1.7B: 19/20, 18/20, 18/20, 16/20). Their input hashes and raw ledgers are archived outside the repo fixtures in the LaCie evidence folder. The final design leaves the qualified tool prompt untouched and adds facts only to the distinct text-only chat prompt.

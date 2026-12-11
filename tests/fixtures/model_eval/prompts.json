@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "notes": "Unified code-owned tools; exact function and arguments. Provider-only calls bypass the deterministic parser. Historical split benchmark retained under v1-split.",
+  "notes": "Unified code-owned tools; exact function and arguments. Provider-only calls bypass the deterministic parser. Historical scores are summarized in README; raw prior runs are archived separately.",
   "cases": [
     {
       "id": "kernel",
