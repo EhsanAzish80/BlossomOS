@@ -105,12 +105,12 @@ jobs:
           cmake --build /tmp/blossom-shell-client-build
           ctest --test-dir /tmp/blossom-shell-client-build --output-on-failure
 
-      - name: Run prototype smoke tests
+      - name: Run Python tests
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
 
       - name: Lint shell scripts
         run: |
-          git ls-files -z '*.sh' scripts/blossom |
+          git ls-files -z '*.sh' |
             xargs -0 --no-run-if-empty shellcheck --severity=error
 
       - name: Check Rust formatting

@@ -1,7 +1,6 @@
 # Blossom OS Target Architecture
 
-Status: authoritative target contract. The older `docs/ARCHITECTURE.md`
-describes the preserved prototype and is not the target design.
+Status: authoritative target contract.
 
 ## System shape
 
