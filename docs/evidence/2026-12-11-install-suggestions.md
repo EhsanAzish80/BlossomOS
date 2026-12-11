@@ -19,3 +19,7 @@ After verified success the close button says **Done**, with an optional **Open a
 - Package integrity checks pass for all five Blossom packages. Root service, authorization policy, coordinator and native transaction engine are unchanged from the previous reviewed-install qualification.
 
 Evidence and archives are local on LaCie under `BlossomOS-Daily-2026-12-09/support/install-suggestions-2026-12-11/`. No GitHub, CI, full image rebuild, physical-hardware or release qualification is claimed. This is bounded catalogue discovery, not general semantic package search; unmatched requests ask the user to refine their wording.
+
+## Daily deployment
+
+The five qualified packages were installed locally on Daily. All report zero altered files; the broker is active and no stale Blossom executable remains. The existing password, Workspace and Chromium profile were preserved. Daily discovery returns GNOME Calculator for the descriptive request. The disposable credentialed guest was shut down and discarded after export.
