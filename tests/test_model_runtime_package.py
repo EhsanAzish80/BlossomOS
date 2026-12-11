@@ -39,7 +39,7 @@ class ModelRuntimePackageTests(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         model = module.load_lock("aarch64")["model"]
-        self.assertEqual(model["project"], "Qwen/Qwen3-4B-Instruct-2507")
+        self.assertEqual(model["project"], "Qwen/Qwen3-1.7B")
         self.assertIsNone(model["url"])
         self.assertEqual(model["build"]["quantization"], "Q4_K_M")
         for item in model["build"]["source_files"]:
@@ -51,6 +51,9 @@ class ModelRuntimePackageTests(unittest.TestCase):
         args = profile["executable_arguments"]
         self.assertEqual(args[args.index("--ctx-size") + 1], "8192")
         self.assertEqual(args[args.index("--parallel") + 1], "1")
+        self.assertEqual(args[args.index("--threads") + 1], "4")
+        self.assertIn("--jinja", args)
+        self.assertEqual(args[args.index("--reasoning-budget") + 1], "0")
         self.assertTrue((REGISTRY_ROOT / "qwen2.5-0.5b-instruct-q4_k_m.model.json").is_file())
         original = module.MODEL_PATH_RECORD.read_text()
         changed = json.loads(original)

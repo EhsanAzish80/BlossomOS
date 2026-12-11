@@ -8,7 +8,7 @@ JoinsNamespaceOf=blossom-model-netns.service
 
 [Service]
 Type=simple
-ExecStart=@PROVIDER_BINARY@ --model @MODEL_PATH@ --alias @MODEL_ALIAS@ --ctx-size 8192 --threads 2 --parallel 1 --no-webui
+ExecStart=@PROVIDER_BINARY@ --model @MODEL_PATH@ --alias @MODEL_ALIAS@ --ctx-size 8192 --threads 4 --parallel 1 --no-webui --jinja --reasoning-budget 0
 User=blossom-model-provider
 Group=blossom-model-provider
 DynamicUser=no
