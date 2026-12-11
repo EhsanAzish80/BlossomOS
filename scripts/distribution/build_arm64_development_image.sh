@@ -171,9 +171,6 @@ chroot "$work/root" python3 /opt/blossom-source/scripts/package_llama_cpp_runtim
 
 cp -a "$repo/distribution/physical-rootfs/." "$work/root/"
 chmod 0440 "$work/root/etc/sudoers.d/10-blossom-wheel"
-# Historical ARM boot probes are not part of the native desktop image.
-rm -f "$work/root/usr/local/bin/blossom-arm64-qualification-probe" \
-  "$work/root/etc/systemd/system/blossom-arm64-qualification.service"
 rm -rf "$work/root/home/alarm"
 chroot "$work/root" userdel alarm 2>/dev/null || true
 # The upstream ARM rootfs can contain an active root password and SSH unit.

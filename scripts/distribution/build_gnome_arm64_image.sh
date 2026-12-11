@@ -90,9 +90,6 @@ chmod 600 "$root/var/lib/AccountsService/users/blossom"
 for unit in sshd.service sshd.socket; do systemctl --root="$root" disable "$unit" 2>/dev/null || true; done
 systemctl --root="$root" enable gdm.service NetworkManager.service qemu-guest-agent.service blossom-gnome-approval-guard.service
 systemctl --root="$root" set-default graphical.target
-for unit in blossom-shell-ui.service blossom-desktop-shell.service blossom-polkit-agent.service xdg-desktop-portal-wlr.service; do
-    install -d "$root/etc/systemd/user"; ln -s /dev/null "$root/etc/systemd/user/$unit"
-done
 systemctl --root="$root" mask systemd-resolved.service systemd-resolved-varlink.socket systemd-resolved-monitor.socket
 install -d "$root/etc/NetworkManager/conf.d"
 printf '[main]\ndns=default\nrc-manager=file\n' >"$root/etc/NetworkManager/conf.d/10-blossom-dns.conf"

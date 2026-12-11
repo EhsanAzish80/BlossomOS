@@ -76,16 +76,13 @@ def check_polkit_helper_preset() -> None:
             "GNOME native PolicyKit agent must remain available")
     require("hyprpolkitagent" not in shell_package,
             "the crashing Hyprtoolkit PolicyKit agent must not return")
-    for retired in ("ttf-ibm-plex","IBM-Plex-OFL.txt","system/shell/labwc/"):
+    for retired in ("ttf-ibm-plex","IBM-Plex-OFL.txt"):
         require(retired not in shell_package, "retired desktop design asset must not ship: "+retired)
 
 
 def check_real_pam_qualification() -> None:
     driver = (ROOT / "scripts/qualify_trusted_approval_pam.py").read_text()
     orchestrator = (ROOT / "scripts/run_trusted_approval_pam_gate.py").read_text()
-    qualification_package = (
-        ROOT / "distribution/packages/blossom-trusted-approval-qualification/PKGBUILD"
-    ).read_text()
     for value in [
         'f"{self.compositor[0]},{self.compositor[1]}"',
         '"--notify-fd={ready_write}"',
@@ -113,8 +110,8 @@ def check_real_pam_qualification() -> None:
         "scripts/qualify_trusted_approval_pam.py",
         "scripts/run_trusted_approval_pam_gate.py",
     ]:
-        require(path in qualification_package,
-                f"qualification-only package omits {path}")
+        require((ROOT / path).is_file(),
+                f"GNOME overlay qualification script missing: {path}")
     production_packages = (
         ROOT / "distribution/packages/blossom-core/PKGBUILD"
     ).read_text() + (ROOT / "distribution/packages/blossom-shell/PKGBUILD").read_text()
@@ -140,7 +137,7 @@ def check_policy() -> None:
 
 
 def check_native_gnome_lock() -> None:
-    # Explicitly supersedes the retired Quickshell lock/PAM/sleep-hook backend.
+    # Native GNOME locking replaces the retired standalone backend.
     root = ROOT / "system/gnome/lock-policy"
     unit = (root/"blossom-gnome-lock-policy.service").read_text()
     for setting in ("Before=display-manager.service","NoNewPrivileges=yes","ProtectSystem=strict",

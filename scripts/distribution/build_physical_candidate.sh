@@ -85,9 +85,6 @@ fi
 
 cp -a "$repo/distribution/physical-rootfs/." "$rootfs/"
 chmod 0440 "$rootfs/etc/sudoers.d/10-blossom-wheel"
-# Historical ARM boot probes are not part of the native desktop image.
-rm -f "$rootfs/usr/local/bin/blossom-arm64-qualification-probe" \
-  "$rootfs/etc/systemd/system/blossom-arm64-qualification.service"
 model_root=${BLOSSOM_LLAMA_CPP_RUNTIME_ROOT:-}
 if [[ -z "$model_root" || ! -d "$model_root" || -L "$model_root" ]]; then
   echo "candidate requires a closed BLOSSOM_LLAMA_CPP_RUNTIME_ROOT package tree" >&2

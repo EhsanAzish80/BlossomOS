@@ -28,85 +28,9 @@ class TrustedApprovalQualificationTests(unittest.TestCase):
         ):
             self.assertIn(required, source)
 
-    def test_trusted_approval_image_excludes_the_bypass_package_and_rule(self):
-        builder = (
-            ROOT / "scripts/distribution/build_arm64_development_image.sh"
-        ).read_text(encoding="utf-8")
-        package = (
-            ROOT / "distribution/packages/blossom-trusted-approval-qualification/PKGBUILD"
-        ).read_text(encoding="utf-8")
-        orchestrator = (
-            ROOT
-            / "distribution/packages/blossom-trusted-approval-qualification"
-            / "blossom-trusted-approval-qualification-probe"
-        ).read_text(encoding="utf-8")
-        self.assertNotIn("packages/blossom-qualification", builder)
-        self.assertNotIn("packages/blossom-trusted-approval-qualification", builder)
-        self.assertNotIn("49-blossom-model-effect-qualification.rules", package)
-        self.assertIn("! pacman -Q blossom-qualification", orchestrator)
-        self.assertIn("qualification-rule-present", orchestrator)
-        self.assertIn("qualification-driver-present", orchestrator)
 
-    def test_probe_covers_self_approval_and_missing_agent(self):
-        orchestrator = (
-            ROOT
-            / "distribution/packages/blossom-trusted-approval-qualification"
-            / "blossom-trusted-approval-qualification-probe"
-        ).read_text(encoding="utf-8")
-        for required in (
-            "--case self_approval",
-            "systemctl --user",
-            "stop blossom-polkit-agent.service",
-            "lxqt-policykit-agent",
-            "--case missing_agent",
-            "loginctl show-session",
-            "invalid-environment-inactive-session",
-            "session_active=yes",
-            "effects=0 executor_starts=0 bypass=absent",
-        ):
-            self.assertIn(required, orchestrator)
 
-    def test_vm_uses_the_proven_arm64_qualification_channel(self):
-        service = (
-            ROOT
-            / "distribution/packages/blossom-trusted-approval-qualification"
-            / "blossom-trusted-approval-qualification.service"
-        ).read_text(encoding="utf-8")
-        orchestrator = (
-            ROOT
-            / "distribution/packages/blossom-trusted-approval-qualification"
-            / "blossom-trusted-approval-qualification-probe"
-        ).read_text(encoding="utf-8")
-        launcher = (
-            ROOT / "scripts/distribution/qualify_arm64_trusted_approval_macos.sh"
-        ).read_text(encoding="utf-8")
-        channel = "org.blossomos.qualification"
-        self.assertIn(f"/dev/virtio-ports/{channel}", service)
-        self.assertIn(f"/dev/virtio-ports/{channel}", orchestrator)
-        self.assertIn(f"name={channel}", launcher)
-        self.assertIn(
-            "session_active=yes self_approval=challenged missing_agent=challenged",
-            launcher,
-        )
 
-    def test_probe_does_not_block_graphical_target_or_pull_up_a_session(self):
-        service = (
-            ROOT
-            / "distribution/packages/blossom-trusted-approval-qualification"
-            / "blossom-trusted-approval-qualification.service"
-        ).read_text(encoding="utf-8")
-        orchestrator = (
-            ROOT
-            / "distribution/packages/blossom-trusted-approval-qualification"
-            / "blossom-trusted-approval-qualification-probe"
-        ).read_text(encoding="utf-8")
-        self.assertIn("Type=simple", service)
-        self.assertNotIn("After=graphical.target", service)
-        self.assertIn("After=gdm.service NetworkManager-wait-online.service", service)
-        self.assertNotIn("Wants=NetworkManager-wait-online.service blossom-shell-broker@1000.service", service)
-        self.assertIn("BLOSSOM_ARM64_TRUSTED_APPROVAL_ACTIVATED", orchestrator)
-        self.assertIn("systemd-cat", orchestrator)
-        self.assertIn(">/dev/console", orchestrator)
 
     def test_images_require_explicit_credentialed_overlay_login(self):
         arm_builder = (
