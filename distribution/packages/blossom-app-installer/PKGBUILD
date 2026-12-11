@@ -1,6 +1,6 @@
 pkgname=blossom-app-installer
 pkgver=0.1.0
-pkgrel=8
+pkgrel=9
 pkgdesc='Root-bound reviewed signed package installation'
 arch=('aarch64' 'x86_64')
 license=('Apache-2.0')

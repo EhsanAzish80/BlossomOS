@@ -3,8 +3,8 @@
 <policyconfig>
   <vendor>Blossom OS</vendor>
   <action id="org.blossomos.app-install.install">
-    <description>Install the reviewed signed package transaction</description>
-    <message>Authentication is required to install the reviewed Blossom software packages</message>
+    <description>Install or remove the reviewed software transaction</description>
+    <message>Authentication is required to change the reviewed Blossom software packages</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>

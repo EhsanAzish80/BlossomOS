@@ -184,7 +184,7 @@ ApplicationWindow {
                 spacing: 10
                 Label {
                     Layout.fillWidth: true
-                    text: BlossomBroker.installQuery.length > 0 ? "Find an app: " + BlossomBroker.installQuery : "Install " + BlossomBroker.installPackage + "?"
+                    text: BlossomBroker.installQuery.length > 0 ? (BlossomBroker.removeRequest ? "Uninstall an app: " : "Find an app: ") + BlossomBroker.installQuery : "Install " + BlossomBroker.installPackage + "?"
                     textFormat: Text.PlainText
                     wrapMode: Text.WrapAnywhere
                     color: Petal.Theme.text
@@ -192,13 +192,13 @@ ApplicationWindow {
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: "Review the official package and its dependencies in the installer. Installing requires confirmation and your administrator password."
+                    text: BlossomBroker.removeRequest ? "Choose an installed app and review exactly what will be removed. Removal requires confirmation and your administrator password." : "Review the official package and its dependencies in the installer. Installing requires confirmation and your administrator password."
                     textFormat: Text.PlainText
                     wrapMode: Text.WordWrap
                     color: Petal.Theme.textSecondary
                 }
                 Button {
-                    text: BlossomBroker.installQuery.length > 0 ? "Find matching apps" : "Review installation"
+                    text: BlossomBroker.installQuery.length > 0 ? (BlossomBroker.removeRequest ? "Review app removal" : "Find matching apps") : "Review installation"
                     onClicked: BlossomBroker.reviewPackageInstall()
                     contentItem: Label { text: parent.text; color: Petal.Theme.blossomForeground; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     background: Rectangle { implicitWidth: 190; implicitHeight: 38; radius: 19; color: Petal.Theme.blossom }

@@ -9,11 +9,15 @@ BUS = 'org.blossomos.AppInstall1'
 PATH = '/org/blossomos/AppInstall1'
 MESSAGES = {
     'package_not_found': 'No official package matched that exact name.',
+    'protected_package': 'This is a protected system component. Blossom will not remove it.',
+    'not_desktop_app': 'App removal supports desktop applications only, not system libraries or command-line packages.',
+    'required_by_other_packages': 'Another installed package needs this app. Nothing was removed.',
+    'not_installed': 'This app is not installed.',
     'already_installed': 'This app is already installed.',
     'package_manager_busy': 'The package manager is busy. Close the other preview or try again shortly.',
     'upgrades_not_supported': 'This app needs changes to existing packages. Update the system separately first.',
     'removals_not_supported': 'This installation would remove existing packages. Blossom refused it.',
-    'authorization_denied': 'Administrator authorization was not completed. This request was not installed.',
+    'authorization_denied': 'Administrator authorization was not completed. Nothing was changed.',
     'expired_or_inactive': 'This approval expired or the desktop locked. Review a fresh request.',
     'desktop_not_active': 'Unlock your local desktop before reviewing an installation.',
     'rate_limited': 'Too many installation previews. Wait one minute and try again.',
@@ -59,6 +63,7 @@ class Prepared:
     download_bytes: int
     installed_bytes: int
     deadline: float
+    operation: str = "install"
 
     def require_current(self, other):
         if time.monotonic() >= self.deadline or self.digest != other.digest or self.identity != other.identity:
@@ -75,15 +80,18 @@ class Backend:
         self.connection = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
         self.cancellable = cancellable
 
-    def prepare(self, name):
+    def prepare(self, name, operation="install"):
         name = package_name(name)
-        response = call(self.connection, 'PrepareInstall1', (name,), '(s)', timeout=30000, cancellable=self.cancellable)
+        if operation not in {'install','remove'}: raise BackendError('invalid_operation')
+        response = call(self.connection, 'PrepareRemove1' if operation == 'remove' else 'PrepareInstall1', (name,), '(s)', timeout=30000, cancellable=self.cancellable)
         plan = response['plan']
-        if plan['requested'] != name or not 0 < response['expires_in_seconds'] <= 120:
+        if plan.get('operation','install') != operation or plan['requested'] != name or not 0 < response['expires_in_seconds'] <= 120:
             raise BackendError('invalid_response')
-        packages = tuple(Package.parse(';'.join(p[k] for k in ['name','version','architecture','repository']), __import__('os').uname().machine) for p in plan['packages'])
+        packages = tuple(Package.parse(';'.join((p[k] if k != 'repository' or operation != 'remove' else 'extra') for k in ['name','version','architecture','repository']), __import__('os').uname().machine) for p in plan['packages'])
+        if operation == 'remove':
+            packages = tuple(Package(p.name,p.version,p.architecture,'installed') for p in packages)
         return Prepared(self.connection, response['id'], response['digest'], name, packages,
-                        plan['download_bytes'], plan['installed_bytes'], time.monotonic() + response['expires_in_seconds'])
+                        plan['download_bytes'], plan['installed_bytes'], time.monotonic() + response['expires_in_seconds'], operation)
 
     def install(self, approved):
         approved.require_current(approved)

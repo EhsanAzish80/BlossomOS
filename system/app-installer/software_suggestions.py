@@ -21,7 +21,7 @@ def request_text(value):
 def arguments(args):
     if not args:
         return ''
-    if len(args) == 2 and args[0] == '--request':
+    if len(args) == 2 and args[0] in {'--request','--remove-request'}:
         return request_text(args[1])
     if len(args) == 1:
         return request_text(args[0])
@@ -88,12 +88,14 @@ def parse_catalogue(text, installed=()):
             current = None
     return list(found.values())
 
-def discover(query):
+def discover(query, removing=False):
     terms = search_terms(query)
     installed = set(bounded_command(['/usr/bin/pacman','-Qq'], limit=1048576).splitlines())
     # Escaped terms are data, never options, arbitrary regular expressions or shell syntax.
     output = bounded_command(['/usr/bin/pacman','--color','never','-Ss','--',*[re.escape(t) for t in terms]])
     choices = parse_catalogue(output, installed)
+    if removing:
+        choices = [c for c in choices if c.installed]
     def score(c):
         return (c.name != query.lower().strip(), not c.name.startswith('gnome-'),
                 not all(t in c.name for t in terms), c.installed, c.name)

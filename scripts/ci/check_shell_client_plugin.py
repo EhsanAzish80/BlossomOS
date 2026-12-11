@@ -38,6 +38,7 @@ def main() -> None:
         'QStringLiteral("Launch1")',
         'QStringLiteral("ReviewPackageInstall1")',
         'QStringLiteral("ReviewSoftwareRequest1")',
+        'QStringLiteral("ReviewRemovalRequest1")',
         'QStringLiteral("QuickStatus2")',
         'constexpr quint16 ProtocolVersion = 1',
         'constexpr quint16 ActivityLimit = 64',

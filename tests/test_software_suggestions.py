@@ -64,7 +64,7 @@ class Suggestions(unittest.TestCase):
   class Subject:
    plan=type('Plan',(),{'requested':'gnome-calculator'})()
    install_button=Widget();status=Widget();cancel_button=Widget();entry=Widget();review_button=Widget();open_button=Widget()
-   search_generation=0;started=True;completed=False
+   search_generation=0;started=True;completed=False;removing=False
    def record(self,outcome):self.outcome=outcome
    def desktop_app(self):return None
   obj=Subject()

@@ -633,9 +633,46 @@ impl ShellBusService {
             return Err(denied());
         }
         let peer = authenticated_peer(&header, connection).await?;
-        let request = ChatRequest::decode(&input).map_err(|_| {
+        let mut request = ChatRequest::decode(&input).map_err(|_| {
             zbus::fdo::Error::InvalidArgs("Invalid or oversized chat request".into())
         })?;
+        match crate::chat::desktop_request(&request.prompt) {
+            crate::chat::DesktopRequest::Invalid => return encode(&serde_json::json!({
+                "status":"chat_reply","content":"Use an app name or a common folder, such as open Console or open Downloads. Commands, options and arbitrary paths are not accepted."})).map_err(handler_error),
+            crate::chat::DesktopRequest::Remove(query) => {
+                if !(self.installer_check)() {
+                    return encode(&serde_json::json!({"status":"install_unavailable"})).map_err(handler_error);
+                }
+                return encode(&serde_json::json!({"status":"remove_search","query":query})).map_err(handler_error);
+            }
+            crate::chat::DesktopRequest::Open(target) => {
+                if let Some(action) = crate::chat::daily_alias(&target) {
+                    let proxy = zbus::Proxy::new(connection, "org.blossomos.Desktop1",
+                        "/org/blossomos/Desktop1", "org.blossomos.Desktop1").await.map_err(|_| failed())?;
+                    let launched: Result<bool, _> = proxy.call("OpenDaily1", &(action,)).await;
+                    if matches!(launched, Ok(true)) {
+                        return encode(&serde_json::json!({"status":"chat_reply","content":format!("Opened {target}.")})).map_err(handler_error);
+                    }
+                } else {
+                    let matches = {
+                        let commands = self.commands.lock().map_err(|_| failed())?;
+                        commands.catalogue.applications().iter()
+                            .filter(|a| a.name.eq_ignore_ascii_case(&target) || a.desktop_id.trim_end_matches(".desktop").eq_ignore_ascii_case(&target))
+                            .cloned().collect::<Vec<_>>()
+                    };
+                    if matches.len() == 1 {
+                        let action = blossom_core::activate_command(&blossom_core::CommandRow::OpenApplication(matches[0].clone()));
+                        if launch_application(connection, &action).await.is_ok() {
+                            return encode(&serde_json::json!({"status":"chat_reply","content":format!("Opened {target}.")})).map_err(handler_error);
+                        }
+                    }
+                }
+                // Feedback only: the model receives the trusted failure result,
+                // never an executor or a command to repair and run.
+                request.prompt = format!("The user asked to open {target}. Trusted desktop lookup could not open a unique installed app or supported folder. Nothing was opened. Explain that briefly and suggest asking for an installed app name, Console, Settings, Files, Downloads or Workspace. Do not claim an action occurred.");
+            }
+            crate::chat::DesktopRequest::NoMatch => {}
+        }
         match crate::chat::direct_install(&request.prompt) {
             crate::chat::DirectInstall::Package(package) => {
                 if !(self.installer_check)() {
@@ -1693,6 +1730,17 @@ mod tests {
         })
     }
 
+    struct TestDailyDesktop(Arc<AtomicUsize>);
+    #[zbus::interface(name = "org.blossomos.Desktop1")]
+    impl TestDailyDesktop {
+        #[zbus(name = "OpenDaily1")]
+        fn open_daily1(&self, action: &str) -> bool {
+            assert_eq!(action, "console");
+            self.0.fetch_add(1, Ordering::SeqCst);
+            true
+        }
+    }
+
     #[test]
     fn chat_needs_no_authorization_and_cannot_create_a_proposal() {
         async_io::block_on(async {
@@ -1725,6 +1773,16 @@ mod tests {
                 counted.fetch_add(1, Ordering::SeqCst);
                 Ok(r#"{"status":"awaiting_approval","tool":"files.write:create"}"#.into())
             });
+            let daily_calls = Arc::new(AtomicUsize::new(0));
+            let _desktop = zbus::connection::Builder::address(address.as_str())
+                .name("org.blossomos.Desktop1")
+                .serve_at(
+                    "/org/blossomos/Desktop1",
+                    TestDailyDesktop(Arc::clone(&daily_calls)),
+                )
+                .build()
+                .await
+                .unwrap();
             let _service = zbus::connection::Builder::address(address.as_str())
                 .name(SHELL_BUS_NAME)
                 .serve_at(SHELL_OBJECT_PATH, service)
@@ -1783,6 +1841,26 @@ mod tests {
             assert_eq!(executions.load(Ordering::SeqCst), 0);
             let until: u64 = proxy.call("ReadApprovalPending1", &(1_u16,)).await.unwrap();
             assert_eq!(until, 0);
+            let open =
+                serde_json::to_vec(&serde_json::json!({"version":1,"prompt":"open console"}))
+                    .unwrap();
+            let response: Vec<u8> = proxy.call("AskBlossom1", &(open,)).await.unwrap();
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&response).unwrap(),
+                serde_json::json!({"status":"chat_reply","content":"Opened console."})
+            );
+            assert_eq!(daily_calls.load(Ordering::SeqCst), 1);
+            let remove = serde_json::to_vec(
+                &serde_json::json!({"version":1,"prompt":"uninstall calculator"}),
+            )
+            .unwrap();
+            let response: Vec<u8> = proxy.call("AskBlossom1", &(remove,)).await.unwrap();
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&response).unwrap(),
+                serde_json::json!({"status":"remove_search","query":"calculator"})
+            );
+            assert_eq!(model_calls.load(Ordering::SeqCst), 1);
+            assert_eq!(executions.load(Ordering::SeqCst), 0);
             let create = serde_json::to_vec(
                 &serde_json::json!({"version":1,"prompt":"create notes.txt containing hi"}),
             )

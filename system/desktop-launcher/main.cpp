@@ -1,3 +1,7 @@
+#include <QDir>
+#include <QMap>
+
+#include <QStandardPaths>
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDebug>
@@ -120,6 +124,37 @@ public slots:
 
     // Opens an unprivileged preview only. The root-held installer separately
     // validates the package, binds its transaction and authenticates the user.
+    bool OpenDaily1(const QString &action) {
+        QStringList command;
+        if (action == QStringLiteral("console")) command = {QStringLiteral("/usr/bin/kgx")};
+        else if (action == QStringLiteral("files")) command = {QStringLiteral("/usr/bin/nautilus")};
+        else if (action == QStringLiteral("settings")) command = {QStringLiteral("/usr/bin/gnome-control-center")};
+        else if (action == QStringLiteral("calculator")) command = {QStringLiteral("/usr/bin/gnome-calculator")};
+        else if (action == QStringLiteral("browser")) command = {QStringLiteral("/usr/bin/firefox")};
+        else {
+            QString folder;
+            if (action == QStringLiteral("home")) folder = QDir::homePath();
+            else if (action == QStringLiteral("workspace")) folder = QDir::homePath() + QStringLiteral("/Workspace");
+            else {
+                static const QMap<QString, QStandardPaths::StandardLocation> folders{
+                    {"downloads",QStandardPaths::DownloadLocation},{"documents",QStandardPaths::DocumentsLocation},
+                    {"pictures",QStandardPaths::PicturesLocation},{"music",QStandardPaths::MusicLocation},
+                    {"videos",QStandardPaths::MoviesLocation},{"desktop",QStandardPaths::DesktopLocation}};
+                if (!folders.contains(action)) return false;
+                folder = QStandardPaths::writableLocation(folders[action]);
+            }
+            // Only user-selected standard folders, no caller paths or shell.
+            if (folder.isEmpty() || !QFileInfo(folder).isDir()) return false;
+            command = {QStringLiteral("/usr/bin/nautilus"),QStringLiteral("--new-window"),folder};
+        }
+        if (!QFileInfo(command[0]).isExecutable()) return false;
+        QStringList args{"--user","--collect","--quiet","--property=Type=exec","--property=ExitType=cgroup",
+            "--property=Slice=app-graphical.slice","--unit=app-blossom-daily@" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".service","--"};
+        args.append(command);
+        QProcess job; job.start(QStringLiteral("/usr/bin/systemd-run"),args);
+        return job.waitForFinished(4000) && job.exitStatus() == QProcess::NormalExit && job.exitCode() == 0;
+    }
+
     bool ReviewPackageInstall1(const QString &name) {
         static const QRegularExpression safe(QStringLiteral("\\A[a-z0-9][a-z0-9@+_.-]{0,63}\\z"));
         if (!safe.match(name).hasMatch()) { qWarning() << "Package review identifier refused"; return false; }
@@ -130,6 +165,12 @@ public slots:
         static const QRegularExpression safe(QStringLiteral("\\A[\\p{L}\\p{N} @+_.?'-]{1,256}\\z"));
         if (query.trimmed().isEmpty() || query.toUtf8().size() > 256 || query.startsWith(QLatin1Char('-')) || !safe.match(query).hasMatch()) return false;
         return launchPackageReview({QStringLiteral("--request"), query});
+    }
+
+    bool ReviewRemovalRequest1(const QString &query) {
+        static const QRegularExpression safe(QStringLiteral("\\A[\\p{L}\\p{N} @+_.?'-]{1,256}\\z"));
+        if (query.trimmed().isEmpty() || query.toUtf8().size() > 256 || query.startsWith(QLatin1Char('-')) || !safe.match(query).hasMatch()) return false;
+        return launchPackageReview({QStringLiteral("--remove-request"), query});
     }
 
     bool Launch1(const QString &action) {

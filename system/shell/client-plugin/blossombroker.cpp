@@ -780,7 +780,7 @@ void BlossomBroker::requestSystemUname() {
 
 void BlossomBroker::clearChat() {
     ++m_chatEpoch;
-    if (!m_installPackage.isEmpty() || !m_installQuery.isEmpty()) { m_installPackage.clear(); m_installQuery.clear(); emit installPackageChanged(); }
+    if (!m_installPackage.isEmpty() || !m_installQuery.isEmpty()) { m_installPackage.clear(); m_installQuery.clear(); m_removeRequest = false; emit installPackageChanged(); }
     m_chatHistory = {};
     if (!m_chatReply.isEmpty()) { m_chatReply.clear(); emit chatReplyChanged(); }
 }
@@ -797,7 +797,7 @@ void BlossomBroker::askBlossom(const QString &prompt) {
         {QStringLiteral("prompt"), prompt}, {QStringLiteral("history"), m_chatHistory}};
     const QByteArray bytes = QJsonDocument(request).toJson(QJsonDocument::Compact);
     if (bytes.size() > 32768) { clearChat(); failClosed(QStringLiteral("Chat context is full. Please send your question again.")); return; }
-    m_installPackage.clear(); m_installQuery.clear(); emit installPackageChanged();
+    m_installPackage.clear(); m_installQuery.clear(); m_removeRequest = false; emit installPackageChanged();
     m_chatReply.clear(); emit chatReplyChanged();
     clearFailureReason();
     auto interface = fixedInterface();
@@ -819,12 +819,12 @@ void BlossomBroker::askBlossom(const QString &prompt) {
         const QJsonObject result = doc.object();
         const QString status = result.value(QStringLiteral("status")).toString();
         if (status == QStringLiteral("install_unavailable") && result.size() == 1) { failClosed(QStringLiteral("The reviewed package installer is unavailable. Nothing was installed.")); return; }
-        if (status == QStringLiteral("install_search")) {
+        if (status == QStringLiteral("install_search") || status == QStringLiteral("remove_search")) {
             if (epoch != m_chatEpoch) { setState(QStringLiteral("idle")); return; }
             const QString query = result.value(QStringLiteral("query")).toString();
             static const QRegularExpression safeQuery(QStringLiteral("\\A[\\p{L}\\p{N} @+_.?'-]{1,256}\\z"));
             if (result.size() != 2 || query.toUtf8().size() > 256 || query.startsWith(QLatin1Char('-')) || !safeQuery.match(query).hasMatch()) { failClosed(); return; }
-            clearChat(); m_installQuery = query; emit installPackageChanged();
+            clearChat(); m_removeRequest = status == QStringLiteral("remove_search"); m_installQuery = query; emit installPackageChanged();
             setState(QStringLiteral("install_review")); return;
         }
         if (status == QStringLiteral("install_review")) {
@@ -865,10 +865,11 @@ void BlossomBroker::reviewPackageInstall() {
     if ((m_installPackage.isEmpty() && m_installQuery.isEmpty()) || m_state != QStringLiteral("install_review")) return;
     QDBusInterface desktop(QStringLiteral("org.blossomos.Desktop1"), QStringLiteral("/org/blossomos/Desktop1"), QStringLiteral("org.blossomos.Desktop1"), QDBusConnection::sessionBus());
     desktop.setTimeout(6000);
+    const bool removing = m_removeRequest;
     const bool searching = !m_installQuery.isEmpty();
     const QString name = searching ? m_installQuery : m_installPackage;
     clearChat();
-    auto *watcher = new QDBusPendingCallWatcher(desktop.asyncCall(searching ? QStringLiteral("ReviewSoftwareRequest1") : QStringLiteral("ReviewPackageInstall1"), name), this);
+    auto *watcher = new QDBusPendingCallWatcher(desktop.asyncCall(removing ? QStringLiteral("ReviewRemovalRequest1") : searching ? QStringLiteral("ReviewSoftwareRequest1") : QStringLiteral("ReviewPackageInstall1"), name), this);
     const quint64 generation = m_serviceGeneration;
     setState(QStringLiteral("requesting"));
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, generation] {

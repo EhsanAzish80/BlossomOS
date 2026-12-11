@@ -93,7 +93,10 @@ int main(int argc, char **argv) {
     std::signal(SIGINT, stopSignal);
     bool started = false;
     try {
-        if (geteuid() != 0 || argc != 2 || !nameValid(QString::fromLatin1(argv[1]))) refuse("invalid_request");
+        const bool removing = argc == 3 && QByteArray(argv[1]) == "--remove";
+        if (geteuid() != 0 || (!removing && argc != 2)) refuse("invalid_request");
+        const QString requested = QString::fromLatin1(argv[removing ? 2 : 1]);
+        if (!nameValid(requested)) refuse("invalid_request");
         // Receive only the root service's explicitly configured UID-switch
         // capability, then clear ambient/keep-caps so the downloader's UID
         // transition clears effective/permitted capabilities. NoNewPrivileges stays on.
@@ -101,7 +104,7 @@ int main(int argc, char **argv) {
             prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) < 0)
             refuse("download_sandbox_unavailable");
         umask(0022); // Native pacman metadata is public; root audit stays 0700/0600.
-        const QString requested = QString::fromLatin1(argv[1]);
+
         const auto effectiveConfig = run({});
         // Only the standard root/database/cache are supported in this version.
         if (run({"RootDir"}).trimmed() != "/" || run({"DBPath"}).trimmed() != "/var/lib/pacman/") refuse("unsupported_pacman_layout");
@@ -153,28 +156,50 @@ int main(int argc, char **argv) {
         if (alpm_trans_init(tx.handle, ALPM_TRANS_FLAG_NEEDED) < 0) refuse("package_manager_busy");
         tx.opened = true;
         const auto before = inventory();
-        if (before.contains(requested)) refuse("already_installed");
+        if (!removing && before.contains(requested)) refuse("already_installed");
+        if (removing && !before.contains(requested)) refuse("not_installed");
+        if (removing && requested.startsWith("blossom-")) refuse("protected_package");
         alpm_pkg_t *target = nullptr;
         for (auto *i = alpm_get_syncdbs(tx.handle); i; i = i->next) {
-            auto *candidate = alpm_db_get_pkg(static_cast<alpm_db_t *>(i->data), argv[1]);
+            auto *candidate = alpm_db_get_pkg(static_cast<alpm_db_t *>(i->data), requested.toLatin1().constData());
             if (candidate) { if (target) refuse("ambiguous_package"); target = candidate; }
         }
         if (!target) refuse("package_not_found");
         alpm_list_t *problems = nullptr;
-        if (alpm_add_pkg(tx.handle, target) < 0 || alpm_trans_prepare(tx.handle, &problems) < 0 || questionSeen) refuse("transaction_refused");
-        if (alpm_trans_get_remove(tx.handle)) refuse("removals_not_supported");
+        if (removing) {
+            static const QStringList protectedApps{"gnome-shell","gnome-session","gnome-settings-daemon","gdm","mutter",
+                "networkmanager","polkit","dbus-broker","quickshell","sudo","openssh","python"};
+            if (requested.startsWith("blossom-") || protectedApps.contains(requested) ||
+                QByteArray(alpm_db_get_name(alpm_pkg_get_db(target))) == "core") refuse("protected_package");
+            auto *local = alpm_db_get_pkg(alpm_get_localdb(tx.handle), requested.toLatin1().constData());
+            bool desktopApp = false;
+            const auto *files = alpm_pkg_get_files(local);
+            for (size_t n = 0; n < files->count; ++n) {
+                const QByteArray file(files->files[n].name);
+                if (file.startsWith("usr/share/applications/") && file.endsWith(".desktop")) desktopApp = true;
+            }
+            if (!desktopApp) refuse("not_desktop_app");
+            // No cascading, recursive removal, dependency bypass or purge flags.
+            if (alpm_remove_pkg(tx.handle, local) < 0 || alpm_trans_prepare(tx.handle, &problems) < 0 || questionSeen)
+                refuse("required_by_other_packages");
+            if (alpm_trans_get_add(tx.handle) || alpm_list_count(alpm_trans_get_remove(tx.handle)) != 1)
+                refuse("unexpected_removal_plan");
+        } else {
+            if (alpm_add_pkg(tx.handle, target) < 0 || alpm_trans_prepare(tx.handle, &problems) < 0 || questionSeen) refuse("transaction_refused");
+            if (alpm_trans_get_remove(tx.handle)) refuse("removals_not_supported");
+        }
         QList<QJsonObject> sorted;
         qint64 download = 0, installed = 0;
-        for (auto *i = alpm_trans_get_add(tx.handle); i; i = i->next) {
+        for (auto *i = removing ? alpm_trans_get_remove(tx.handle) : alpm_trans_get_add(tx.handle); i; i = i->next) {
             if (sorted.size() >= 64) refuse("plan_too_large");
             auto *pkg = static_cast<alpm_pkg_t *>(i->data);
             const auto name = field(alpm_pkg_get_name(pkg), 64);
-            const auto repo = field(alpm_db_get_name(alpm_pkg_get_db(pkg)), 16);
-            const auto sha = field(alpm_pkg_get_sha256sum(pkg), 64);
+            const auto repo = removing ? QString("installed") : field(alpm_db_get_name(alpm_pkg_get_db(pkg)), 16);
+            const auto sha = removing ? QString::fromLatin1(hash(run({"-Qi", "--", requested}, "/usr/bin/pacman"))) : field(alpm_pkg_get_sha256sum(pkg), 64);
             const auto arch = field(alpm_pkg_get_arch(pkg), 16);
-            if (!nameValid(name) || before.contains(name)) refuse("upgrades_not_supported");
-            if (!databases.contains(repo) || (arch != architecture && arch != "any") || !QRegularExpression("^[0-9a-f]{64}$").match(sha).hasMatch()) refuse("invalid_package_metadata");
-            const qint64 size = alpm_pkg_get_size(pkg), isize = alpm_pkg_get_isize(pkg);
+            if (!nameValid(name) || (!removing && before.contains(name))) refuse("upgrades_not_supported");
+            if ((!removing && !databases.contains(repo)) || (arch != architecture && arch != "any") || !QRegularExpression("^[0-9a-f]{64}$").match(sha).hasMatch()) refuse("invalid_package_metadata");
+            const qint64 size = removing ? 0 : alpm_pkg_get_size(pkg), isize = alpm_pkg_get_isize(pkg);
             if (size < 0 || isize < 0 || size > 2LL * 1024 * 1024 * 1024 || isize > 8LL * 1024 * 1024 * 1024) refuse("plan_too_large");
             download += size; installed += isize;
             sorted.append(QJsonObject{{"name", name}, {"version", field(alpm_pkg_get_version(pkg))}, {"architecture", arch}, {"repository", repo}, {"sha256", sha}, {"download_bytes", size}, {"installed_bytes", isize}});
@@ -188,6 +213,7 @@ int main(int argc, char **argv) {
         if (run({}) != effectiveConfig) refuse("configuration_changed");
         QJsonObject plan{{"version", 1}, {"requested", requested}, {"packages", packages}, {"download_bytes", download}, {"installed_bytes", installed},
                          {"config_sha256", QString::fromLatin1(hash(effectiveConfig))}, {"repository_digests", repos}, {"installed_snapshot_sha256", QString::fromLatin1(hash(beforeBytes))}};
+        if (removing) { plan["version"] = 2; plan["operation"] = "remove"; }
         const auto digest = hash(QJsonDocument(plan).toJson(QJsonDocument::Compact));
         output(QJsonObject{{"status", "prepared"}, {"plan", plan}, {"digest", QString::fromLatin1(digest)}, {"lease_ms", LeaseMs}});
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(LeaseMs);
@@ -210,9 +236,13 @@ int main(int argc, char **argv) {
         }
         auto expected = before;
         QStringList verifyArgs{"-Qk", "--"};
-        for (const auto &p : sorted) { expected.insert(p["name"].toString(), p["version"].toString()); verifyArgs << p["name"].toString(); }
+        for (const auto &p : sorted) {
+            if (removing) expected.remove(p["name"].toString());
+            else expected.insert(p["name"].toString(), p["version"].toString());
+            verifyArgs << p["name"].toString();
+        }
         if (inventory() != expected) refuse("verification_failed");
-        run(verifyArgs, "/usr/bin/pacman");
+        if (!removing) run(verifyArgs, "/usr/bin/pacman");
         output(QJsonObject{{"status", "verified"}, {"started", true}, {"digest", QString::fromLatin1(digest)}});
         return 0;
     } catch (const std::exception &e) {

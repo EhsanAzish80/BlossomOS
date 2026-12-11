@@ -19,6 +19,7 @@ class Installer(Adw.Application):
     def __init__(self, initial):
         super().__init__(application_id='org.blossomos.AppInstaller', flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.initial = initial
+        self.removing = len(sys.argv) > 1 and sys.argv[1] == "--remove-request"
         self.plan = None
         self.busy = False
         self.started = False
@@ -32,10 +33,11 @@ class Installer(Adw.Application):
         if hasattr(self, "window"):
             self.window.present()
             return
-        self.window = Adw.ApplicationWindow(application=self, title='Install an app', default_width=640, default_height=550)
+        self.window = Adw.ApplicationWindow(application=self, title='Manage apps', default_width=640, default_height=550)
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, margin_top=20, margin_bottom=20, margin_start=24, margin_end=24)
         self.window.set_content(content)
-        content.append(Gtk.Label(label='Install an app', xalign=0, css_classes=['title-1']))
+        self.heading = Gtk.Label(label='Manage apps', xalign=0, css_classes=['title-1'])
+        content.append(self.heading)
         content.append(Gtk.Label(label='Experimental preview · official repository packages only', xalign=0, wrap=True))
         self.entry = Gtk.Entry(placeholder_text='An app, such as calculator, or a package name', max_length=256, text=self.initial)
         self.entry.update_property([Gtk.AccessibleProperty.LABEL], ['App or package name'])
@@ -53,7 +55,7 @@ class Installer(Adw.Application):
         self.review.update_property([Gtk.AccessibleProperty.LABEL], ['Complete package installation preview'])
         self.preview_scroll = Gtk.ScrolledWindow(vexpand=True, min_content_height=200, child=self.review, visible=False)
         content.append(self.preview_scroll)
-        content.append(Gtk.Label(label='Installation is system-wide. Signed packages can run administrator installation scripts. Only your app request and the displayed public package metadata may be sent to the local model for suggestions. The model cannot install anything.', wrap=True, xalign=0))
+        content.append(Gtk.Label(label='Software changes are system-wide. Signed packages can run administrator installation and removal scripts. Only your app request and the displayed public package metadata may be sent to the local model for suggestions. The model cannot change the computer.', wrap=True, xalign=0))
         buttons = Gtk.Box(spacing=12)
         self.review_button = Gtk.Button(label='Find apps')
         self.review_button.connect('clicked', lambda *_: self.prepare())
@@ -80,6 +82,8 @@ class Installer(Adw.Application):
             if self.busy:
                 self.status.set_text('Finish or cancel the current installation before reviewing another request.')
                 return 1
+            self.removing = bool(args and args[0] == '--remove-request')
+            self.heading.set_text('Remove an app' if self.removing else 'Install an app')
             self.entry.set_text(requested)
             self.prepare()
         return 0
@@ -150,23 +154,23 @@ class Installer(Adw.Application):
         self.invalidate()
         self.started = False
         self.status.set_text('Looking for matching apps in the local official repository catalogue…')
-        self.worker(lambda _backend: discover(query), lambda choices: self.show_choices(query, choices))
+        self.worker(lambda _backend: discover(query, self.removing), lambda choices: self.show_choices(query, choices))
 
     def show_choices(self, query, choices):
         if not choices:
-            self.status.set_text('No matching app was found in the official repositories. Try a shorter app name, such as calculator. Nothing was installed.')
+            self.status.set_text('No matching installed app was found. Try its app name, such as calculator. Nothing was removed.' if self.removing else 'No matching app was found in the official repositories. Try a shorter app name, such as calculator. Nothing was installed.')
             return
-        exact = next((c for c in choices if c.name == query.strip() and not c.installed), None)
+        exact = next((c for c in choices if c.name == query.strip() and (c.installed if self.removing else not c.installed)), None)
         if exact:
             self.prepare_exact(exact.name)
             return
         self.choice_scroll.set_visible(True)
-        self.status.set_text('Choose an app below to review its exact packages and dependencies. Nothing has been installed.')
+        self.status.set_text('Choose an installed app below to review its removal. Nothing has been removed.' if self.removing else 'Choose an app below to review its exact packages and dependencies. Nothing has been installed.')
         for choice in choices:
             row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             row.append(Gtk.Label(label=f'{choice.name} · {choice.repository} · {choice.version}', xalign=0, wrap=True, selectable=True))
             row.append(Gtk.Label(label=choice.description, xalign=0, wrap=True))
-            button = Gtk.Button(label='Already installed' if choice.installed else 'Review ' + choice.name, sensitive=not choice.installed)
+            button = Gtk.Button(label=('Remove ' + choice.name) if self.removing else ('Already installed' if choice.installed else 'Review ' + choice.name), sensitive=self.removing or not choice.installed)
             button.connect('clicked', lambda _b, name=choice.name: self.prepare_exact(name))
             row.append(button)
             self.choices.append(row)
@@ -192,18 +196,19 @@ class Installer(Adw.Application):
         name = package_name(name)
         self.invalidate()
         self.status.set_text('Checking the selected app and its complete package plan…')
-        self.worker(lambda backend: backend.prepare(name), self.show_plan)
+        self.worker(lambda backend: backend.prepare(name, "remove" if self.removing else "install"), self.show_plan)
 
     def show_plan(self, plan):
         self.plan = plan
         self.preview_scroll.set_visible(True)
         self.install_button.set_visible(True)
-        lines = [f'Install {plan.requested}', f'{len(plan.packages)} package(s)',
+        self.install_button.set_label('Remove app' if self.removing else 'Install')
+        lines = [f'{"Remove" if self.removing else "Install"} {plan.requested}', f'{len(plan.packages)} package(s)',
                  f'Download: {plan.download_bytes / 1024**2:.1f} MiB',
                  f'Installed package size: {plan.installed_bytes / 1024**2:.1f} MiB', '',
                  *[f'{p.name}\n  Version: {p.version}\n  Repository: {p.repository}\n  Architecture: {p.architecture}' for p in plan.packages]]
         self.review.get_buffer().set_text('\n'.join(lines))
-        self.status.set_text('Install this app and the listed dependencies? Linux will ask for administrator authorization. The preview expires after two minutes.')
+        self.status.set_text('Remove the app listed below? No dependencies will be automatically removed. Required apps and system components are refused. Linux will ask for administrator authorization. This preview expires after two minutes.' if self.removing else 'Install this app and the listed dependencies? Linux will ask for administrator authorization. The preview expires after two minutes.')
         self.install_button.set_sensitive(True)
         self.record('previewed')
 
@@ -222,7 +227,7 @@ class Installer(Adw.Application):
         self.worker(lambda backend: backend.install(plan), self.verified)
 
     def verified(self, _result):
-        self.status.set_text(f'{self.plan.requested} is installed. The listed package versions were verified.')
+        self.status.set_text(f'{self.plan.requested} is removed. Package absence and the remaining installed inventory were verified.' if self.removing else f'{self.plan.requested} is installed. The listed package versions were verified.')
         self.record('verified')
         self.started = False
         self.completed = True
@@ -231,7 +236,7 @@ class Installer(Adw.Application):
         self.install_button.set_visible(False)
         self.entry.set_sensitive(False)
         self.review_button.set_visible(False)
-        self.open_button.set_visible(self.desktop_app() is not None)
+        self.open_button.set_visible(not self.removing and self.desktop_app() is not None)
 
     def desktop_app(self):
         # Closed, system desktop IDs only. No model-provided command or path.

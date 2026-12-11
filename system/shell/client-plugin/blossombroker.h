@@ -147,6 +147,11 @@ private:
     QString m_chatReply;
     QString m_installPackage;
     QString m_installQuery;
+    bool m_removeRequest = false;
+    Q_PROPERTY(bool removeRequest READ removeRequest NOTIFY installPackageChanged FINAL)
+public:
+    bool removeRequest() const { return m_removeRequest; }
+private:
     QJsonArray m_chatHistory;
     quint64 m_chatEpoch = 0;
     QString m_state = QStringLiteral("idle");

@@ -40,7 +40,9 @@ class Coordinator:
         self.attempts = []
         self.last = {}
 
-    def prepare(self, peer, uid, name):
+    def prepare(self, peer, uid, name, operation="install"):
+        if operation not in {"install","remove"}:
+            raise Refusal("invalid_operation")
         if uid != 1000 or not isinstance(peer, str) or not peer.startswith(':'):
             raise Refusal('caller_not_allowed')
         if not isinstance(name, str) or not NAME.fullmatch(name) or name == 'install':
@@ -57,10 +59,10 @@ class Coordinator:
             if len(self.attempts) >= 3:
                 raise Refusal('rate_limited')
             self.attempts.append(now)
-            engine = self.factory(name)
+            engine = self.factory(name) if operation == "install" else self.factory(name, operation)
             try:
                 reply = engine.prepared()
-                plan, digest = validate_reply(reply, name)
+                plan, digest = validate_reply(reply, name, operation)
                 record = Pending(peer, uid, secrets.token_hex(16), digest, plan, engine, now + LEASE)
                 record.session = session
                 self.audit('prepared', record, False)
@@ -167,12 +169,14 @@ class Coordinator:
                 pass
 
 
-def validate_reply(reply, requested):
+def validate_reply(reply, requested, operation="install"):
     if len(json.dumps(reply)) > 64 * 1024 or reply.get('status') != 'prepared':
         raise Refusal(reply.get('reason', 'preparation_failed'))
     plan = reply.get('plan')
-    if not isinstance(plan, dict) or plan.get('version') != 1 or plan.get('requested') != requested:
+    if not isinstance(plan, dict) or plan.get('version') != (2 if operation == 'remove' else 1) or plan.get('requested') != requested:
         raise Refusal('invalid_prepared_plan')
+    if plan.get('operation', 'install') != operation:
+        raise Refusal('operation_mismatch')
     packages = plan.get('packages')
     if not isinstance(packages, list) or not 1 <= len(packages) <= 64:
         raise Refusal('plan_too_large')
@@ -181,7 +185,7 @@ def validate_reply(reply, requested):
         if not isinstance(p, dict) or not NAME.fullmatch(p.get('name', '')) or p['name'] in names:
             raise Refusal('invalid_prepared_plan')
         names.add(p['name'])
-        if p.get('repository') not in {'core', 'extra', 'multilib'} or p.get('architecture') not in {'aarch64', 'x86_64', 'any'} or not HEX.fullmatch(p.get('sha256', '')):
+        if p.get('repository') not in ({'installed'} if operation == 'remove' else {'core', 'extra', 'multilib'}) or p.get('architecture') not in {'aarch64', 'x86_64', 'any'} or not HEX.fullmatch(p.get('sha256', '')):
             raise Refusal('invalid_prepared_plan')
         version = p.get('version')
         if not isinstance(version, str) or not 1 <= len(version) <= 160 or any(not 33 <= ord(c) <= 126 for c in version):
@@ -189,6 +193,8 @@ def validate_reply(reply, requested):
         for key, bound in [('download_bytes', 2 * 1024**3), ('installed_bytes', 8 * 1024**3)]:
             if type(p.get(key)) is not int or not 0 <= p[key] <= bound:
                 raise Refusal('invalid_prepared_plan')
+    if operation == 'remove' and (len(packages) != 1 or names != {requested}):
+        raise Refusal('unexpected_removal_plan')
     if requested not in names:
         raise Refusal('invalid_prepared_plan')
     for key, bound in [('download_bytes', 2 * 1024**3), ('installed_bytes', 8 * 1024**3)]:

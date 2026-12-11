@@ -17,6 +17,7 @@ BUS = 'org.blossomos.AppInstall1'
 PATH = '/org/blossomos/AppInstall1'
 ACTION = 'org.blossomos.app-install.install'
 XML = '''<node><interface name="org.blossomos.AppInstall1">
+<method name="PrepareRemove1"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
 <method name="PrepareInstall1"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
 <method name="CommitInstall1"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
 <method name="AbortInstall1"><arg type="s" direction="in"/></method>
@@ -24,9 +25,9 @@ XML = '''<node><interface name="org.blossomos.AppInstall1">
 </interface></node>'''
 
 class Engine:
-    def __init__(self, name):
+    def __init__(self, name, operation="install"):
         self.diagnostic = tempfile.TemporaryFile()
-        self.child = subprocess.Popen(['/usr/lib/blossom-os/blossom-alpm-engine', name], stdin=subprocess.PIPE,
+        self.child = subprocess.Popen(['/usr/lib/blossom-os/blossom-alpm-engine', *(['--remove'] if operation == 'remove' else []), name], stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=self.diagnostic, env={'PATH':'/usr/bin','HOME':'/root','LANG':'C.UTF-8'}, start_new_session=True)
         self.committed = False
 
@@ -106,7 +107,7 @@ class Audit:
                         raise Refusal('audit_invalid')
                 entry = {'schema': 1, 'time_ms': int(time.time() * 1000), 'event': event,
                          'uid': record.uid, 'session': record.session, 'id': record.identity, 'plan_sha256': record.digest,
-                         'requested': record.plan['requested'], 'packages': record.plan['packages'],
+                         'operation': record.plan.get('operation','install'), 'requested': record.plan['requested'], 'packages': record.plan['packages'],
                          'started': started, 'previous_sha256': previous}
                 canonical = json.dumps(entry, sort_keys=True, separators=(',', ':')).encode()
                 entry['entry_sha256'] = hashlib.sha256(canonical).hexdigest()
@@ -209,15 +210,15 @@ class Service:
             if self.uid(sender) != 1000:
                 raise Refusal('caller_not_allowed')
             args = parameters.unpack()
-            if name == 'PrepareInstall1':
+            if name in {'PrepareInstall1','PrepareRemove1'}:
                 if len(args[0]) > 64:
                     raise Refusal('invalid_package_name')
-                self.work(invocation, lambda: self.coordinator.prepare(sender, 1000, args[0]))
+                self.work(invocation, lambda: self.coordinator.prepare(sender, 1000, args[0], 'remove' if name == 'PrepareRemove1' else 'install'))
             elif name == 'CommitInstall1':
                 if len(args[0]) != 32 or len(args[1]) != 64:
                     raise Refusal('invalid_binding')
                 record = self.coordinator.authorize(sender, args[0], args[1])
-                details = {'polkit.message': GLib.Variant('s', 'Install ' + record.plan['requested'] + ' and its reviewed dependencies?'),
+                details = {'polkit.message': GLib.Variant('s', ('Remove ' + record.plan['requested'] + '? This removes its installed application files.' if record.plan.get('operation') == 'remove' else 'Install ' + record.plan['requested'] + ' and its reviewed dependencies?')),
                            'blossom.plan-sha256': GLib.Variant('s', record.digest)}
                 subject = ('system-bus-name', {'name': GLib.Variant('s', sender)})
                 self.connection.call('org.freedesktop.PolicyKit1', '/org/freedesktop/PolicyKit1/Authority', 'org.freedesktop.PolicyKit1.Authority',
