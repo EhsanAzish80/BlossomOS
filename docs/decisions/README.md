@@ -123,3 +123,5 @@ compatibility, packaging, or contributor obligations.
 - Shell IPC and approval surfaces: accepted in ADR-0021. It treats the shell as
   an untrusted presentation client and limits the first graphical slice to the
   existing fixed diagnostic, exact approval, and truthful activity display.
+- Code-owned core capability catalogue: ADR-0040 centralizes existing tool admission, capability mappings, model definitions and closed executor kinds without enabling new actions or the failed model path.
+- GNOME-native locking and explicit short PAM cooldown: [ADR-0044](0044-gnome-native-lock-and-pam.md) replaces the custom Quickshell lock backend while retaining broker approval cancellation.

@@ -75,7 +75,9 @@ impl TrustedApprovalAuthorizer for PolkitTrustedApproval {
         if remaining_ms == 0 {
             return TrustedApprovalResult::Expired;
         }
-        async_io::block_on(check_with_timeout(
+        // The D-Bus service runs this synchronous operation on its bounded
+        // authorization worker, leaving cue reads and cancellation responsive.
+        zruntime::block_on(check_with_timeout(
             &self.address,
             Duration::from_millis(remaining_ms),
             challenge,
@@ -168,7 +170,7 @@ async fn check(
     let Some(process) = trusted_session_process(&session.id, session.leader, expected_uid) else {
         return TrustedApprovalResult::InvalidEnvironment;
     };
-    check_for_session(
+    let result = check_for_session(
         &connection,
         challenge,
         challenged,
@@ -176,7 +178,16 @@ async fn check(
         &process,
         challenge_limiter,
     )
-    .await
+    .await;
+    if result == TrustedApprovalResult::Authorized {
+        let current = active_local_graphical_session(&connection).await;
+        if current.as_ref() != Some(&session)
+            || trusted_session_process(&session.id, session.leader, expected_uid) != Some(process)
+        {
+            return TrustedApprovalResult::InvalidEnvironment;
+        }
+    }
+    result
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -281,6 +292,7 @@ struct SessionCandidate {
     uid: u32,
     seat: String,
     active: bool,
+    locked: bool,
     remote: bool,
     class: String,
     kind: String,
@@ -301,6 +313,7 @@ fn select_active_local_graphical_session(
         candidate.uid == expected_uid
             && !candidate.seat.is_empty()
             && candidate.active
+            && !candidate.locked
             && !candidate.remote
             && candidate.class == "user"
             && matches!(candidate.kind.as_str(), "wayland" | "x11")
@@ -342,6 +355,7 @@ async fn active_local_graphical_session(
             .await
             .ok()?;
         let active: bool = session.get_property("Active").await.ok()?;
+        let locked: bool = session.get_property("LockedHint").await.ok()?;
         let remote: bool = session.get_property("Remote").await.ok()?;
         let class: String = session.get_property("Class").await.ok()?;
         let kind: String = session.get_property("Type").await.ok()?;
@@ -353,6 +367,7 @@ async fn active_local_graphical_session(
             uid,
             seat,
             active,
+            locked,
             remote,
             class,
             kind,
@@ -571,6 +586,7 @@ mod tests {
             uid: 1_000,
             seat: "seat0".into(),
             active: true,
+            locked: false,
             remote: false,
             class: "user".into(),
             kind: "wayland".into(),
@@ -584,6 +600,13 @@ mod tests {
             select_active_local_graphical_session(1_000, Vec::<SessionCandidate>::new()),
             None
         );
+    }
+
+    #[test]
+    fn session_selection_rejects_locked_session() {
+        let mut locked = session("locked");
+        locked.locked = true;
+        assert_eq!(select_active_local_graphical_session(1_000, [locked]), None);
     }
 
     #[test]

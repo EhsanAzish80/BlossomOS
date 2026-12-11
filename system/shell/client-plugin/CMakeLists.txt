@@ -24,17 +24,8 @@ qt_add_qml_module(blossom-shell-client-plugin
 target_link_libraries(blossom-shell-client-plugin PRIVATE Qt6::Core Qt6::DBus Qt6::Qml)
 target_compile_options(blossom-shell-client-plugin PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
-add_executable(blossom-shell-ui shellmain.cpp)
-target_link_libraries(blossom-shell-ui PRIVATE Qt6::Core Qt6::Qml Qt6::Quick Qt6::Widgets)
-target_compile_options(blossom-shell-ui PRIVATE -Wall -Wextra -Wpedantic -Werror)
-
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-unix-2.0)
-add_executable(blossom-settings ../../settings/main.cpp ../../settings/display/report.cpp
-    ../../settings/defaults/applications.cpp ../../settings/defaults/applications.h)
-target_link_libraries(blossom-settings PRIVATE Qt6::Core Qt6::Qml Qt6::Quick PkgConfig::GIO)
-target_compile_options(blossom-settings PRIVATE -Wall -Wextra -Wpedantic -Werror)
-
 option(BLOSSOM_BUILD_CLIENT_BUS_TEST "Build isolated real-service client test" OFF)
 if(BLOSSOM_BUILD_CLIENT_BUS_TEST)
     add_executable(blossom-default-applications-test ../../settings/defaults/applications_test.cpp
@@ -55,3 +46,10 @@ set_target_properties(blossom-shell-client-plugin blossom-shell-client-pluginplu
     BUILD_WITH_INSTALL_RPATH TRUE
     INSTALL_RPATH "$ORIGIN"
 )
+
+# Exercise the real protected-package parser/removal guard without libalpm or root.
+add_executable(blossom-protected-packages-test ../../app-installer/root/protected_packages_test.cpp)
+target_link_libraries(blossom-protected-packages-test PRIVATE Qt6::Core)
+target_compile_options(blossom-protected-packages-test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+enable_testing()
+add_test(NAME protected-base-packages COMMAND blossom-protected-packages-test)

@@ -1,0 +1,35 @@
+[Unit]
+Description=Blossom reviewed package transactions
+After=dbus.service polkit.service blossom-gnome-approval-guard.service
+Requires=dbus.service blossom-gnome-approval-guard.service
+[Service]
+Type=dbus
+BusName=org.blossomos.AppInstall1
+# Already root in the system manager: skip redundant UID reset, not hardening.
+# The ! prefix retains NoNewPrivileges, namespaces and CapabilityBoundingSet.
+ExecStart=!/usr/bin/python3 -B /usr/share/blossom-os/app-installer/root_service.py
+User=root
+Group=root
+UMask=0077
+StateDirectory=blossom-app-installer
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+# Host package writes: ownership, DAC, mode/set-id bits and file capabilities.
+# Downloader: SETUID/SETGID; SETPCAP resets securebits before dropping UID.
+# Native scriptlet chroot: SYS_CHROOT.
+# No mount/admin, ptrace, module, device or raw-network capability is granted.
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID CAP_SETUID CAP_SETGID CAP_SETFCAP CAP_SYS_CHROOT CAP_SETPCAP
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+TasksMax=64
+MemoryMax=512M
+TimeoutStopSec=300
+Restart=no
+# Root host writes and signed package scripts are the expressly authorized
+# operation. This service does not inherit the workspace executor sandbox.

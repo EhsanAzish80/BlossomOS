@@ -1,0 +1,63 @@
+#!/usr/bin/python3
+"""Keep the GNOME approval broker available only in one unlocked local session."""
+from pathlib import Path
+import os
+import subprocess
+from gi.repository import Gio, GLib
+
+UID = 1000
+UNIT = "blossom-shell-broker@1000.service"
+READY = Path("/run/blossom-gnome-approval/unlocked")
+bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+last = None
+
+def call(path, interface, method, args=None):
+    return bus.call_sync("org.freedesktop.login1", path, interface, method, args,
+                         None, Gio.DBusCallFlags.NONE, 3000, None).unpack()
+
+def available():
+    sessions = call("/org/freedesktop/login1", "org.freedesktop.login1.Manager", "ListSessions")[0]
+    candidates = []
+    for sid, uid, user, seat, path in sessions:
+        if uid != UID or not seat:
+            continue
+        props = call(path, "org.freedesktop.DBus.Properties", "GetAll",
+                     GLib.Variant("(s)", ("org.freedesktop.login1.Session",)))[0]
+        if (props.get("Active") and not props.get("Remote")
+            and props.get("Class") == "user" and props.get("State") == "active"
+            and props.get("Type") == "wayland"):
+            candidates.append((sid, not props.get("LockedHint", True)))
+    return len(candidates) == 1 and candidates[0][1]
+
+def reconcile(*unused):
+    global last
+    try:
+        unlocked = available()
+    except Exception:
+        unlocked = False
+    if unlocked == last:
+        return True
+    if unlocked:
+        READY.touch(mode=0o644)
+        action = "start"
+    else:
+        READY.unlink(missing_ok=True)
+        action = "stop"
+    result = subprocess.run(["/usr/bin/systemctl", "--no-block", action, UNIT],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if result.returncode:
+        READY.unlink(missing_ok=True)
+        last = None
+    else:
+        last = unlocked
+        print("approval broker " + ("enabled for unlocked session" if unlocked else "stopped"), flush=True)
+    return True
+
+assert os.geteuid() == 0
+READY.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+READY.unlink(missing_ok=True)
+bus.signal_subscribe("org.freedesktop.login1", None, None, None, None,
+                     Gio.DBusSignalFlags.NONE, reconcile)
+reconcile()
+GLib.timeout_add_seconds(1, reconcile)
+GLib.MainLoop().run()

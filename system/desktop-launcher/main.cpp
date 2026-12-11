@@ -1,3 +1,7 @@
+#include <QDir>
+#include <QMap>
+
+#include <QStandardPaths>
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDebug>
@@ -10,6 +14,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStringList>
+#include <QUuid>
 
 class DesktopLauncher final : public QObject {
     Q_OBJECT
@@ -117,29 +122,73 @@ public slots:
         return marker.commit();
     }
 
+    // Opens an unprivileged preview only. The root-held installer separately
+    // validates the package, binds its transaction and authenticates the user.
+    bool OpenDaily1(const QString &action) {
+        QStringList command;
+        if (action == QStringLiteral("console")) command = {QStringLiteral("/usr/bin/kgx")};
+        else if (action == QStringLiteral("files")) command = {QStringLiteral("/usr/bin/nautilus")};
+        else if (action == QStringLiteral("settings")) command = {QStringLiteral("/usr/bin/gnome-control-center")};
+        else if (action == QStringLiteral("calculator")) command = {QStringLiteral("/usr/bin/gnome-calculator")};
+        else if (action == QStringLiteral("browser")) command = {QStringLiteral("/usr/bin/firefox")};
+        else {
+            QString folder;
+            if (action == QStringLiteral("home")) folder = QDir::homePath();
+            else if (action == QStringLiteral("workspace")) folder = QDir::homePath() + QStringLiteral("/Workspace");
+            else {
+                static const QMap<QString, QStandardPaths::StandardLocation> folders{
+                    {"downloads",QStandardPaths::DownloadLocation},{"documents",QStandardPaths::DocumentsLocation},
+                    {"pictures",QStandardPaths::PicturesLocation},{"music",QStandardPaths::MusicLocation},
+                    {"videos",QStandardPaths::MoviesLocation},{"desktop",QStandardPaths::DesktopLocation}};
+                if (!folders.contains(action)) return false;
+                folder = QStandardPaths::writableLocation(folders[action]);
+            }
+            // Only user-selected standard folders, no caller paths or shell.
+            if (folder.isEmpty() || !QFileInfo(folder).isDir()) return false;
+            command = {QStringLiteral("/usr/bin/nautilus"),QStringLiteral("--new-window"),folder};
+        }
+        if (!QFileInfo(command[0]).isExecutable()) return false;
+        QStringList args{"--user","--collect","--quiet","--property=Type=exec","--property=ExitType=cgroup",
+            "--property=Slice=app-graphical.slice","--unit=app-blossom-daily@" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".service","--"};
+        args.append(command);
+        QProcess job; job.start(QStringLiteral("/usr/bin/systemd-run"),args);
+        return job.waitForFinished(4000) && job.exitStatus() == QProcess::NormalExit && job.exitCode() == 0;
+    }
+
+    bool ReviewPackageInstall1(const QString &name) {
+        static const QRegularExpression safe(QStringLiteral("\\A[a-z0-9][a-z0-9@+_.-]{0,63}\\z"));
+        if (!safe.match(name).hasMatch()) { qWarning() << "Package review identifier refused"; return false; }
+        return launchPackageReview({name});
+    }
+
+    bool ReviewSoftwareRequest1(const QString &query) {
+        static const QRegularExpression safe(QStringLiteral("\\A[\\p{L}\\p{N} @+_.?'-]{1,256}\\z"));
+        if (query.trimmed().isEmpty() || query.toUtf8().size() > 256 || query.startsWith(QLatin1Char('-')) || !safe.match(query).hasMatch()) return false;
+        return launchPackageReview({QStringLiteral("--request"), query});
+    }
+
+    bool ReviewRemovalRequest1(const QString &query) {
+        static const QRegularExpression safe(QStringLiteral("\\A[\\p{L}\\p{N} @+_.?'-]{1,256}\\z"));
+        if (query.trimmed().isEmpty() || query.toUtf8().size() > 256 || query.startsWith(QLatin1Char('-')) || !safe.match(query).hasMatch()) return false;
+        return launchPackageReview({QStringLiteral("--remove-request"), query});
+    }
+
     bool Launch1(const QString &action) {
         QStringList command;
-        if (action == QStringLiteral("terminal")) command = {QStringLiteral("/usr/bin/foot")};
-        else if (action == QStringLiteral("files")) command = {QStringLiteral("/usr/bin/thunar")};
+        if (action == QStringLiteral("terminal")) command = {QStringLiteral("/usr/bin/kgx")};
+        else if (action == QStringLiteral("files")) command = {QStringLiteral("/usr/bin/nautilus")};
         else if (action == QStringLiteral("browser")) command = {QStringLiteral("/usr/bin/firefox")};
-        else if (action == QStringLiteral("editor")) command = {QStringLiteral("/usr/bin/mousepad")};
-        else if (action == QStringLiteral("settings")) command = {QStringLiteral("/usr/lib/blossom-os/blossom-settings")};
+        else if (action == QStringLiteral("editor")) command = {QStringLiteral("/usr/bin/gnome-text-editor")};
+        else if (action == QStringLiteral("settings")) command = {QStringLiteral("/usr/bin/gnome-control-center")};
         else if (action == QStringLiteral("network")) command = {QStringLiteral("/usr/bin/nm-connection-editor")};
         else if (action == QStringLiteral("audio")) command = {QStringLiteral("/usr/bin/pavucontrol")};
         else if (action == QStringLiteral("bluetooth")) command = {QStringLiteral("/usr/bin/blueman-manager")};
         else if (action == QStringLiteral("audio-mute")) command = {QStringLiteral("/usr/bin/wpctl"), QStringLiteral("set-mute"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("toggle")};
         else if (action == QStringLiteral("audio-down")) command = {QStringLiteral("/usr/bin/wpctl"), QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("5%-")};
         else if (action == QStringLiteral("audio-up")) command = {QStringLiteral("/usr/bin/wpctl"), QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("5%+")};
-        else if (action == QStringLiteral("notifications")) command = {QStringLiteral("/usr/bin/makoctl"), QStringLiteral("mode"), QStringLiteral("-t"), QStringLiteral("do-not-disturb")};
-        else if (action == QStringLiteral("lock")) command = {QStringLiteral("/usr/bin/systemctl"), QStringLiteral("--user"), QStringLiteral("start"), QStringLiteral("blossom-lock.service")};
-        else if (action == QStringLiteral("logout")) {
-            const auto session = qEnvironmentVariable("XDG_CURRENT_DESKTOP").toLower().split(QLatin1Char(':'));
-            if (session.contains(QStringLiteral("labwc")))
-                command = {QStringLiteral("/usr/bin/labwc"), QStringLiteral("--exit")};
-            else if (session.contains(QStringLiteral("hyprland")))
-                command = {QStringLiteral("/usr/bin/hyprctl"), QStringLiteral("dispatch"), QStringLiteral("exit")};
-            else return false;
-        }
+        else if (action == QStringLiteral("notifications")) return false;
+        else if (action == QStringLiteral("lock")) command = {QStringLiteral("/usr/bin/loginctl"), QStringLiteral("lock-session")};
+        else if (action == QStringLiteral("logout")) command = {QStringLiteral("/usr/bin/gnome-session-quit"), QStringLiteral("--logout")};
         else if (action == QStringLiteral("installer")) command = {QStringLiteral("/usr/lib/blossom-os/blossom-installer")};
         else if (action == QStringLiteral("restart")) command = {QStringLiteral("/usr/bin/systemctl"), QStringLiteral("reboot")};
         else if (action == QStringLiteral("poweroff")) command = {QStringLiteral("/usr/bin/systemctl"), QStringLiteral("poweroff")};
@@ -208,6 +257,26 @@ signals:
     void ClockPreferencesChanged1();
 
 private:
+    bool launchPackageReview(const QStringList &request) {
+        const QString path = QStringLiteral("/usr/lib/blossom-os/blossom-app-installer");
+        const QFileInfo target(path);
+        const uint rootInThisNamespace = QFileInfo(QStringLiteral("/usr")).ownerId();
+        if (!target.isFile() || target.isSymLink() || target.ownerId() != rootInThisNamespace || !target.isExecutable() ||
+            target.permissions().testFlag(QFileDevice::WriteGroup) || target.permissions().testFlag(QFileDevice::WriteOther)) { qWarning() << "Package review executable failed ownership/mode check" << target.ownerId() << target.permissions(); return false; }
+        QProcess job;
+        QStringList arguments = {
+            QStringLiteral("--user"), QStringLiteral("--collect"), QStringLiteral("--quiet"),
+            QStringLiteral("--property=Type=exec"), QStringLiteral("--property=ExitType=cgroup"),
+            QStringLiteral("--property=Slice=app-graphical.slice"),
+            QStringLiteral("--unit=app-blossom-package-installer@") + QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".service"),
+            QStringLiteral("--"), path};
+        arguments.append(request);
+        job.start(QStringLiteral("/usr/bin/systemd-run"), arguments);
+        const bool ok = job.waitForFinished(4000) && job.exitStatus() == QProcess::NormalExit && job.exitCode() == 0;
+        if (!ok) qWarning().noquote() << "Package review launch failed:" << job.errorString() << job.readAllStandardError().left(1024);
+        return ok;
+    }
+
     static QString clockPreferencesPath() {
         const QString base = qEnvironmentVariable("STATE_DIRECTORY");
         return base.isEmpty() ? QString() : base + QStringLiteral("/clock-preferences.json");

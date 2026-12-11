@@ -1,0 +1,13 @@
+gnome-shell
+gnome-session
+gnome-settings-daemon
+gnome-control-center
+gdm
+nautilus
+gnome-backgrounds
+gnome-text-editor
+gnome-console
+gvfs
+xdg-user-dirs
+xdg-desktop-portal-gnome
+python-gobject

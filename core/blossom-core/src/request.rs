@@ -90,20 +90,7 @@ impl ToolRequest {
     }
 
     pub fn tool_name(&self) -> &'static str {
-        match self {
-            Self::SystemUname { .. } => "system.uname",
-            Self::SystemOsIdentity { .. } => "system.os.identity",
-            Self::SystemUptime { .. } => "system.uptime",
-            Self::SystemMemorySummary { .. } => "system.memory.summary",
-            Self::SystemStorageSummary { .. } => "system.storage.summary",
-            Self::SystemBatterySummary { .. } => "system.battery.summary",
-            Self::SystemNetworkConnectivity { .. } => "system.network.connectivity",
-            Self::ProcessSelf { .. } => "process.self",
-            Self::ProcessList { .. } => "process.list",
-            Self::FilesReadContent { .. } => "files.read.content",
-            Self::FilesWriteCreate { .. } => "files.write.create",
-            Self::ServicesReadStatus { .. } => "services.read.status",
-        }
+        self.tool_kind().spec().tool_name
     }
 }
 

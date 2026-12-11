@@ -1,0 +1,36 @@
+term:quickshell | Retired identifier: forbidden in active image package lists.
+term:labwc | Retired identifier: forbidden in active image package lists.
+term:hyprland | Retired identifier: forbidden in active image package lists.
+term:petal | Retired identifier: forbidden in active image package lists.
+term:blossom-lock | Retired identifier: forbidden in active image package lists.
+term:swayidle | Retired identifier: forbidden in active image package lists.
+term:greetd | Retired identifier: forbidden in active image package lists.
+package:foot | Retired desktop dependency: forbidden in active image package lists.
+package:grim | Retired desktop dependency: forbidden in active image package lists.
+package:lxqt-policykit | Retired desktop dependency: forbidden in active image package lists.
+package:mako | Retired desktop dependency: forbidden in active image package lists.
+package:ttf-ibm-plex | Retired desktop dependency: forbidden in active image package lists.
+package:mousepad | Retired desktop dependency: forbidden in active image package lists.
+package:pavucontrol | Retired desktop dependency: forbidden in active image package lists.
+package:thunar | Retired desktop dependency: forbidden in active image package lists.
+package:tumbler | Retired desktop dependency: forbidden in active image package lists.
+package:slurp | Retired desktop dependency: forbidden in active image package lists.
+package:xdg-desktop-portal-wlr | Retired desktop dependency: forbidden in active image package lists.
+file:distribution/arm64-dev/owner-preview/blossom-owner-setup.service | sha256=652e997d84dc37e998c9f21f3b2796761e8027d7f15f64468950dea40136a86e | Historical enrolled-owner preview fixture; current GNOME builders and Daily do not install or start it.
+file:distribution/arm64-dev/owner-preview/macos/support/launch.py | sha256=0dcf7bf3d6b537842e2bfd1698ff62b2fbf41900ece77a6e2cbb85010875adf1 | Historical launcher points to its attested preview artifact; not a current image builder or Daily launcher.
+file:distribution/packages/blossom-gnome-integration/PKGBUILD | sha256=ef7cd57dc2718be6c1f72e6b3fb7b2134c4bdf4d393da16751da23ee3c24f8a7 | Installs the current GNOME lock-policy dependency drop-in; the legacy-looking filename is retained to keep authentication-policy source byte-identical.
+file:distribution/packages/blossom-trusted-approval-qualification/blossom-trusted-approval-qualification-probe | sha256=a612d89bbe277b29915a52ff1acc26f8e3fb9011912b476ffbaa39c5f86adceb | Historical boot-qualification orchestrator for archived compositor images, not installed by current native image builders; real GNOME PAM cases use qualify_trusted_approval_pam.py.
+file:distribution/physical-rootfs/usr/local/bin/blossom-arm64-qualification-probe | sha256=6ace748041ae0b4f0b50fb2f38303b5fe6a6143273f9413867e25713b31c746f | Historical boot probe source explicitly filtered out of native image roots; current native readiness is the GNOME desktop probe.
+file:scripts/ci/check_desktop_platform.py | sha256=2057fe1d3832a9db944cb7b53e0d7eb36c7d7c3e4e7598c1db62edb491d56e8a | Negative assertion forbids the retired global theme in current GNOME package inputs.
+file:scripts/ci/check_shell_packaging.py | sha256=2f49304d4ab8ffee8fb98e3f6bc135ab78d2c4b88bf3857f832dc5549bd7f594 | Checks the unchanged GNOME authentication-policy dependency filename and negative retired-asset exclusions; broker/PAM/action-policy checker bodies stay exact.
+file:scripts/distribution/prepare_arm64_owner_overlay.sh | sha256=21095ef97fc82032e4bfe0b609700f0a48199f74b1553868d115e69ff6a1ce28 | Historical owner-preview migration script binds its old artifact identity; not invoked by native image builders, Daily or current gates.
+file:scripts/distribution/qualify_arm64_trusted_approval_macos.sh | sha256=59ac529e0fb2e2cd158e6dcc5ceda5f61cffa71b24ccde6a7ff4381346bcbf4d | Historical qualification runner for archived images; current GNOME qualification is the credentialed PAM and sleep-ordering harness.
+file:scripts/verify_no_stale_blossom_processes.sh | sha256=5ba9e362b4b2b3448e22193014753e2e27703db0f7b3c078081bb649fb411e85 | Negative migration check detects deleted legacy executables; never starts them.
+file:system/shell-service/src/trusted_approval.rs | sha256=cf3e3ff45cc19a86ed37b39d5a88e1100303efd66652e8aa115d99b10e453f63 | Two process-name fixtures in immutable broker authentication source; no production compositor-name trust dependency is introduced or modified.
+file:system/shell/packaging/blossom-desktop-shell.service | sha256=daf60fea472466ec3fba4b12369a35d285f558c00c8d51eb2fa7fd3055046c13 | Unshipped historical standalone-service fixture retained after automatic review blocked deletion; current packages have explicit inputs and never copy this directory.
+file:system/shell/registry/arch-x86_64.lock.json | sha256=56c4328d5c42970358d6631068445a084b9a368bc539d21047bbf11321e23ffa | Historical ABI evidence snapshot, not an active image package list or installation input.
+file:system/shell/runtime/blossom-start-session | sha256=8c0e30e26f7a3bf629f527df79b1383f8468a213e38804b3bb8c3ff368096b08 | Unshipped historical session fixture retained after automatic review blocked deletion; no native image entrypoint calls it.
+file:system/shell/tests/check_dock_menu_accessibility.py | sha256=8429bd01757cc59a9e9f4a77760d485ddd4c23003a24ab300d697032720447db | Historical retired-dock accessibility probe, not shipped or invoked by native GNOME quality/VM gates.
+file:system/shell/tests/check_keyboard_close.py | sha256=35b834fa34cc18d710ba803eae7e0f7c700dd32294b21dd81505fd5a1998297a | Historical compositor keyboard probe, not shipped or invoked by native GNOME quality/VM gates.
+file:tests/test_gnome_only_desktop.py | sha256=55096e026d307444a9e2c0a27b5ea7ff829f854866e92228addb69902a77bd44 | Negative regression assertions prevent retired desktop/global-theme assets from returning.
+file:tests/test_stale_blossom_process_check.py | sha256=f39c2fac9efba82445c71caed20a6c5d4309b28e2db6b279e924224883518dbf | Negative regression test proves replaced legacy processes are detected during migration.

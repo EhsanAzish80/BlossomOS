@@ -237,46 +237,32 @@ pub enum ModelIntentKind {
 
 impl ModelIntentKind {
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Unsupported => "blossom.unsupported",
-            Self::SystemOsIdentity => "system.os.identity",
-            Self::SystemUptime => "system.uptime",
-            Self::SystemMemorySummary => "system.memory.summary",
-            Self::SystemStorageSummary => "system.storage.summary",
-            Self::ProcessSelf => "process.self",
-            Self::ProcessList => "process.list",
-            Self::FilesWriteCreate => "files.write:create",
+        if self == Self::Unsupported {
+            "blossom.unsupported"
+        } else {
+            crate::capability_catalogue::tool_for_model_intent(self)
+                .and_then(|spec| spec.model_name)
+                .expect("closed model intent must have a registered tool")
         }
     }
 
     fn from_name(value: &str) -> Option<Self> {
-        match value {
-            "blossom.unsupported" => Some(Self::Unsupported),
-            "system.os.identity" => Some(Self::SystemOsIdentity),
-            "system.uptime" => Some(Self::SystemUptime),
-            "system.memory.summary" => Some(Self::SystemMemorySummary),
-            "system.storage.summary" => Some(Self::SystemStorageSummary),
-            "process.self" => Some(Self::ProcessSelf),
-            "process.list" => Some(Self::ProcessList),
-            "files.write:create" => Some(Self::FilesWriteCreate),
-            _ => None,
+        if value == "blossom.unsupported" {
+            Some(Self::Unsupported)
+        } else {
+            crate::capability_catalogue::model_intent_by_name(value)
         }
     }
 
     pub fn definition(self) -> ModelIntentDefinition {
         ModelIntentDefinition {
             name: self.name(),
-            description: match self {
-                Self::Unsupported => {
-                    "Return when none of the eligible effect proposals exactly satisfy the request."
-                }
-                Self::SystemOsIdentity => "Read the operating-system identity.",
-                Self::SystemUptime => "Read the system uptime.",
-                Self::SystemMemorySummary => "Read a bounded memory summary.",
-                Self::SystemStorageSummary => "Read a bounded root-storage summary.",
-                Self::ProcessSelf => "Read the current Blossom process identity.",
-                Self::ProcessList => "Propose reading a bounded process list.",
-                Self::FilesWriteCreate => "Propose creating one bounded workspace file.",
+            description: if self == Self::Unsupported {
+                "Return when none of the eligible effect proposals exactly satisfy the request."
+            } else {
+                crate::capability_catalogue::tool_for_model_intent(self)
+                    .and_then(|spec| spec.model_description)
+                    .expect("model description belongs to the registered tool")
             },
             parameters: if self == Self::FilesWriteCreate {
                 ModelIntentParameters::WorkspaceCreate(
@@ -345,6 +331,11 @@ impl TurnIntentCatalogue {
         self.eligible.iter().copied()
     }
 
+    /// The shipped workspace agent's code-owned projection, not a permission grant.
+    pub fn workspace_agent() -> Result<Self, ModelContractError> {
+        Self::from_code_owned_eligible(crate::capability_catalogue::workspace_agent_intents())
+    }
+
     /// Builds the minimal eligibility set selected by trusted runtime code.
     /// Membership permits only a proposal; policy and approval still apply.
     pub fn from_code_owned_eligible(
@@ -353,6 +344,12 @@ impl TurnIntentCatalogue {
         let eligible: BTreeSet<_> = eligible.into_iter().collect();
         if eligible.len() > MAX_TOOL_INTENTS {
             return Err(ModelContractError::TooManyIntents);
+        }
+        if eligible.iter().any(|intent| {
+            *intent != ModelIntentKind::Unsupported
+                && crate::capability_catalogue::tool_for_model_intent(*intent).is_none()
+        }) {
+            return Err(ModelContractError::IntentNotEligible);
         }
         Ok(Self { eligible })
     }

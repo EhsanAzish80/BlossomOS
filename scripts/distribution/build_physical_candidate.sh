@@ -43,7 +43,7 @@ mkdir "$rootfs" "$profile" "$packages"
 useradd -m builder
 mkdir -p "$build/source"
 cp -a "$repo/Cargo.toml" "$repo/Cargo.lock" "$repo/LICENSE" "$repo/apps" "$repo/core" \
-  "$repo/system" "$repo/distribution" "$build/source/"
+  "$repo/system" "$repo/scripts" "$repo/distribution" "$build/source/"
 chown -R builder:builder "$build/source" "$packages"
 runuser -u builder -- env HOME=/home/builder \
   cargo fetch --locked --manifest-path "$build/source/Cargo.toml"
@@ -51,6 +51,10 @@ runuser -u builder -- env HOME=/home/builder \
   makepkg --nodeps --noconfirm --dir "$build/source/distribution/packages/blossom-core"
 runuser -u builder -- env HOME=/home/builder \
   makepkg --nodeps --noconfirm --dir "$build/source/distribution/packages/blossom-shell"
+for component in blossom-gnome-integration blossom-gnome-desktop-defaults blossom-app-installer; do
+  runuser -u builder -- env HOME=/home/builder \
+    makepkg --nodeps --noconfirm --dir "$build/source/distribution/packages/$component"
+done
 if [[ "$mode" == vm-qualification ]]; then
   runuser -u builder -- env HOME=/home/builder \
     makepkg --nodeps --noconfirm --dir "$build/source/distribution/packages/blossom-qualification"
@@ -61,13 +65,12 @@ if [[ "$mode" == vm-qualification ]]; then
   cp "$build/source"/distribution/packages/blossom-qualification/blossom-qualification-*.pkg.tar.zst "$packages/"
 fi
 
-pacstrap -K -C "$repo/distribution/archiso/pacman.conf" "$rootfs" \
-  adwaita-cursors base blueman bluez bluez-utils brightnessctl broadcom-wl-dkms bubblewrap dbus-broker dosfstools foot \
-  dkms firefox gptfdisk greetd grim gvfs hyprland lxqt-policykit intel-ucode iputils libnotify linux-firmware linux-lts linux-lts-headers mako mesa mousepad networkmanager \
-  network-manager-applet nm-connection-editor noto-fonts noto-fonts-emoji ttf-ibm-plex openssh openssl pavucontrol pipewire pipewire-alsa \
-  pipewire-pulse polkit python quickshell greetd-regreet qt6-base qt6-declarative qt6-wayland slurp sof-firmware sudo systemd systemd-ukify thunar \
-  tumbler upower vulkan-intel wireplumber wpa_supplicant xdg-desktop-portal xdg-desktop-portal-gtk \
-  xdg-desktop-portal-hyprland xorg-xwayland zstd
+for component in blossom-gnome-integration blossom-gnome-desktop-defaults blossom-app-installer; do
+  cp "$build/source/distribution/packages/$component/"*.pkg.tar.zst "$packages/"
+done
+python3 "$repo/scripts/ci/check_image_packages.py"
+mapfile -t native_packages < "$repo/distribution/archiso/packages.x86_64"
+pacstrap -K -C "$repo/distribution/archiso/pacman.conf" "$rootfs" "${native_packages[@]}"
 pacman --root "$rootfs" --config /etc/pacman.conf --noconfirm -U "$packages"/*.pkg.tar.zst
 qualification_polkit_rule="$rootfs/usr/share/polkit-1/rules.d/49-blossom-model-effect-qualification.rules"
 if [[ "$mode" == vm-qualification ]]; then
@@ -82,6 +85,9 @@ fi
 
 cp -a "$repo/distribution/physical-rootfs/." "$rootfs/"
 chmod 0440 "$rootfs/etc/sudoers.d/10-blossom-wheel"
+# Historical ARM boot probes are not part of the native desktop image.
+rm -f "$rootfs/usr/local/bin/blossom-arm64-qualification-probe" \
+  "$rootfs/etc/systemd/system/blossom-arm64-qualification.service"
 model_root=${BLOSSOM_LLAMA_CPP_RUNTIME_ROOT:-}
 if [[ -z "$model_root" || ! -d "$model_root" || -L "$model_root" ]]; then
   echo "candidate requires a closed BLOSSOM_LLAMA_CPP_RUNTIME_ROOT package tree" >&2
@@ -117,29 +123,18 @@ for module in "${runtime_modules[@]}"; do
 done
 install -Dm0755 "$repo/distribution/archiso/airootfs/usr/local/bin/blossom-boot-observe" \
   "$rootfs/usr/local/bin/blossom-boot-observe"
-install -d -m 0755 "$rootfs/usr/share/blossom-os/default-home/.config/hypr"
-install -m 0600 "$rootfs/usr/share/blossom-os/physical-home/hyprland.conf" \
-  "$rootfs/usr/share/blossom-os/default-home/.config/hypr/hyprland.conf"
-install -d -m 0755 "$rootfs/usr/share/blossom-os/default-home/.config/mako" \
-  "$rootfs/usr/share/blossom-os/default-home/.config/xdg-desktop-portal"
-install -m 0600 "$rootfs/usr/share/blossom-os/physical-home/mako.conf" \
-  "$rootfs/usr/share/blossom-os/default-home/.config/mako/config"
-install -m 0600 "$rootfs/usr/share/blossom-os/physical-home/hyprland-portals.conf" \
-  "$rootfs/usr/share/blossom-os/default-home/.config/xdg-desktop-portal/hyprland-portals.conf"
-install -d -m 0755 "$rootfs/etc/systemd/user/graphical-session.target.wants"
+install -d -m 0755 "$rootfs/usr/share/blossom-os/default-home/Workspace"
 install -d -m 0755 "$rootfs/etc/systemd/system/graphical.target.wants"
-ln -sf /usr/lib/systemd/user/blossom-shell-ui.service \
-  "$rootfs/etc/systemd/user/graphical-session.target.wants/blossom-shell-ui.service"
 ln -sf /usr/lib/systemd/system/NetworkManager.service \
   "$rootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service"
 ln -sf /usr/lib/systemd/system/bluetooth.service \
   "$rootfs/etc/systemd/system/dbus-org.bluez.service"
 ln -sf /usr/lib/systemd/system/blossom-privileged-helper.service \
   "$rootfs/etc/systemd/system/multi-user.target.wants/blossom-privileged-helper.service"
-ln -sf /usr/lib/systemd/system/greetd.service \
+ln -sf /usr/lib/systemd/system/gdm.service \
   "$rootfs/etc/systemd/system/display-manager.service"
-ln -sf /usr/lib/systemd/system/greetd.service \
-  "$rootfs/etc/systemd/system/graphical.target.wants/greetd.service"
+ln -sf /usr/lib/systemd/system/gdm.service \
+  "$rootfs/etc/systemd/system/graphical.target.wants/gdm.service"
 ln -sf /usr/lib/systemd/system/graphical.target "$rootfs/etc/systemd/system/default.target"
 if [[ "$mode" == vm-qualification ]]; then
   # The disposable installed-image probe deliberately runs the repository's
@@ -224,15 +219,10 @@ ln -sf /usr/lib/systemd/system/NetworkManager.service \
 # The live environment must contain the same reviewed Blossom packages as the
 # installable rootfs. Package metadata is pacman-only and is not part of the
 # live filesystem image.
-for package in "$packages"/blossom-core-*.pkg.tar.zst "$packages"/blossom-shell-*.pkg.tar.zst; do
+for package in "$packages"/*.pkg.tar.zst; do
   bsdtar -xpf "$package" -C "$profile/airootfs" \
     --exclude .BUILDINFO --exclude .MTREE --exclude .PKGINFO
 done
-# Git tracks the helper source as data, while the package installs it as a
-# command.  Reassert the live-root mode after overlay extraction so a later
-# profile overlay or archive implementation cannot silently remove execute
-# permission from the screenshot binding.
-chmod 0755 "$profile/airootfs/usr/local/bin/blossom-screenshot"
 uefi_entries=("$profile/efiboot/loader/entries/"*.conf)
 if ((${#uefi_entries[@]} == 0)); then
   echo "ArchISO profile has no UEFI boot entries" >&2

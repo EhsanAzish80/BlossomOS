@@ -78,14 +78,12 @@ class InstallerIdentityLoginTests(unittest.TestCase):
     def test_graphical_sources_and_installed_greeter_are_explicit(self):
         repository = Path(__file__).resolve().parents[1]
         qml = (repository / "system/installer/qml/Main.qml").read_text()
-        greetd = (repository / "distribution/physical-rootfs/etc/greetd/config.toml").read_text()
-        session = (repository / "distribution/physical-rootfs/usr/share/wayland-sessions/blossom.desktop").read_text()
+        gdm = (repository / "distribution/physical-rootfs/etc/gdm/custom.conf").read_text()
         for text in ("Language and keyboard", "Connect or continue offline", "Choose an installation disk", "Create your account", "Review before erasing"):
             self.assertIn(text, qml)
         self.assertIn('echoMode: TextInput.Password', qml)
         self.assertIn('password.text = ""', qml)
-        self.assertIn('command = "Hyprland --config /etc/greetd/hyprland.conf"', greetd)
-        self.assertIn("Exec=/usr/bin/start-hyprland", session)
+        self.assertIn("AutomaticLoginEnable=False", gdm)
 
     def test_installer_qml_does_not_separate_objects_or_anchor_groups_with_semicolons(self):
         repository = Path(__file__).resolve().parents[1]

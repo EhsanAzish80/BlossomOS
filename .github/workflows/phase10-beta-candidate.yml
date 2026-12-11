@@ -2,8 +2,8 @@ name: Phase 10 beta candidate
 
 on:
   push:
-    branches:
-      - main
+    tags:
+      - "v*"
   workflow_dispatch:
 
 permissions:

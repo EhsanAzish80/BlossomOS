@@ -14,7 +14,7 @@ def require(condition: bool, message: str) -> None:
 
 
 def main() -> None:
-    expected = {"CMakeLists.txt", "README.md", "blossombroker.cpp", "blossombroker.h", "shellmain.cpp"}
+    expected = {"CMakeLists.txt", "README.md", "blossombroker.cpp", "blossombroker.h"}
     require({path.name for path in PLUGIN.iterdir()} == expected, "unexpected client plugin surface")
     text = "\n".join((PLUGIN / name).read_text() for name in expected)
     for fixed in [
@@ -22,6 +22,7 @@ def main() -> None:
         '"/org/blossomos/Shell1"',
         '"StartSystemUname1"',
         '"StartAgentTurn1"',
+        '"AskBlossom1"',
         '"QueryCommandBar1"',
         '"QueryApplications1"',
         '"ActivateApplication1"',
@@ -35,6 +36,9 @@ def main() -> None:
         '"org.blossomos.Desktop1"',
         '"/org/blossomos/Desktop1"',
         'QStringLiteral("Launch1")',
+        'QStringLiteral("ReviewPackageInstall1")',
+        'QStringLiteral("ReviewSoftwareRequest1")',
+        'QStringLiteral("ReviewRemovalRequest1")',
         'QStringLiteral("QuickStatus2")',
         'constexpr quint16 ProtocolVersion = 1',
         'constexpr quint16 ActivityLimit = 64',
@@ -55,7 +59,7 @@ def main() -> None:
     ]:
         require(forbidden not in text, f"forbidden client authority: {forbidden}")
     header = (PLUGIN / "blossombroker.h").read_text()
-    require(header.count("Q_INVOKABLE") == 36, "client invokable surface drift")
+    require(header.count("Q_INVOKABLE") == 39, "client invokable surface drift")
     require("Q_INVOKABLE void lockScreen();" in header and
             'launchDesktop(QStringLiteral("lock"))' in text,
             "lock request must use the fixed desktop-launcher bridge")
@@ -89,7 +93,7 @@ def main() -> None:
             "native client must watch for loss of the fixed service owner")
     require("QDBusServiceWatcher::serviceUnregistered" in client,
             "service owner loss must trigger a fail-closed client transition")
-    require("++m_serviceGeneration" in client and client.count("generation != m_serviceGeneration") == 7,
+    require("++m_serviceGeneration" in client and client.count("generation != m_serviceGeneration") == 9,
             "all asynchronous replies must fail closed after service owner loss")
     require("MaxAgentPromptBytes" in client and "prompt.toUtf8()" in client and
             "prompt.contains(QChar::Null)" in client,
@@ -127,15 +131,11 @@ def main() -> None:
         'INSTALL_RPATH "$ORIGIN"',
     ]:
         require(setting in cmake, f"missing relocatable plugin packaging: {setting}")
-    host = (PLUGIN / "shellmain.cpp").read_text()
-    require('setDesktopFileName(QStringLiteral("org.blossomos.ShellApproval"))' in host,
-            "approval host must expose the fixed labwc application identity")
-    require('file:///usr/share/blossom-os/shell/SecurityHost.qml' in host,
-            "security host must load only the fixed installed accessibility entrypoint")
-    require("QApplication application" in host,
-            "UI host must provide the standard Qt accessibility runtime")
-    require("argc" in host and "argv" in host,
-            "UI host must initialize Qt from the process arguments")
+    host = (ROOT / "system/gnome/gnomemain.cpp").read_text()
+    require("QApplication app(argc, argv)" in host,
+            "GNOME host must provide the standard Qt accessibility runtime")
+    require("file:///usr/share/blossom-os/gnome/GnomeHost.qml" in host,
+            "GNOME client loads only the fixed installed entrypoint")
     bus_test = (ROOT / "system" / "shell" / "tests" / "client_bus.cpp").read_text()
     require('requestAgentTurn(QStringLiteral("fixture qualification"))' in bus_test and
             'broker.state() == "unavailable"' in bus_test,

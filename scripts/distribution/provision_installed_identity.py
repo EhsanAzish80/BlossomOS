@@ -52,11 +52,6 @@ def provision(
         shutil.copytree(source, destination, dirs_exist_ok=True)
     workspace = destination / "Workspace"
     workspace.mkdir(parents=True, mode=0o700, exist_ok=True)
-    hyprland = destination / ".config/hypr/hyprland.conf"
-    if hyprland.is_file():
-        contents = hyprland.read_text(encoding="utf-8")
-        contents = contents.replace("kb_layout = us", f"kb_layout = {profile.keymap}", 1)
-        hyprland.write_text(contents, encoding="utf-8")
     localtime = root / "etc/localtime"
     localtime.unlink(missing_ok=True)
     localtime.symlink_to(Path("/usr/share/zoneinfo") / profile.timezone)

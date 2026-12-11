@@ -942,8 +942,10 @@ mod tests {
         // llama.cpp derives its tool-call grammar from this exact schema; it
         // rejects a separate custom grammar when tools are present. The closed
         // profile therefore binds both the schema and derived grammar digests.
-        let package =
-            crate::fixed_synthetic_provider_package(GatewayProfile::LlamaCppCpuV1).unwrap();
+        let package = super::super::provider_profile::fixed_synthetic_provider_package(
+            GatewayProfile::LlamaCppCpuV1,
+        )
+        .unwrap();
         let manifest = package.spec().manifest();
         let (schema_sha256, grammar_sha256) = crate::model_workspace_constraint_digests();
         assert_eq!(

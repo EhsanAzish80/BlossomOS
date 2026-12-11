@@ -78,15 +78,17 @@ def main() -> None:
     actions = ["terminal", "files", "browser", "editor", "settings", "network", "audio",
                "bluetooth", "audio-mute", "audio-down", "audio-up", "notifications", "lock",
                "logout", "installer", "restart", "poweroff"]
+    launch_source = source[source.index("bool Launch1("):]
     for action in actions:
-        require(source.count(f'action == QStringLiteral("{action}")') == 1,
+        require(launch_source.count(f'action == QStringLiteral("{action}")') == 1,
                 f"desktop action drift: {action}")
     for value in ('QStringLiteral("--property=Type=exec")', "launchJob.start(program, launchArguments)",
                   "launchJob.waitForFinished(4000)", "launchJob.exitCode() == 0"):
         require(value in source, f"desktop launcher must observe the user manager's result: {value}")
-    for value in ('session.contains(QStringLiteral("labwc"))', 'QStringLiteral("/usr/bin/labwc"), QStringLiteral("--exit")',
-                  'session.contains(QStringLiteral("hyprland"))'):
-        require(value in source, f"logout must target the current desktop: {value}")
+    for value in ('QStringLiteral("/usr/bin/gnome-session-quit")',
+                  'QStringLiteral("--logout")',
+                  'QStringLiteral("/usr/bin/loginctl"), QStringLiteral("lock-session")'):
+        require(value in source, f"native GNOME session action missing: {value}")
     for value in ["m_installerProcess", "waitForStarted(2000)", "waitForFinished(1500)",
                   "Blossom installer exited during startup"]:
         require(value in source, f"installer launch observation is incomplete: {value}")

@@ -25,3 +25,4 @@ serde_json.workspace = true
 async-io = "2.6.0"
 futures-lite = "2.6.1"
 zbus = { version = "6.6.0", default-features = false, features = ["default-rt", "proxy", "service"] }
+zruntime = { version = "0.2.4", default-features = false, features = ["runtime", "helper", "unblock"] }

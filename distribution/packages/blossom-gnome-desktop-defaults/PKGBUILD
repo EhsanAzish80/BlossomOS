@@ -1,0 +1,25 @@
+pkgname=blossom-gnome-desktop-defaults
+pkgver=0.1.0
+pkgrel=2
+pkgdesc='Unbranded GNOME login and focused application defaults'
+arch=('any')
+license=('Apache-2.0')
+depends=('gnome-shell')
+source=()
+sha256sums=()
+package() {
+  local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
+  local defaults="$repo_root/system/gnome/desktop-defaults"
+  install -Dm644 "$defaults/95-blossom-gnome-desktop.gschema.override" \
+    "$pkgdir/usr/share/glib-2.0/schemas/95-blossom-gnome-desktop.gschema.override"
+  install -Dm644 "$defaults/blossom-flowers.jpg" \
+    "$pkgdir/usr/share/backgrounds/blossom/blossom-flowers.jpg"
+  local desktop
+  install -d -m755 "$pkgdir/etc/skel/.local/share/applications"
+  while IFS= read -r desktop; do
+    printf '[Desktop Entry]\nType=Application\nName=Legacy desktop utility\nHidden=true\n' \
+      > "$pkgdir/etc/skel/.local/share/applications/$desktop"
+    chmod 644 "$pkgdir/etc/skel/.local/share/applications/$desktop"
+  done < "$defaults/hidden-applications.list"
+  install -Dm644 "$repo_root/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

@@ -248,6 +248,16 @@ impl<S> ShellSessionApprovals<S> {
             })
     }
 
+    /// Only a deadline crosses the desktop-cue boundary; previews and tokens stay private.
+    pub fn pending_until_ms(&self, now_ms: u64) -> u64 {
+        self.pending
+            .values()
+            .filter(|pending| pending.expires_at_ms >= now_ms)
+            .map(|pending| pending.expires_at_ms)
+            .max()
+            .unwrap_or(0)
+    }
+
     pub fn has_pending(&self, peer: &ShellPeerId) -> bool {
         self.pending.contains_key(peer)
     }
@@ -338,6 +348,21 @@ mod tests {
             approvals.register_system_uname(peer(":2.99"), request("overflow"), 100, 99),
             Err(ShellSessionError::ApprovalCapacityReached)
         );
+    }
+
+    #[test]
+    fn cue_deadline_tracks_live_approvals_without_exposing_bindings() {
+        let mut approvals = ShellSessionApprovals::default();
+        assert_eq!(approvals.pending_until_ms(1), 0);
+        let owner = peer(":1.42");
+        approvals
+            .register_system_uname(owner.clone(), request("cue"), 100, 7)
+            .unwrap();
+        assert_eq!(approvals.pending_until_ms(99), 100);
+        assert_eq!(approvals.pending_until_ms(100), 100);
+        assert_eq!(approvals.pending_until_ms(101), 0);
+        approvals.disconnect(&owner);
+        assert_eq!(approvals.pending_until_ms(99), 0);
     }
 
     #[test]

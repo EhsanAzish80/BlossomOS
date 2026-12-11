@@ -384,7 +384,7 @@ def main() -> int:
         "errors": [hashlib.sha256(item.encode()).hexdigest() for item in errors],
         "executor_starts": len(starts),
         "kind": "trusted_approval_real_pam",
-        "mode": "pkttyagent_exact_process",
+        "mode": "no_agent" if args.case == "missing_agent" else "pkttyagent_exact_process",
         "overlay_id": args.overlay_id,
         "passed": passed,
         "prompt_count": prompt_count,

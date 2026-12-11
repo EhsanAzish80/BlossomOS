@@ -1,0 +1,19 @@
+[Unit]
+Description=Explicit Blossom GNOME lock and short PAM lockout policy
+Before=display-manager.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /usr/lib/blossom-os/gnome-lock-policy.py
+RemainAfterExit=yes
+StateDirectory=blossom-gnome-lock-policy
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/security /etc/dconf /var/lib/blossom-gnome-lock-policy /run
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+[Install]
+WantedBy=graphical.target

@@ -1,0 +1,32 @@
+pkgname=blossom-app-installer
+pkgver=0.1.0
+pkgrel=10
+pkgdesc='Root-bound reviewed signed package installation'
+arch=('aarch64' 'x86_64')
+license=('Apache-2.0')
+depends=('blossom-gnome-integration' 'pacman' 'polkit' 'qt6-base' 'python-gobject' 'gtk4' 'libadwaita')
+source=()
+sha256sums=()
+build() {
+  local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
+  c++ -std=c++17 -fPIC "$repo_root/system/app-installer/root/alpm_engine.cpp" \
+    -o "$srcdir/blossom-alpm-engine" $(pkg-config --cflags --libs Qt6Core libalpm)
+}
+package() {
+  local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
+  local native="$repo_root/system/app-installer"
+  python3 "$repo_root/scripts/distribution/generate_protected_packages.py" \
+    --repo "$repo_root" --output "$srcdir/protected-packages"
+  install -Dm0644 "$srcdir/protected-packages" "$pkgdir/usr/share/blossom-os/protected-packages"
+  for file in main.py software_suggestions.py install_plan.py bound_install.py root_backend.py root_service.py; do
+    install -Dm644 "$native/$file" "$pkgdir/usr/share/blossom-os/app-installer/$file"
+  done
+  install -Dm755 "$srcdir/blossom-alpm-engine" "$pkgdir/usr/lib/blossom-os/blossom-alpm-engine"
+  install -Dm644 "$native/root/blossom-app-install.service" "$pkgdir/usr/lib/systemd/system/blossom-app-install.service"
+  install -Dm644 "$native/root/org.blossomos.AppInstall1.service" "$pkgdir/usr/share/dbus-1/system-services/org.blossomos.AppInstall1.service"
+  install -Dm644 "$native/root/org.blossomos.AppInstall1.conf" "$pkgdir/usr/share/dbus-1/system.d/org.blossomos.AppInstall1.conf"
+  install -Dm644 "$native/root/org.blossomos.app-install.policy" "$pkgdir/usr/share/polkit-1/actions/org.blossomos.app-install.policy"
+  install -Dm755 "$native/blossom-app-installer" "$pkgdir/usr/lib/blossom-os/blossom-app-installer"
+  install -Dm644 "$native/org.blossomos.AppInstaller.desktop" "$pkgdir/usr/share/applications/org.blossomos.AppInstaller.desktop"
+  install -Dm644 "$repo_root/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

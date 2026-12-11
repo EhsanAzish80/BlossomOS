@@ -30,15 +30,11 @@ done
 for input in BLOSSOM_IMAGE_COMMIT BLOSSOM_LLAMA_RUNTIME_ARCHIVE BLOSSOM_LLAMA_MODEL BLOSSOM_LLAMA_MODEL_LICENSE; do
   [[ -n ${!input:-} ]] || { echo "error: missing image input: $input" >&2; exit 2; }
 done
-image_mode=${BLOSSOM_ARM64_IMAGE_MODE:-pipeline-qualification}
-compositor=${BLOSSOM_ARM64_COMPOSITOR:-hyprland}
+image_mode=${BLOSSOM_ARM64_IMAGE_MODE:-development}
+compositor=gnome
 case "$image_mode" in
-  pipeline-qualification|trusted-approval) ;;
+  development) ;;
   *) echo "error: invalid ARM64 image mode: $image_mode" >&2; exit 2 ;;
-esac
-case "$compositor:$image_mode" in
-  hyprland:*|labwc:trusted-approval) ;;
-  *) echo "error: labwc requires trusted-approval mode; supported compositors are hyprland and labwc" >&2; exit 2 ;;
 esac
 [[ $BLOSSOM_IMAGE_COMMIT =~ ^[0-9a-f]{40}$ ]] || {
   echo "error: invalid image source commit" >&2
@@ -120,15 +116,14 @@ mount --bind /output/cache "$work/root/opt/blossom-inputs"
 chroot "$work/root" pacman-key --init
 chroot "$work/root" pacman-key --populate archlinuxarm
 mapfile -t packages < <(sed -E '/^[[:space:]]*(#|$)/d' "$repo/distribution/arm64-dev/packages.aarch64")
-if [[ $compositor == labwc ]]; then
-  mapfile -t labwc_packages < "$repo/distribution/arm64-dev/packages.labwc.aarch64"
-  packages+=("${labwc_packages[@]}")
-fi
+mapfile -t native_packages < "$repo/distribution/arm64-dev/packages.gnome.aarch64"
+packages+=("${native_packages[@]}")
+python3 "$repo/scripts/ci/check_image_packages.py"
 chroot "$work/root" pacman -Syu --noconfirm --needed "${packages[@]}"
 
 tar -C "$repo" \
   --exclude=.git --exclude='.local-*' --exclude=.worktrees \
-  -cf - Cargo.toml Cargo.lock LICENSE apps core distribution/packages distribution/storage scripts system |
+  -cf - Cargo.toml Cargo.lock LICENSE apps core distribution scripts system |
   tar -C "$work/source" -xf -
 cp -a "$work/source/." "$work/root/opt/blossom-source/"
 
@@ -142,13 +137,10 @@ chroot "$work/root" runuser -u builder -- env HOME=/home/builder PKGDEST=/opt/bl
   makepkg --nodeps --noconfirm --dir /opt/blossom-source/distribution/packages/blossom-core
 chroot "$work/root" runuser -u builder -- env HOME=/home/builder PKGDEST=/opt/blossom-packages \
   makepkg --nodeps --noconfirm --dir /opt/blossom-source/distribution/packages/blossom-shell
-if [[ $image_mode == pipeline-qualification ]]; then
+for component in blossom-gnome-integration blossom-gnome-desktop-defaults blossom-app-installer; do
   chroot "$work/root" runuser -u builder -- env HOME=/home/builder PKGDEST=/opt/blossom-packages \
-    makepkg --nodeps --noconfirm --dir /opt/blossom-source/distribution/packages/blossom-qualification
-else
-  chroot "$work/root" runuser -u builder -- env HOME=/home/builder PKGDEST=/opt/blossom-packages \
-    makepkg --nodeps --noconfirm --dir /opt/blossom-source/distribution/packages/blossom-trusted-approval-qualification
-fi
+    makepkg --nodeps --noconfirm --dir "/opt/blossom-source/distribution/packages/$component"
+done
 chroot "$work/root" runuser -u builder -- env \
   HOME=/home/builder PKGDEST=/opt/blossom-packages \
   BLOSSOM_REPO_ROOT=/opt/blossom-source \
@@ -161,15 +153,13 @@ chroot "$work/root" env BLOSSOM_ARM64_IMAGE_MODE="$image_mode" /bin/bash -lc '
   packages=(
     /opt/blossom-packages/blossom-core-[0-9]*-aarch64.pkg.tar.*
     /opt/blossom-packages/blossom-shell-[0-9]*-aarch64.pkg.tar.*
+    /opt/blossom-packages/blossom-gnome-integration-[0-9]*-aarch64.pkg.tar.*
+    /opt/blossom-packages/blossom-gnome-desktop-defaults-[0-9]*-any.pkg.tar.*
+    /opt/blossom-packages/blossom-app-installer-[0-9]*-aarch64.pkg.tar.*
     /opt/blossom-packages/blossom-model-runtime-b[0-9]*-aarch64.pkg.tar.*
   )
-  if [[ $BLOSSOM_ARM64_IMAGE_MODE == pipeline-qualification ]]; then
-    packages+=(/opt/blossom-packages/blossom-qualification-[0-9]*-aarch64.pkg.tar.*)
-  else
-    packages+=(/opt/blossom-packages/blossom-trusted-approval-qualification-[0-9]*-aarch64.pkg.tar.*)
-  fi
-  ((${#packages[@]} == 4)) || {
-    echo "error: expected exactly four Blossom package artifacts" >&2
+  ((${#packages[@]} == 6)) || {
+    echo "error: expected exactly six Blossom package artifacts" >&2
     exit 1
   }
   pacman --noconfirm -U "${packages[@]}"
@@ -181,6 +171,9 @@ chroot "$work/root" python3 /opt/blossom-source/scripts/package_llama_cpp_runtim
 
 cp -a "$repo/distribution/physical-rootfs/." "$work/root/"
 chmod 0440 "$work/root/etc/sudoers.d/10-blossom-wheel"
+# Historical ARM boot probes are not part of the native desktop image.
+rm -f "$work/root/usr/local/bin/blossom-arm64-qualification-probe" \
+  "$work/root/etc/systemd/system/blossom-arm64-qualification.service"
 rm -rf "$work/root/home/alarm"
 chroot "$work/root" userdel alarm 2>/dev/null || true
 # The upstream ARM rootfs can contain an active root password and SSH unit.
@@ -239,52 +232,11 @@ ln -sf /usr/lib/systemd/system/blossom-model-llama-cpp.service \
   "$work/root/etc/systemd/system/multi-user.target.wants/blossom-model-llama-cpp.service"
 ln -sf /usr/lib/systemd/system/blossom-model-gateway.service \
   "$work/root/etc/systemd/system/multi-user.target.wants/blossom-model-gateway.service"
-ln -sf /usr/lib/systemd/system/greetd.service \
-  "$work/root/etc/systemd/system/graphical.target.wants/greetd.service"
-if [[ $image_mode == pipeline-qualification ]]; then
-  ln -sf /usr/lib/systemd/system/blossom-arm64-qualification.service \
-    "$work/root/etc/systemd/system/graphical.target.wants/blossom-arm64-qualification.service"
-else
-  qualification_rule="$work/root/usr/share/polkit-1/rules.d/49-blossom-model-effect-qualification.rules"
-  [[ ! -e $qualification_rule ]] || {
-    echo "error: trusted-approval image contains the qualification polkit bypass" >&2
-    exit 1
-  }
-  ! chroot "$work/root" pacman -Q blossom-qualification >/dev/null 2>&1 || {
-    echo "error: trusted-approval image contains blossom-qualification" >&2
-    exit 1
-  }
-  ln -sf /usr/lib/systemd/system/blossom-trusted-approval-qualification.service \
-    "$work/root/etc/systemd/system/graphical.target.wants/blossom-trusted-approval-qualification.service"
-fi
+ln -sf /usr/lib/systemd/system/gdm.service \
+  "$work/root/etc/systemd/system/graphical.target.wants/gdm.service"
 ln -sf /usr/lib/systemd/system/graphical.target "$work/root/etc/systemd/system/default.target"
-ln -sf /usr/lib/systemd/user/blossom-shell-ui.service \
-  "$work/root/etc/systemd/user/graphical-session.target.wants/blossom-shell-ui.service"
-
-if [[ $compositor == labwc ]]; then
-  cp -a "$repo/distribution/arm64-dev/labwc-rootfs/." "$work/root/"
-  # The common shell package also depends on the Hyprland portal. Prevent its
-  # D-Bus activation in the labwc candidate even when the package is installed.
-  ln -sf /dev/null "$work/root/etc/systemd/user/xdg-desktop-portal-hyprland.service"
-  for binary in labwc cage regreet wlr-randr wayland-info; do
-    [[ -x "$work/root/usr/bin/$binary" ]] || { echo "error: missing labwc image binary: $binary" >&2; exit 1; }
-  done
-  [[ -x "$work/root/usr/share/blossom-os/labwc/autostart" ]]
-  [[ -f "$work/root/usr/lib/systemd/user/xdg-desktop-portal-wlr.service" ]]
-else
-  cat >"$work/root/etc/greetd/config.toml" <<'EOF'
-[terminal]
-vt = 1
-
-[initial_session]
-command = "start-hyprland"
-user = "blossom"
-
-[default_session]
-command = "Hyprland --config /etc/greetd/hyprland.conf"
-user = "greeter"
-EOF
-fi
+# Development image retains a locked owner; no default password or automatic login.
+[[ -x "$work/root/usr/bin/gnome-shell" && -x "$work/root/usr/bin/gdm" ]]
 printf '%s\n' "$compositor" >"$work/root/usr/share/blossom-os/image-compositor"
 
 cat >"$work/root/etc/mkinitcpio.conf.d/blossom-arm64.conf" <<'EOF'
