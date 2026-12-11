@@ -13,6 +13,7 @@ class BlossomBroker final : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY stateChanged FINAL)
     Q_PROPERTY(QString state READ state NOTIFY stateChanged FINAL)
     Q_PROPERTY(QString installQuery READ installQuery NOTIFY installPackageChanged FINAL)
     Q_PROPERTY(QString installPackage READ installPackage NOTIFY installPackageChanged FINAL)
@@ -59,6 +60,8 @@ public:
     [[nodiscard]] QString installQuery() const { return m_installQuery; }
     [[nodiscard]] QString installPackage() const { return m_installPackage; }
     Q_INVOKABLE void reviewPackageInstall();
+    [[nodiscard]] bool canUndo() const { return m_canUndo; }
+    Q_INVOKABLE void undoLatestCreate();
     Q_INVOKABLE void requestAgentTurn(const QString &prompt);
     Q_INVOKABLE void queryCommandBar(const QString &query);
     Q_INVOKABLE void queryCommandSuggestions();
@@ -144,6 +147,7 @@ private:
     void setCommandState(const QString &state, const QString &message = QString());
     void watchCommandRows(const QDBusPendingCall &call, quint64 commandGeneration);
 
+    bool m_canUndo = false;
     QString m_chatReply;
     QString m_installPackage;
     QString m_installQuery;

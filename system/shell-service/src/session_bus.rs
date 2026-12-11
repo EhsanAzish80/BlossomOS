@@ -107,6 +107,9 @@ pub trait ShellRequestHandler: Send {
         input: &[u8],
         now_ms: u64,
     ) -> Result<Vec<u8>, HandlerError>;
+    fn undo_create(&mut self, _: &ShellPeerId, _: u64) -> Result<Vec<u8>, HandlerError> {
+        Err(HandlerError::Rejected)
+    }
     fn approval_authentication(
         &mut self,
         peer: &ShellPeerId,
@@ -179,6 +182,15 @@ impl<E: Executor + Send, B: BatterySummaryProvider + Send> ShellRequestHandler
         )
     }
 
+    fn undo_create(&mut self, peer: &ShellPeerId, now_ms: u64) -> Result<Vec<u8>, HandlerError> {
+        let response = match ShellDiagnosticService::undo_latest_create(self, peer, now_ms) {
+            Ok(()) => serde_json::json!({"version":1,"status":"undone"}),
+            Err(error) => {
+                serde_json::json!({"version":1,"status":"undo_refused","reason":error.to_string()})
+            }
+        };
+        serde_json::to_vec(&response).map_err(|_| HandlerError::Rejected)
+    }
     fn approval_authentication(
         &mut self,
         peer: &ShellPeerId,
@@ -797,7 +809,9 @@ impl ShellBusService {
             .map_err(|_| failed())?
             .approval_authentication(&peer, &input, decision_time)
             .map_err(|_| denied())?;
-        if let Some(challenge) = challenge {
+        if let Some(challenge) = challenge.filter(|c| {
+            blossom_core::capability_catalogue::approval_tier(c.effect).requires_polkit()
+        }) {
             let authorizer = Arc::clone(&self.authorizer);
             let authentication = challenge.clone();
             let result = zruntime::unblock(move || {
@@ -852,6 +866,22 @@ impl ShellBusService {
             .map_err(|_| failed())?
             .decide(&peer, &input, now_ms())
             .map_err(|_| denied())
+    }
+
+    #[zbus(name = "UndoLatestCreate1")]
+    async fn undo_latest_create1(
+        &self,
+        version: u16,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> zbus::fdo::Result<Vec<u8>> {
+        check_version(version)?;
+        let peer = authenticated_peer(&header, connection).await?;
+        self.handler
+            .lock()
+            .map_err(|_| failed())?
+            .undo_create(&peer, now_ms())
+            .map_err(handler_error)
     }
 
     #[zbus(name = "CancelPending1")]
@@ -1449,6 +1479,7 @@ mod tests {
     }
 
     struct Handler {
+        authentication_effect: Option<&'static str>,
         calls: Arc<AtomicUsize>,
         agent_calls: Arc<AtomicUsize>,
         disconnects: Arc<AtomicUsize>,
@@ -1481,7 +1512,14 @@ mod tests {
             _: &[u8],
             _: u64,
         ) -> Result<Option<blossom_core::ShellApprovalAuthentication>, HandlerError> {
-            Ok(None)
+            Ok(self
+                .authentication_effect
+                .map(|effect| blossom_core::ShellApprovalAuthentication {
+                    request_id: "tier-test".into(),
+                    preview_sha256: "0".repeat(64),
+                    effect,
+                    expires_at_ms: now_ms() + blossom_core::approval::APPROVAL_TTL_MS,
+                }))
         }
         fn reject_approval_authentication(
             &mut self,
@@ -1568,7 +1606,7 @@ mod tests {
     }
 
     #[test]
-    fn default_bus_allows_exact_create_only_and_still_requires_authentication() {
+    fn default_create_requires_a_click_but_not_authentication() {
         async_io::block_on(async {
             let (_bus, address) = test_bus();
             let workspace = std::env::temp_dir().join(format!(
@@ -1630,10 +1668,29 @@ mod tests {
             assert_eq!(preview["preview"]["proposal_source"], "parsed_directly");
             assert_eq!(preview["preview"]["content"], "hi");
             let approve = decision_bytes(&preview["preview"], "approve_once");
-            let denied: Result<Vec<u8>, _> = proxy.call("SubmitDecision1", &(approve,)).await;
-            assert!(denied.is_err());
-            assert_eq!(calls.load(Ordering::SeqCst), 0);
+            assert!(
+                !workspace.join("notes.txt").exists(),
+                "no effect before the click"
+            );
+            let result: Vec<u8> = proxy.call("SubmitDecision1", &(approve,)).await.unwrap();
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&result).unwrap()["status"],
+                "verified"
+            );
+            assert_eq!(
+                std::fs::read_to_string(workspace.join("notes.txt")).unwrap(),
+                "hi"
+            );
+            let undo: Vec<u8> = proxy
+                .call("UndoLatestCreate1", &(SHELL_PROTOCOL_VERSION,))
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&undo).unwrap()["status"],
+                "undone"
+            );
             assert!(!workspace.join("notes.txt").exists());
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
             std::fs::remove_dir(workspace).unwrap();
         })
     }
@@ -1667,6 +1724,7 @@ mod tests {
                 .serve_at(
                     SHELL_OBJECT_PATH,
                     ShellBusService::new(Handler {
+                        authentication_effect: None,
                         expected_peer: client.unique_name().unwrap().to_string(),
                         calls: calls.clone(),
                         agent_calls: calls.clone(),
@@ -1889,6 +1947,7 @@ mod tests {
                 .serve_at(
                     SHELL_OBJECT_PATH,
                     ShellBusService::new(Handler {
+                        authentication_effect: None,
                         calls: calls.clone(),
                         agent_calls: Arc::new(AtomicUsize::new(0)),
                         disconnects: Arc::new(AtomicUsize::new(0)),
@@ -1926,6 +1985,7 @@ mod tests {
             .serve_at(
                 SHELL_OBJECT_PATH,
                 ShellBusService::new(Handler {
+                        authentication_effect: None,
                     calls: calls.clone(),
                     agent_calls: Arc::clone(&agent_calls),
                     disconnects: Arc::new(AtomicUsize::new(0)),
@@ -2121,6 +2181,7 @@ mod tests {
             let sender = client.unique_name().expect("unique name").to_string();
             let disconnects = Arc::new(AtomicUsize::new(0));
             let interface = ShellBusService::new(Handler {
+                authentication_effect: None,
                 calls: Arc::new(AtomicUsize::new(0)),
                 agent_calls: Arc::new(AtomicUsize::new(0)),
                 disconnects: Arc::clone(&disconnects),
@@ -2140,6 +2201,147 @@ mod tests {
             drop(service_connection);
             drop(monitor);
         })
+    }
+
+    struct CountingAuthorizer(Arc<AtomicUsize>);
+    impl TrustedApprovalAuthorizer for CountingAuthorizer {
+        fn authorize(
+            &mut self,
+            _: &blossom_core::ShellApprovalAuthentication,
+        ) -> TrustedApprovalResult {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            TrustedApprovalResult::Denied
+        }
+    }
+    struct CreateProposal;
+    impl blossom_core::AgentTurnProvider for CreateProposal {
+        fn complete(
+            &mut self,
+            _: &blossom_core::InferenceRequestId,
+            _: &str,
+            catalogue: &blossom_core::TurnIntentCatalogue,
+        ) -> Result<blossom_core::NormalizedCompletion, blossom_core::AgentTurnError> {
+            blossom_core::validate_provider_completion(br#"{"kind":"tool_intents","intents":[{"name":"files.write:create","arguments":{"name":"model.txt","content":"original"}}]}"#,catalogue).map_err(|_| blossom_core::AgentTurnError::Protocol)
+        }
+    }
+    #[test]
+    fn model_create_needs_click_without_polkit_and_undo_refuses_changes() {
+        async_io::block_on(async {
+            for replacement in [false, true] {
+                let (_bus, address) = test_bus();
+                let workspace = std::env::temp_dir().join(format!(
+                    "blossom-tier-model-{}-{}-{replacement}",
+                    std::process::id(),
+                    now_ms()
+                ));
+                std::fs::create_dir(&workspace).unwrap();
+                let auth = Arc::new(AtomicUsize::new(0));
+                let handler = ShellDiagnosticService::new(
+                    CountingExecutor {
+                        calls: Arc::new(AtomicUsize::new(0)),
+                    },
+                    91,
+                )
+                .with_agent_workspace(workspace.to_str().unwrap().into())
+                .with_agent_turn_provider(CreateProposal);
+                let _service = zbus::connection::Builder::address(address.as_str())
+                    .name(SHELL_BUS_NAME)
+                    .serve_at(
+                        SHELL_OBJECT_PATH,
+                        ShellBusService::with_authorizer(handler, CountingAuthorizer(auth.clone()))
+                            .with_model_routing_enabled(true),
+                    )
+                    .build()
+                    .await
+                    .unwrap();
+                let client = zbus::connection::Builder::address(address.as_str())
+                    .build()
+                    .await
+                    .unwrap();
+                let proxy =
+                    zbus::Proxy::new(&client, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                        .await
+                        .unwrap();
+                let request = serde_json::to_vec(
+                    &serde_json::json!({"version":1,"prompt":"Please make a note for me"}),
+                )
+                .unwrap();
+                let result: Vec<u8> = proxy.call("StartAgentTurn1", &(request,)).await.unwrap();
+                let preview: serde_json::Value = serde_json::from_slice(&result).unwrap();
+                assert_eq!(preview["preview"]["proposal_source"], "model_proposed");
+                assert!(!workspace.join("model.txt").exists());
+                let result: Vec<u8> = proxy
+                    .call(
+                        "SubmitDecision1",
+                        &(decision_bytes(&preview["preview"], "approve_once"),),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    serde_json::from_slice::<serde_json::Value>(&result).unwrap()["status"],
+                    "verified"
+                );
+                assert_eq!(auth.load(Ordering::SeqCst), 0);
+                if replacement {
+                    std::fs::remove_file(workspace.join("model.txt")).unwrap();
+                }
+                std::fs::write(workspace.join("model.txt"), "changed").unwrap();
+                let undo: Vec<u8> = proxy
+                    .call("UndoLatestCreate1", &(SHELL_PROTOCOL_VERSION,))
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    serde_json::from_slice::<serde_json::Value>(&undo).unwrap()["status"],
+                    "undo_refused"
+                );
+                assert_eq!(
+                    std::fs::read_to_string(workspace.join("model.txt")).unwrap(),
+                    "changed"
+                );
+                std::fs::remove_dir_all(workspace).unwrap();
+            }
+        });
+    }
+
+    #[test]
+    fn tier_two_still_calls_the_authentication_boundary() {
+        async_io::block_on(async {
+            for (effect, expected) in [("files.write:create", 0), ("unknown.tier2.action", 1)] {
+                let (_bus, address) = test_bus();
+                let client = zbus::connection::Builder::address(address.as_str())
+                    .build()
+                    .await
+                    .unwrap();
+                let calls = Arc::new(AtomicUsize::new(0));
+                let handler = Handler {
+                    authentication_effect: Some(effect),
+                    calls: Arc::new(AtomicUsize::new(0)),
+                    agent_calls: Arc::new(AtomicUsize::new(0)),
+                    disconnects: Arc::new(AtomicUsize::new(0)),
+                    expected_peer: client.unique_name().unwrap().as_str().into(),
+                };
+                let _service = zbus::connection::Builder::address(address.as_str())
+                    .name(SHELL_BUS_NAME)
+                    .serve_at(
+                        SHELL_OBJECT_PATH,
+                        ShellBusService::with_authorizer(
+                            handler,
+                            CountingAuthorizer(calls.clone()),
+                        ),
+                    )
+                    .build()
+                    .await
+                    .unwrap();
+                let proxy =
+                    zbus::Proxy::new(&client, SHELL_BUS_NAME, SHELL_OBJECT_PATH, SHELL_INTERFACE)
+                        .await
+                        .unwrap();
+                let result: Result<Vec<u8>, _> =
+                    proxy.call("SubmitDecision1", &(Vec::<u8>::new(),)).await;
+                assert!(result.is_err());
+                assert_eq!(calls.load(Ordering::SeqCst), expected);
+            }
+        });
     }
 
     fn decision_bytes(preview: &serde_json::Value, decision: &str) -> Vec<u8> {

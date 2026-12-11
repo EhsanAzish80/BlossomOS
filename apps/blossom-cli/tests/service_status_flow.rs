@@ -154,7 +154,7 @@ fn denial_cancellation_expiry_and_noninteractive_mode_make_zero_provider_calls()
         (
             true,
             ApprovalChoice::ApproveOnce,
-            vec![1_000, 31_001],
+            vec![1_000, 1_001 + blossom_cli::APPROVAL_TTL_MS],
             3,
             "expired",
         ),

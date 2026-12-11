@@ -19,6 +19,7 @@ ApplicationWindow {
     readonly property string message: {
         switch (BlossomBroker.state) {
         case "requesting": return "Thinking…"
+        case "undone": return "The last created file was removed."
         case "verified": return "Your file is ready in Workspace."
         case "denied": case "cancelled": return "Cancelled. Nothing was changed."
         case "expired": return "The request expired. Nothing was changed."
@@ -215,6 +216,12 @@ ApplicationWindow {
                 host.hide()
                 BlossomBroker.approveOnce()
             }
+        }
+        Button {
+            text: "Undo"
+            visible: BlossomBroker.canUndo && !host.pending && !host.working
+            onClicked: BlossomBroker.undoLatestCreate()
+            Accessible.name: "Undo the last created workspace file"
         }
         Label {
             Layout.fillWidth: true

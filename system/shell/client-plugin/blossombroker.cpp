@@ -918,6 +918,25 @@ void BlossomBroker::requestAgentTurn(const QString &prompt) {
     });
 }
 
+void BlossomBroker::undoLatestCreate() {
+    if (!m_canUndo || m_state == QStringLiteral("waiting") || m_state == QStringLiteral("submitting") || m_state == QStringLiteral("requesting")) return;
+    m_canUndo = false;
+    const quint64 generation = m_serviceGeneration;
+    auto interface = fixedInterface();
+    auto *watcher = new QDBusPendingCallWatcher(interface.asyncCall(QStringLiteral("UndoLatestCreate1"), QVariant::fromValue(ProtocolVersion)), this);
+    setState(QStringLiteral("submitting"));
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, generation] {
+        const QDBusPendingReply<QByteArray> reply = *watcher;
+        watcher->deleteLater();
+        if (generation != m_serviceGeneration || reply.isError()) { failClosed(QStringLiteral("Undo is unavailable in this session.")); return; }
+        bool ok = false;
+        const auto object = boundedObject(reply.value(), &ok);
+        if (!ok || object.value(QStringLiteral("version")).toInt() != ProtocolVersion) { failClosed(); return; }
+        if (object.value(QStringLiteral("status")) == QStringLiteral("undone")) { clearFailureReason(); setState(QStringLiteral("undone")); refreshActivity(); }
+        else { failClosed(object.value(QStringLiteral("reason")).toString()); }
+    });
+}
+
 void BlossomBroker::approveOnce() { submitDecision(QStringLiteral("approve_once")); }
 void BlossomBroker::deny() { submitDecision(QStringLiteral("deny")); }
 
@@ -1122,6 +1141,7 @@ void BlossomBroker::handleOutcome(const QByteArray &bytes) {
         status == QStringLiteral("expired") ||
         status == QStringLiteral("verified") || status == QStringLiteral("verification_failed") ||
         status == QStringLiteral("unsupported") || status == QStringLiteral("model_failed")) {
+        if (status == QStringLiteral("verified") && m_preview.value(QStringLiteral("operation")).toString() == QStringLiteral("files.write:create")) m_canUndo = true;
         m_preview.clear();
         emit previewChanged();
         clearFailureReason();
@@ -1133,6 +1153,7 @@ void BlossomBroker::handleOutcome(const QByteArray &bytes) {
 }
 
 void BlossomBroker::failClosed(const QString &reason) {
+    m_canUndo = false;
     clearChat();
     m_expiryTimer.stop();
     m_preview.clear();

@@ -59,14 +59,14 @@ def main() -> None:
     ]:
         require(forbidden not in text, f"forbidden client authority: {forbidden}")
     header = (PLUGIN / "blossombroker.h").read_text()
-    require(header.count("Q_INVOKABLE") == 39, "client invokable surface drift")
+    require(header.count("Q_INVOKABLE") == 40, "client invokable surface drift")
     require("Q_INVOKABLE void lockScreen();" in header and
             'launchDesktop(QStringLiteral("lock"))' in text,
             "lock request must use the fixed desktop-launcher bridge")
     require("onboardingRequired" in header and "dismissOnboarding" in header,
             "fixed onboarding surface is missing")
     client = (PLUGIN / "blossombroker.cpp").read_text()
-    require(client.count("QVariant::fromValue(ProtocolVersion)") == 5,
+    require(client.count("QVariant::fromValue(ProtocolVersion)") == 6,
             "all version arguments must preserve unsigned 16-bit wire type")
     require("QVariant::fromValue(ActivityLimit)" in client,
             "activity limit must preserve unsigned 16-bit wire type")
@@ -93,7 +93,7 @@ def main() -> None:
             "native client must watch for loss of the fixed service owner")
     require("QDBusServiceWatcher::serviceUnregistered" in client,
             "service owner loss must trigger a fail-closed client transition")
-    require("++m_serviceGeneration" in client and client.count("generation != m_serviceGeneration") == 9,
+    require("++m_serviceGeneration" in client and client.count("generation != m_serviceGeneration") == 10,
             "all asynchronous replies must fail closed after service owner loss")
     require("MaxAgentPromptBytes" in client and "prompt.toUtf8()" in client and
             "prompt.contains(QChar::Null)" in client,

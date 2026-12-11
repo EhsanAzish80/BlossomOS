@@ -107,7 +107,12 @@ fn denial_cancel_expiry_and_noninteractive_never_execute() {
         (true, ApprovalChoice::Deny, vec![1_000, 1_001], 2),
         (true, ApprovalChoice::Cancel, vec![1_000, 1_001], 2),
         (false, ApprovalChoice::ApproveOnce, vec![1_000, 1_001], 2),
-        (true, ApprovalChoice::ApproveOnce, vec![1_000, 31_001], 3),
+        (
+            true,
+            ApprovalChoice::ApproveOnce,
+            vec![1_000, 1_001 + blossom_cli::APPROVAL_TTL_MS],
+            3,
+        ),
     ] {
         let (outcome, _, executions, root) = run(interactive, choice, times);
         assert_eq!(outcome.exit_code, exit);

@@ -118,7 +118,12 @@ fn denial_cancellation_expiry_and_noninteractive_mode_contact_no_helper() {
     for (interactive, choice, times, expected) in [
         (true, ApprovalChoice::Deny, vec![100, 101], 2),
         (true, ApprovalChoice::Cancel, vec![100, 101], 2),
-        (true, ApprovalChoice::ApproveOnce, vec![100, 30_101], 3),
+        (
+            true,
+            ApprovalChoice::ApproveOnce,
+            vec![100, 101 + blossom_cli::APPROVAL_TTL_MS],
+            3,
+        ),
         (false, ApprovalChoice::ApproveOnce, vec![100], 2),
     ] {
         let mut transport = TestTransport::default();
