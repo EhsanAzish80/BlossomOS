@@ -175,27 +175,20 @@ public slots:
 
     bool Launch1(const QString &action) {
         QStringList command;
-        if (action == QStringLiteral("terminal")) command = {QStringLiteral("/usr/bin/foot")};
-        else if (action == QStringLiteral("files")) command = {QStringLiteral("/usr/bin/thunar")};
+        if (action == QStringLiteral("terminal")) command = {QStringLiteral("/usr/bin/kgx")};
+        else if (action == QStringLiteral("files")) command = {QStringLiteral("/usr/bin/nautilus")};
         else if (action == QStringLiteral("browser")) command = {QStringLiteral("/usr/bin/firefox")};
-        else if (action == QStringLiteral("editor")) command = {QStringLiteral("/usr/bin/mousepad")};
-        else if (action == QStringLiteral("settings")) command = {QStringLiteral("/usr/lib/blossom-os/blossom-settings")};
+        else if (action == QStringLiteral("editor")) command = {QStringLiteral("/usr/bin/gnome-text-editor")};
+        else if (action == QStringLiteral("settings")) command = {QStringLiteral("/usr/bin/gnome-control-center")};
         else if (action == QStringLiteral("network")) command = {QStringLiteral("/usr/bin/nm-connection-editor")};
         else if (action == QStringLiteral("audio")) command = {QStringLiteral("/usr/bin/pavucontrol")};
         else if (action == QStringLiteral("bluetooth")) command = {QStringLiteral("/usr/bin/blueman-manager")};
         else if (action == QStringLiteral("audio-mute")) command = {QStringLiteral("/usr/bin/wpctl"), QStringLiteral("set-mute"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("toggle")};
         else if (action == QStringLiteral("audio-down")) command = {QStringLiteral("/usr/bin/wpctl"), QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("5%-")};
         else if (action == QStringLiteral("audio-up")) command = {QStringLiteral("/usr/bin/wpctl"), QStringLiteral("set-volume"), QStringLiteral("@DEFAULT_AUDIO_SINK@"), QStringLiteral("5%+")};
-        else if (action == QStringLiteral("notifications")) command = {QStringLiteral("/usr/bin/makoctl"), QStringLiteral("mode"), QStringLiteral("-t"), QStringLiteral("do-not-disturb")};
-        else if (action == QStringLiteral("lock")) command = {QStringLiteral("/usr/bin/systemctl"), QStringLiteral("--user"), QStringLiteral("start"), QStringLiteral("blossom-lock.service")};
-        else if (action == QStringLiteral("logout")) {
-            const auto session = qEnvironmentVariable("XDG_CURRENT_DESKTOP").toLower().split(QLatin1Char(':'));
-            if (session.contains(QStringLiteral("labwc")))
-                command = {QStringLiteral("/usr/bin/labwc"), QStringLiteral("--exit")};
-            else if (session.contains(QStringLiteral("hyprland")))
-                command = {QStringLiteral("/usr/bin/hyprctl"), QStringLiteral("dispatch"), QStringLiteral("exit")};
-            else return false;
-        }
+        else if (action == QStringLiteral("notifications")) return false;
+        else if (action == QStringLiteral("lock")) command = {QStringLiteral("/usr/bin/loginctl"), QStringLiteral("lock-session")};
+        else if (action == QStringLiteral("logout")) command = {QStringLiteral("/usr/bin/gnome-session-quit"), QStringLiteral("--logout")};
         else if (action == QStringLiteral("installer")) command = {QStringLiteral("/usr/lib/blossom-os/blossom-installer")};
         else if (action == QStringLiteral("restart")) command = {QStringLiteral("/usr/bin/systemctl"), QStringLiteral("reboot")};
         else if (action == QStringLiteral("poweroff")) command = {QStringLiteral("/usr/bin/systemctl"), QStringLiteral("poweroff")};

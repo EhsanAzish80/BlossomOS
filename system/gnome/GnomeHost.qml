@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
 import Blossom.Shell
-import "Petal" as Petal
+import "Appearance" as AppStyle
 
 ApplicationWindow {
     id: host
@@ -98,23 +98,23 @@ ApplicationWindow {
             Layout.fillWidth: true
             implicitHeight: 60
             radius: 30
-            color: Petal.Theme.base
-            border.color: prompt.activeFocus ? Petal.Theme.blossom : Petal.Theme.lineStrong
+            color: AppStyle.Theme.base
+            border.color: prompt.activeFocus ? AppStyle.Theme.blossom : AppStyle.Theme.lineStrong
             border.width: 1
             RowLayout {
                 anchors { fill: parent; leftMargin: 20; rightMargin: 10 }
                 spacing: 12
-                Image { source: "Petal/icons/search.svg"; sourceSize.width: 22; sourceSize.height: 22; Layout.preferredWidth: 22; Layout.preferredHeight: 22 }
+                Image { source: "Appearance/search.svg"; sourceSize.width: 22; sourceSize.height: 22; Layout.preferredWidth: 22; Layout.preferredHeight: 22 }
                 TextField {
                     id: prompt
                     objectName: "requestInput"
                     Layout.fillWidth: true
                     placeholderText: "Ask Blossom…"
                     font.pixelSize: 18
-                    color: Petal.Theme.text
-                    placeholderTextColor: Petal.Theme.textSecondary
-                    selectionColor: Petal.Theme.blossom
-                    selectedTextColor: Petal.Theme.blossomForeground
+                    color: AppStyle.Theme.text
+                    placeholderTextColor: AppStyle.Theme.textSecondary
+                    selectionColor: AppStyle.Theme.blossom
+                    selectedTextColor: AppStyle.Theme.blossomForeground
                     background: Item {}
                     selectByMouse: true
                     readOnly: host.pending
@@ -130,8 +130,8 @@ ApplicationWindow {
                     enabled: prompt.text.trim().length > 0 && !host.working && !host.pending
                     onClicked: host.submit()
                     Accessible.description: "Send your question. File changes still require approval."
-                    contentItem: Label { text: parent.text; color: parent.enabled ? Petal.Theme.blossomForeground : Petal.Theme.textSecondary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                    background: Rectangle { implicitWidth: 88; implicitHeight: 38; radius: 19; color: parent.enabled ? Petal.Theme.blossom : Petal.Theme.raised }
+                    contentItem: Label { text: parent.text; color: parent.enabled ? AppStyle.Theme.blossomForeground : AppStyle.Theme.textSecondary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle { implicitWidth: 88; implicitHeight: 38; radius: 19; color: parent.enabled ? AppStyle.Theme.blossom : AppStyle.Theme.raised }
                 }
             }
         }
@@ -139,13 +139,13 @@ ApplicationWindow {
             Layout.fillWidth: true
             implicitHeight: replyLayout.implicitHeight + 24
             radius: 14
-            color: Petal.Theme.surface
+            color: AppStyle.Theme.surface
             visible: BlossomBroker.chatReply.length > 0 && !host.pending
             ColumnLayout {
             id: replyLayout
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
             spacing: 8
-            Label { text: "Local model · text only"; color: Petal.Theme.textSecondary; font.pixelSize: 12 }
+            Label { text: "Local model · text only"; color: AppStyle.Theme.textSecondary; font.pixelSize: 12 }
             ScrollView {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(320, answer.implicitHeight + 24)
@@ -157,18 +157,18 @@ ApplicationWindow {
                     readOnly: true
                     selectByMouse: true
                     wrapMode: TextEdit.Wrap
-                    color: Petal.Theme.text
+                    color: AppStyle.Theme.text
                     font.pixelSize: 16
                     padding: 12
-                    background: Rectangle { color: Petal.Theme.surface; radius: 14 }
+                    background: Rectangle { color: AppStyle.Theme.surface; radius: 14 }
                     Accessible.name: "Blossom text reply"
                 }
             }
             Button {
                 text: "Clear chat"
                 onClicked: BlossomBroker.clearChat()
-                contentItem: Label { text: parent.text; color: Petal.Theme.text; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                background: Rectangle { implicitWidth: 100; implicitHeight: 34; radius: 17; color: Petal.Theme.raised; border.color: Petal.Theme.lineStrong }
+                contentItem: Label { text: parent.text; color: AppStyle.Theme.text; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                background: Rectangle { implicitWidth: 100; implicitHeight: 34; radius: 17; color: AppStyle.Theme.raised; border.color: AppStyle.Theme.lineStrong }
             }
             }
         }
@@ -176,7 +176,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             implicitHeight: installLayout.implicitHeight + 24
             visible: (BlossomBroker.installPackage.length > 0 || BlossomBroker.installQuery.length > 0) && !host.pending
-            color: Petal.Theme.surface
+            color: AppStyle.Theme.surface
             radius: 14
             ColumnLayout {
                 id: installLayout
@@ -187,7 +187,7 @@ ApplicationWindow {
                     text: BlossomBroker.installQuery.length > 0 ? (BlossomBroker.removeRequest ? "Uninstall an app: " : "Find an app: ") + BlossomBroker.installQuery : "Install " + BlossomBroker.installPackage + "?"
                     textFormat: Text.PlainText
                     wrapMode: Text.WrapAnywhere
-                    color: Petal.Theme.text
+                    color: AppStyle.Theme.text
                     font.pixelSize: 18
                 }
                 Label {
@@ -195,13 +195,13 @@ ApplicationWindow {
                     text: BlossomBroker.removeRequest ? "Choose an installed app and review exactly what will be removed. Removal requires confirmation and your administrator password." : "Review the official package and its dependencies in the installer. Installing requires confirmation and your administrator password."
                     textFormat: Text.PlainText
                     wrapMode: Text.WordWrap
-                    color: Petal.Theme.textSecondary
+                    color: AppStyle.Theme.textSecondary
                 }
                 Button {
                     text: BlossomBroker.installQuery.length > 0 ? (BlossomBroker.removeRequest ? "Review app removal" : "Find matching apps") : "Review installation"
                     onClicked: BlossomBroker.reviewPackageInstall()
-                    contentItem: Label { text: parent.text; color: Petal.Theme.blossomForeground; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                    background: Rectangle { implicitWidth: 190; implicitHeight: 38; radius: 19; color: Petal.Theme.blossom }
+                    contentItem: Label { text: parent.text; color: AppStyle.Theme.blossomForeground; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle { implicitWidth: 190; implicitHeight: 38; radius: 19; color: AppStyle.Theme.blossom }
                 }
             }
         }
@@ -222,9 +222,9 @@ ApplicationWindow {
             text: host.message
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
-            color: BlossomBroker.state === "verified" ? Petal.Theme.verified : Petal.Theme.text
+            color: BlossomBroker.state === "verified" ? AppStyle.Theme.verified : AppStyle.Theme.text
             padding: 12
-            background: Rectangle { color: Petal.Theme.surface; radius: 14 }
+            background: Rectangle { color: AppStyle.Theme.surface; radius: 14 }
             Accessible.name: text
         }
     }

@@ -1,6 +1,6 @@
 # ADR-0038: Local authentication lockout and recovery
 
-- Status: Proposed
+- Status: Historical proposal; points 1, 3, 4 and 6 superseded for GNOME by [ADR-0044](0044-gnome-native-lock-and-pam.md). Point 5 remains required and permanently regression-tested.
 - Date: 2026-10-02
 
 ## Context
@@ -13,7 +13,7 @@ general-purpose process.
 
 ## Decision
 
-1. Screen unlock uses `pam_unix` for authentication but does not use
+1. **Superseded on GNOME by ADR-0044.** Screen unlock uses `pam_unix` for authentication but does not use
    `pam_faillock`. Failed attempts remain local to the active lock screen and
    impose delays of 1, 2, 4, 8, 16 and then at most 30 seconds. The password
    field and unlock action remain disabled for the whole delay. The attempt
@@ -24,7 +24,7 @@ general-purpose process.
    session. Starting a later lock begins with a fresh retry counter; it never
    changes the owner's account availability. A PAM system error does not count
    as an incorrect password and never unlocks the session.
-3. Screen authentication runs in a separate, minimal user service. The main
+3. **Superseded on GNOME by ADR-0044.** Screen authentication runs in a separate, minimal user service. The main
    desktop shell retains `NoNewPrivileges=yes`. The lock service is the only
    desktop component allowed to invoke PAM's privileged password checker.
    Because mount-sandbox directives in an unprivileged user manager create a
@@ -38,14 +38,14 @@ general-purpose process.
    QML set and a private umask. Moving it to a system-managed user service is
    the preferred future hardening option because the system manager can apply
    the sandbox before dropping to the user's identity.
-4. The lock is established with `ext-session-lock-v1`. If the lock process
+4. **Superseded on GNOME by ADR-0044.** The lock is established with `ext-session-lock-v1`. If the lock process
    crashes, the compositor remains locked rather than exposing the session.
    systemd restarts the lock client, which reacquires the already-locked
    session and presents the authentication surface again.
 5. Starting a lock denies pending approvals and closes the command bar and
    transient menus before requesting the session lock. No pending effect is
    restored after unlock.
-6. Idle locking uses swayidle and the compositor's idle-inhibit protocol.
+6. **Superseded on GNOME by ADR-0044.** Idle locking uses swayidle and the compositor's idle-inhibit protocol.
    Sleep ordering does not use swayidle's `before-sleep` path: version 1.9.0
    has a known `BlockInhibited` parsing regression, and the installed-package
    gate proved it could allow suspend without locking. A system-manager unit

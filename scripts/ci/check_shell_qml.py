@@ -26,7 +26,7 @@ def contrast_ratio(first: str, second: str) -> float:
     return (high + 0.05) / (low + 0.05)
 
 
-def main() -> None:
+def legacy_desktop_main() -> None:
     expected = {"shell.qml", "quickshell.qml", "CommandBar.qml", "ApplicationsPanel.qml", "Settings.qml", "SecurityHost.qml", "wallpaper.svg", "ApprovalPanel.qml", "ActivityPanel.qml", "SecurityField.qml", "BlossomButton.qml", "BlossomIconButton.qml", "BlossomDockItem.qml", "BlossomWindowDockItem.qml", "BlossomMenuItem.qml", "icon-apps.svg", "icon-files.svg", "icon-browser.svg", "icon-terminal.svg", "icon-agent.svg", "README.md", "Petal"}
     require({path.name for path in QML.iterdir()} == expected, "unexpected QML surface")
     qml = "\n".join((QML / name).read_text() for name in expected if name.endswith(".qml"))
@@ -375,6 +375,92 @@ def main() -> None:
                 f"request control must be disabled while {state}")
     require("Qt.callLater(securityHost.restoreRequestFocus)" in security_host,
             "command focus must wait for the approval surface to unmap")
+
+
+def main() -> None:
+    expected={"SecurityHost.qml","ApprovalPanel.qml","SecurityField.qml","README.md"}
+    require({path.name for path in QML.iterdir()}==expected, "retired desktop views must not return")
+    qml="\n".join((QML/name).read_text() for name in expected if name.endswith(".qml"))
+    for field in [
+        "Operation",
+        "Purpose",
+        "Executable",
+        "Arguments",
+        "Capability",
+        "Resource scope",
+        "Filesystem",
+        "Network",
+        "Privilege",
+        "Expected side effects",
+        "Approval",
+        "Expires at (ms)",
+        "Request ID",
+        "Preview SHA-256",
+    ]:
+        require(f'label: "{field}"' in qml, f"missing security field: {field}")
+    for action in ["broker.approveOnce()", "broker.deny()", "broker.cancelPending()"]:
+        require(action in qml, f"missing closed approval action: {action}")
+    for forbidden in [
+        "Process",
+        "FileView",
+        "Socket",
+        "Hyprland.dispatch",
+        "QDBus",
+        "approval_token",
+        "audit_id",
+        "sudo",
+        "pkexec",
+        "systemctl",
+        "/bin/sh",
+    ]:
+        require(forbidden not in qml, f"forbidden QML authority: {forbidden}")
+    require(qml.count('text: "Approve once"') == 1, "approve control drift")
+    require("Keys.onEscapePressed" in qml, "Escape must cancel pending approval")
+    require('sequence: "Escape"' in qml, "approval must provide a window Escape shortcut")
+    require("autoRepeat: false" in qml, "Escape cancellation must not auto-repeat")
+    require("denyButton.forceActiveFocus(Qt.ActiveWindowFocusReason)" in qml,
+            "approval must acquire the safe decision control as its focus target")
+    require("requestActivate()" in qml, "approval window must request activation when shown")
+    require("Qt.ApplicationModal" in qml, "approval must request application-modal keyboard focus")
+    require("onClosing:" in qml,
+            "standard Qt window close must cancel pending approval")
+    security_qml = "\n".join((QML / name).read_text() for name in ("SecurityHost.qml", "ApprovalPanel.qml", "SecurityField.qml"))
+    require("elide:" not in security_qml,
+            "approval preview security fields must never elide exact values")
+    for required in [
+        'Accessible.name: "Original request"',
+        'Accessible.name: "Full destination"',
+        'Accessible.name: "Destination folder"',
+        'Accessible.name: "Content byte length"',
+        'Accessible.name: "Complete proposed content"',
+        'Accessible.name: "Proposal source"',
+        "Text.WrapAnywhere",
+        "TextEdit.WrapAnywhere",
+        "broker.preview.user_request",
+        "broker.preview.content",
+    ]:
+        require(required in security_qml,
+                f"exact-effect approval disclosure missing: {required}")
+    require("PanelWindow" not in security_qml,
+            "security controls must not use the inaccessible proxy-window hierarchy")
+    approval_qml = (QML / "ApprovalPanel.qml").read_text()
+    require('text: "🔒  Blossom approval · drawn by the system broker"' in approval_qml,
+            "approval must identify the fixed system-broker surface")
+    require('import "Petal"' not in approval_qml and "Theme." not in approval_qml,
+            "approval presentation must remain independent from the Petal theme")
+
+    native=(ROOT/"system/gnome/GnomeHost.qml").read_text()
+    require('import "Appearance" as AppStyle' in native and "Petal" not in native,
+            "Ask Blossom must use app-local appearance")
+    cue=(ROOT/"system/gnome/approval@blossomos.local/extension.js").read_text()
+    for required in ("ReadApprovalPending1","addTopChrome","reactive: false","can_focus: false"):
+        require(required in cue, "GNOME trusted cue missing: "+required)
+    import sys
+    sys.path.insert(0,str(ROOT))
+    from tests.test_gnome_only_desktop import NativeDesktop
+    test=NativeDesktop()
+    test.test_only_private_application_palette_is_installed()
+    test.test_approval_remains_independent_and_untruncated()
 
 
 if __name__ == "__main__":

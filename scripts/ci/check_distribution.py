@@ -51,7 +51,7 @@ if "$(" in profile or "`" in profile:
     fail("image identity contains dynamic shell evaluation")
 package_licenses = {
     "blossom-core": "license=('Apache-2.0')",
-    "blossom-shell": "license=('Apache-2.0' 'OFL-1.1')",
+    "blossom-shell": "license=('Apache-2.0')",
 }
 for package, expected_license in package_licenses.items():
     pkgbuild = DIST / "packages" / package / "PKGBUILD"

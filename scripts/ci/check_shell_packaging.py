@@ -219,8 +219,8 @@ def check_labwc_session_contract() -> None:
     environment = (labwc / "environment").read_text()
     require("XDG_CURRENT_DESKTOP=labwc:wlroots" in environment,
             "labwc desktop identity is missing")
-    require((labwc / "Petal/openbox-3/themerc").is_file(),
-            "Petal labwc title-bar theme is missing")
+    require(not (labwc / "Petal").exists(),
+            "retired title-bar theme must not return")
 
 
 def check_lock_screen_pam() -> None:
@@ -319,24 +319,12 @@ def check_polkit_helper_preset() -> None:
     require("$pkgdir/usr/lib/systemd/system-preset/50-blossom-core.preset" in core_package,
             "blossom-core must ship the PolicyKit helper socket preset")
     shell_package = (ROOT / "distribution/packages/blossom-shell/PKGBUILD").read_text()
-    require("'lxqt-policykit'" in shell_package,
-            "blossom-shell must depend on the reviewed graphical PolicyKit agent")
+    require("'gnome-shell'" in shell_package and "'polkit'" in shell_package,
+            "GNOME native PolicyKit agent must remain available")
     require("hyprpolkitagent" not in shell_package,
             "the crashing Hyprtoolkit PolicyKit agent must not return")
-    require("'ttf-ibm-plex'" in shell_package,
-            "blossom-shell must depend on IBM Plex")
-    require("IBM-Plex-OFL.txt" in shell_package,
-            "blossom-shell must ship the IBM Plex OFL licence")
-    require("license=('Apache-2.0' 'OFL-1.1')" in shell_package,
-            "blossom-shell package metadata must declare the IBM Plex OFL")
-    for path in [
-        "system/shell/labwc/rc.xml",
-        "system/shell/labwc/autostart",
-        "system/shell/labwc/environment",
-        "system/shell/labwc/Petal/openbox-3/themerc",
-    ]:
-        require(path in shell_package,
-                f"blossom-shell must package reviewed labwc asset: {path}")
+    for retired in ("ttf-ibm-plex","IBM-Plex-OFL.txt","system/shell/labwc/"):
+        require(retired not in shell_package, "retired desktop design asset must not ship: "+retired)
 
 
 def check_real_pam_qualification() -> None:
@@ -398,12 +386,34 @@ def check_policy() -> None:
     )
 
 
+def check_native_gnome_lock() -> None:
+    # Explicitly supersedes the retired Quickshell lock/PAM/sleep-hook backend.
+    root = ROOT / "system/gnome/lock-policy"
+    unit = (root/"blossom-gnome-lock-policy.service").read_text()
+    for setting in ("Before=display-manager.service","NoNewPrivileges=yes","ProtectSystem=strict",
+                    "ProtectHome=yes","CapabilityBoundingSet=","RestrictAddressFamilies=AF_UNIX"):
+        require(setting in unit, "native policy helper boundary missing: "+setting)
+    require("lock-enabled=true" in (root/"00-lock").read_text(), "system-wide lock default missing")
+    require("Requires=blossom-gnome-lock-policy.service" in (root/"60-blossom-lock-policy.conf").read_text(),
+            "GDM must require explicit policy setup")
+    guard = (ROOT/"system/gnome/gnome-broker.conf").read_text()
+    require("BindsTo=blossom-gnome-approval-guard.service" in guard and
+            "ExecCondition=/usr/bin/test -f /run/blossom-gnome-approval/unlocked" in guard,
+            "unlocked-session authority boundary missing")
+    import sys
+    sys.path.insert(0,str(ROOT))
+    from tests.test_gnome_lock_policy import LockPolicy
+    test=LockPolicy()
+    test.test_short_faillock_is_explicit_bounded_and_idempotent()
+    test.test_conflicting_admin_policy_is_not_overwritten()
+    test.test_dconf_system_default_keeps_user_and_admin_priority()
+
+
 def main() -> None:
     expected = {
         "README.md", UNIT, UI_UNIT, DESKTOP_UNIT, RECOVERY_UNIT, RECOVERY,
         "blossom-application-reader.socket", "blossom-application-reader@.service", "firefox-policies.json",
-        POLKIT_AGENT_UNIT, LOCK_UNIT, SLEEP_LOCK_UNIT, "50-blossom-core.preset", POLICY,
-        "blossom-lock.pam", "blossom-lock-delay", "50-blossom-lock.conf",
+        POLKIT_AGENT_UNIT, "50-blossom-core.preset", POLICY,
     }
     require({path.name for path in PACKAGE.iterdir()} == expected, "unexpected shell package surface")
     check_lock()
@@ -414,7 +424,7 @@ def main() -> None:
     check_recovery()
     check_polkit_agent_unit()
     check_labwc_session_contract()
-    check_lock_screen_pam()
+    check_native_gnome_lock()
     check_polkit_helper_preset()
     check_real_pam_qualification()
     check_policy()

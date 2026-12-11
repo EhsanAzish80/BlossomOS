@@ -1,7 +1,7 @@
 [Unit]
 Description=Blossom GNOME approval session guard
-After=systemd-logind.service
-Requires=systemd-logind.service
+After=systemd-logind.service blossom-gnome-lock-policy.service
+Requires=systemd-logind.service blossom-gnome-lock-policy.service
 Before=blossom-shell-broker@1000.service
 
 [Service]

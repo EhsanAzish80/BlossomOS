@@ -34,14 +34,14 @@ class Arm64DevelopmentImageTests(unittest.TestCase):
             self.assertIn("arch=('x86_64' 'aarch64')", text)
 
     def test_arm64_package_set_contains_real_desktop_dependencies(self):
-        packages = set(
+        packages = set((ROOT / "distribution/arm64-dev/packages.gnome.aarch64").read_text().splitlines()) | set(
             (ROOT / "distribution/arm64-dev/packages.aarch64")
             .read_text(encoding="utf-8")
             .splitlines()
         )
         for required in (
-            "hyprland",
-            "quickshell",
+            "gnome-shell",
+            "gnome-session",
             "qt6-wayland",
             "networkmanager",
             "curl",
@@ -49,7 +49,7 @@ class Arm64DevelopmentImageTests(unittest.TestCase):
             "linux-aarch64",
             "qemu-guest-agent",
             "spice-vdagent",
-            "xdg-desktop-portal-hyprland",
+            "xdg-desktop-portal-gnome",
         ):
             self.assertIn(required, packages)
         self.assertNotIn("intel-ucode", packages)

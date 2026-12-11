@@ -1,12 +1,12 @@
 pkgname=blossom-gnome-integration
 pkgver=0.1.0
-pkgrel=16
+pkgrel=17
 pkgdesc='GNOME native request window, broker approval cue and session lock guard'
 arch=('aarch64' 'x86_64')
 license=('Apache-2.0')
 # Keep the broker byte-identical to blossom-core for installed build verification.
 options=('!strip')
-depends=('blossom-core' 'blossom-shell' 'gnome-shell' 'python-gobject' 'qt6-base' 'qt6-declarative')
+depends=('blossom-core' 'blossom-shell' 'gnome-shell' 'python-gobject' 'qt6-base' 'qt6-declarative' 'dconf' 'pam' 'pambase')
 source=()
 sha256sums=()
 
@@ -30,9 +30,8 @@ package() {
   install -Dm644 "$native/icons/blossom-symbolic.svg" "$pkgdir/usr/share/icons/hicolor/symbolic/apps/blossom-symbolic.svg"
   install -d "$pkgdir/usr/share/gnome-shell/extensions/launcher@blossomos.local"
   cp -a "$native/launcher@blossomos.local/." "$pkgdir/usr/share/gnome-shell/extensions/launcher@blossomos.local/"
-  install -d "$pkgdir/usr/share/blossom-os/gnome/Petal/icons"
-  install -m644 "$repo_root/system/shell/qml/Petal/Theme.qml" "$repo_root/system/shell/qml/Petal/qmldir" "$pkgdir/usr/share/blossom-os/gnome/Petal/"
-  install -m644 "$repo_root/system/shell/qml/Petal/icons/search.svg" "$pkgdir/usr/share/blossom-os/gnome/Petal/icons/"
+  install -d "$pkgdir/usr/share/blossom-os/gnome/Appearance"
+  install -m644 "$native/Appearance/"* "$pkgdir/usr/share/blossom-os/gnome/Appearance/"
   for file in GnomeHost.qml GnomeApprovalCard.qml; do
     install -Dm644 "$native/$file" "$pkgdir/usr/share/blossom-os/gnome/$file"
   done
@@ -44,5 +43,11 @@ package() {
   find "$pkgdir/usr/share/gnome-shell/extensions" -type d -exec chmod 755 {} +
   find "$pkgdir/usr/share/gnome-shell/extensions" -type f -exec chmod 644 {} +
   install -Dm644 "$native/90-blossom-gnome.gschema.override" "$pkgdir/usr/share/glib-2.0/schemas/90-blossom-gnome.gschema.override"
+  install -Dm644 "$native/lock-policy/policy.py" "$pkgdir/usr/lib/blossom-os/gnome-lock-policy.py"
+  install -Dm644 "$native/lock-policy/00-lock" "$pkgdir/etc/dconf/db/blossom.d/00-lock"
+  install -Dm644 "$native/lock-policy/blossom-gnome-lock-policy.service" "$pkgdir/usr/lib/systemd/system/blossom-gnome-lock-policy.service"
+  install -Dm644 "$native/lock-policy/60-blossom-lock-policy.conf" "$pkgdir/usr/lib/systemd/system/gdm.service.d/60-blossom-lock-policy.conf"
+  install -d "$pkgdir/usr/lib/systemd/system/graphical.target.wants"
+  ln -s ../blossom-gnome-lock-policy.service "$pkgdir/usr/lib/systemd/system/graphical.target.wants/blossom-gnome-lock-policy.service"
   install -Dm644 "$repo_root/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

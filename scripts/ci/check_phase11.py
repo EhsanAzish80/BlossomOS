@@ -44,7 +44,8 @@ shell_unit = read("system/shell/packaging/blossom-shell-ui.service")
 recovery_unit = read("system/shell/packaging/blossom-shell-recovery.service")
 recovery_command = read("system/shell/packaging/blossom-shell-recovery")
 live_hyprland = read("distribution/archiso/airootfs/home/blossom/.config/hypr/hyprland.conf")
-shell_qml = read("system/shell/qml/shell.qml")
+legacy_desktop = "'gnome-shell'" not in read("distribution/packages/blossom-shell/PKGBUILD")
+shell_qml = read("system/shell/qml/shell.qml") if legacy_desktop else ""
 broker_header = read("system/shell/client-plugin/blossombroker.h")
 broker_source = read("system/shell/client-plugin/blossombroker.cpp")
 installer_rule = read("distribution/archiso/airootfs/etc/polkit-1/rules.d/49-blossom-live-installer.rules")
@@ -364,15 +365,22 @@ if "syslinux" not in candidate_packages.splitlines():
 for required in ("adwaita-cursors", "foot", "noto-fonts", "noto-fonts-emoji"):
     if required not in candidate_packages.splitlines():
         fail(f"candidate package list is missing desktop dependency: {required}")
-for required in (
-    "client-build/blossom-shell-ui",
-    "/usr/lib/qt6/qml/Blossom/Shell",
-    "blossom-shell-ui.service",
-    "blossom-shell-recovery.service",
-    "/usr/local/bin/blossom-shell-recovery",
-):
-    if required not in shell_package:
-        fail(f"Blossom shell package omits installed desktop artifact: {required}")
+if legacy_desktop:
+    for required in (
+        "client-build/blossom-shell-ui",
+        "/usr/lib/qt6/qml/Blossom/Shell",
+        "blossom-shell-ui.service",
+        "blossom-shell-recovery.service",
+        "/usr/local/bin/blossom-shell-recovery",
+    ):
+        if required not in shell_package:
+            fail(f"Blossom shell package omits installed desktop artifact: {required}")
+else:
+    for required in ("SecurityHost.qml", "ApprovalPanel.qml", "SecurityField.qml"):
+        if required not in shell_package:
+            fail(f"GNOME package omits trusted approval view: {required}")
+    if "gnome-shell" not in shell_package:
+        fail("GNOME package lacks its native session dependency")
 for required in (
     "--package blossom-shell-service",
     "--features production-dbus-service",
@@ -404,9 +412,13 @@ for required in (
 ):
     if required not in live_hyprland:
         fail(f"live desktop startup is incomplete: {required}")
-for required in ("Welcome to Blossom OS", "Install Blossom OS", "External disks are excluded"):
-    if required not in shell_qml:
-        fail(f"Blossom welcome surface is incomplete: {required}")
+if legacy_desktop:
+    for required in ("Welcome to Blossom OS", "Install Blossom OS", "External disks are excluded"):
+        if required not in shell_qml:
+            fail(f"Blossom welcome surface is incomplete: {required}")
+else:
+    if not (ROOT / "system/gnome/GnomeHost.qml").is_file():
+        fail("GNOME Ask Blossom surface is absent")
 for required in ("liveEnvironment", "openTerminal", "openInstaller", "requestAgentTurn"):
     if required not in broker_header:
         fail(f"Blossom shell broker action is missing: {required}")

@@ -2,9 +2,9 @@
 <labwc_config>
   <placement><policy>center</policy></placement>
   <theme>
-    <name>Petal</name>
+    <name>Default</name>
     <cornerRadius>10</cornerRadius>
-    <font name="IBM Plex Sans" size="11" />
+    <font name="sans" size="11" />
   </theme>
   <keyboard>
     <default />

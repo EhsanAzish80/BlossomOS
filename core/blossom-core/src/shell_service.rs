@@ -1277,6 +1277,57 @@ mod tests {
         assert_eq!(calls.get(), 0);
     }
 
+    /// GNOME locking stops the broker. Its replacement must never resurrect a
+    /// pending file approval or accept a decision from the pre-lock generation.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn gnome_lock_broker_restart_revokes_pending_file_approval() {
+        let calls = Rc::new(Cell::new(0));
+        let owner = peer(":1.10");
+        let (workspace, workspace_text) = indirect_workspace("fixture");
+        let mut before_lock = service(calls.clone()).with_agent_workspace(workspace_text.clone());
+        let old_nonce = before_lock.instance_nonce;
+        let ShellServiceOutcome::AwaitingApproval(old) = before_lock
+            .begin_agent_turn(
+                owner.clone(),
+                "create lock-ci.txt containing never written",
+                1_000,
+            )
+            .unwrap()
+        else {
+            panic!("expected pending file approval")
+        };
+        assert!(!workspace.join("lock-ci.txt").exists());
+        drop(before_lock); // Actual stop/restart lifecycle used by the GNOME guard.
+        let mut after_unlock = service(calls.clone()).with_agent_workspace(workspace_text);
+        after_unlock.instance_nonce = old_nonce + 1;
+        assert!(
+            after_unlock
+                .handle_client_request(&owner, decision(&old, "approve_once"), 1_100)
+                .is_err()
+        );
+        let ShellServiceOutcome::AwaitingApproval(fresh) = after_unlock
+            .begin_agent_turn(
+                owner.clone(),
+                "create lock-ci.txt containing never written",
+                1_200,
+            )
+            .unwrap()
+        else {
+            panic!("expected fresh approval")
+        };
+        assert_ne!(old.request_id, fresh.request_id);
+        assert!(
+            after_unlock
+                .handle_client_request(&owner, decision(&old, "approve_once"), 1_201)
+                .is_err()
+        );
+        assert_eq!(calls.get(), 0);
+        assert!(!workspace.join("lock-ci.txt").exists());
+        drop(after_unlock);
+        std::fs::remove_dir_all(workspace).unwrap();
+    }
+
     #[test]
     fn schema_cannot_route_start_or_activity_through_decision_method() {
         let calls = Rc::new(Cell::new(0));

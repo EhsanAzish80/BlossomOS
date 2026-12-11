@@ -96,9 +96,6 @@ done
 systemctl --root="$root" mask systemd-resolved.service systemd-resolved-varlink.socket systemd-resolved-monitor.socket
 install -d "$root/etc/NetworkManager/conf.d"
 printf '[main]\ndns=default\nrc-manager=file\n' >"$root/etc/NetworkManager/conf.d/10-blossom-dns.conf"
-install -d "$root/usr/local/share/applications"
-sed '/^\[Desktop Entry\]/a NotShowIn=GNOME;' "$root/usr/share/applications/org.blossomos.Settings.desktop" >"$root/usr/local/share/applications/org.blossomos.Settings.desktop"
-chroot "$root" update-desktop-database /usr/local/share/applications
 chroot "$root" glib-compile-schemas /usr/share/glib-2.0/schemas
 install -d "$root/etc/mkinitcpio.conf.d"
 cat >"$root/etc/mkinitcpio.conf.d/blossom-arm64.conf" <<'INIT'

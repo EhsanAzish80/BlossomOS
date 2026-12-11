@@ -31,7 +31,8 @@ class PhysicalCandidateTests(unittest.TestCase):
         recovery_unit = (repository / "system/shell/packaging/blossom-shell-recovery.service").read_text()
         recovery_command = (repository / "system/shell/packaging/blossom-shell-recovery").read_text()
         session_command = (repository / "system/shell/runtime/blossom-start-session").read_text()
-        shell_qml = (repository / "system/shell/qml/shell.qml").read_text()
+        legacy_desktop = "'gnome-shell'" not in shell_package
+        shell_qml = (repository / "system/shell/qml/shell.qml").read_text() if legacy_desktop else ""
         broker_header = (repository / "system/shell/client-plugin/blossombroker.h").read_text()
         broker_source = (repository / "system/shell/client-plugin/blossombroker.cpp").read_text()
         desktop_launcher = (repository / "system/desktop-launcher/main.cpp").read_text()
@@ -107,10 +108,20 @@ class PhysicalCandidateTests(unittest.TestCase):
         self.assertIn('client-build/blossom-shell-ui', shell_package)
         self.assertIn('installer-build/blossom-installer', shell_package)
         self.assertIn('/usr/lib/qt6/qml/Blossom/Shell', shell_package)
-        self.assertIn('blossom-shell-ui.service', shell_package)
-        self.assertIn('blossom-shell-recovery.service', shell_package)
-        self.assertIn('/usr/local/bin/blossom-shell-recovery', shell_package)
-        self.assertIn('/usr/local/bin/blossom-start-session', shell_package)
+        if legacy_desktop:
+            self.assertIn('blossom-shell-ui.service', shell_package)
+            self.assertIn('blossom-shell-recovery.service', shell_package)
+            self.assertIn('/usr/local/bin/blossom-shell-recovery', shell_package)
+            self.assertIn('/usr/local/bin/blossom-start-session', shell_package)
+        else:
+            native_package=(repository/"distribution/packages/blossom-gnome-integration/PKGBUILD").read_text()
+            gdm_policy=(repository/"system/gnome/lock-policy/60-blossom-lock-policy.conf").read_text()
+            gnome_builder=(repository/"scripts/distribution/build_gnome_arm64_image.sh").read_text()
+            self.assertIn("gnome-approval-session-guard",native_package)
+            self.assertIn("Requires=blossom-gnome-lock-policy.service",gdm_policy)
+            self.assertIn("AutomaticLoginEnable=False",gnome_builder)
+            for view in ["SecurityHost.qml","ApprovalPanel.qml","SecurityField.qml"]:
+                self.assertIn(view,shell_package)
         self.assertIn("--package blossom-shell-service", core_package)
         self.assertIn("--features production-dbus-service", core_package)
         self.assertNotIn("qualify_agent_pipeline.py", core_package)
@@ -143,14 +154,19 @@ class PhysicalCandidateTests(unittest.TestCase):
         self.assertEqual(builder.count('install -m 0644 /dev/null'), 4)
         self.assertNotIn('$repo/scripts/__init__.py', builder)
         self.assertNotIn('$repo/scripts/distribution/__init__.py', builder)
-        self.assertIn("Welcome to Blossom OS", shell_qml)
-        self.assertIn("Install Blossom OS", shell_qml)
-        self.assertIn("External disks are excluded", shell_qml)
-        catalogue = (repository / "system/shell/qml/ApplicationsPanel.qml").read_text()
-        self.assertIn("ApplicationsPanel {", shell_qml)
-        self.assertIn("model: BlossomBroker.applicationRows", catalogue)
-        self.assertIn("BlossomBroker.activateApplication(", catalogue)
-        self.assertIn("visible: BlossomBroker.liveEnvironment", catalogue)
+        if legacy_desktop:
+            self.assertIn("Welcome to Blossom OS", shell_qml)
+            self.assertIn("Install Blossom OS", shell_qml)
+            self.assertIn("External disks are excluded", shell_qml)
+            catalogue = (repository / "system/shell/qml/ApplicationsPanel.qml").read_text()
+            self.assertIn("ApplicationsPanel {", shell_qml)
+            self.assertIn("model: BlossomBroker.applicationRows", catalogue)
+            self.assertIn("BlossomBroker.activateApplication(", catalogue)
+            self.assertIn("visible: BlossomBroker.liveEnvironment", catalogue)
+        else:
+            native_qml=(repository/"system/gnome/GnomeHost.qml").read_text()
+            self.assertIn("GnomeApprovalCard {",native_qml)
+            self.assertIn("BlossomBroker.askBlossom",native_qml)
         self.assertIn("liveEnvironment", broker_header)
         self.assertIn('/usr/lib/blossom-os/blossom-installer', desktop_launcher)
         for method in ("openFiles", "openBrowser", "openEditor", "openNetworkSettings", "openAudioSettings"):
@@ -161,9 +177,13 @@ class PhysicalCandidateTests(unittest.TestCase):
             self.assertIn(method, broker_header)
         self.assertNotIn("QProcess", broker_source)
         self.assertIn('QStringLiteral("Launch1")', broker_source)
-        for executable in ("/usr/bin/thunar", "/usr/bin/firefox", "/usr/bin/mousepad", "/usr/bin/nm-connection-editor", "/usr/bin/pavucontrol", "/usr/bin/blueman-manager", "/usr/bin/wpctl", "/usr/bin/makoctl"):
-            self.assertIn(executable, desktop_launcher)
-        self.assertIn('/usr/bin/hyprctl', desktop_launcher)
+        if legacy_desktop:
+            for executable in ("/usr/bin/thunar", "/usr/bin/firefox", "/usr/bin/mousepad", "/usr/bin/nm-connection-editor", "/usr/bin/pavucontrol", "/usr/bin/blueman-manager", "/usr/bin/wpctl", "/usr/bin/makoctl"):
+                self.assertIn(executable, desktop_launcher)
+            self.assertIn('/usr/bin/hyprctl', desktop_launcher)
+        else:
+            for executable in ["/usr/bin/kgx","/usr/bin/nautilus","/usr/bin/gnome-text-editor","/usr/bin/gnome-control-center","/usr/bin/gnome-session-quit","/usr/bin/loginctl"]:
+                self.assertIn(executable,desktop_launcher)
         self.assertIn('/usr/bin/systemctl', desktop_launcher)
         self.assertIn('/usr/bin/systemd-run', desktop_launcher)
         self.assertIn('QStringLiteral("--user")', desktop_launcher)
