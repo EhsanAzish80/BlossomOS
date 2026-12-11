@@ -39,3 +39,15 @@ Idle, lid and physical-hardware sleep qualification remain distinct; the ARM64 V
 Permanent CI runs the guard/policy Python regressions and the Rust approval-restart regression. Native GDM/PAM and sleep-ordering tests additionally require the disposable GNOME VM and produce local evidence. No remote CI or image build is required for this package gate.
 
 All Quickshell-lock/PAM/sleep-hook removals are committed together, with the complete removed-file list in the local PR description. Historical ADRs and evidence remain available.
+
+## Trusted approval presentation
+
+GnomeHost.qml and GnomeApprovalCard.qml are the active approval presentation, alongside the noninteractive GNOME cue. They display only the broker-prepared preview and send the existing closed decisions. The obsolete ApprovalPanel.qml, SecurityHost.qml and SecurityField.qml are deleted. Full content, destination, original request (under Details), source and byte length remain disclosed without elision. No broker, binding, authentication or policy behavior changes.
+
+The retired standalone UI/recovery units are not installed by the GNOME packages. Their compositor-specific lifecycle assertions do not describe the active frontend. Current native security coverage checks the fixed root-owned GNOME entrypoint, absence of shell/elevation authority, noninteractive broker-driven cue, hardened session guard, session-loss revocation, real PAM helper preset and unchanged broker sandbox/action-policy checker bodies. GNOME Shell failure ends the session; no legacy terminal recovery mechanism is promised.
+
+## Approval presentation purge
+
+The active approval surface is GnomeHost.qml/GnomeApprovalCard.qml with the broker-driven GNOME cue. ApprovalPanel.qml, SecurityHost.qml and SecurityField.qml are removed. The native card already exposes complete content, byte length and proposal source, and full request/destination under Details. The GNOME presentation invokes the same closed broker decisions. Broker approval bindings, executor authority and authentication policies are unchanged.
+
+Obsolete standalone UI/recovery unit checks describe unshipped desktop services. Native replacement checks cover the fixed installed Qt entrypoint, no shell/elevation calls, hardened session guard/restart, session loss and lock revocation, native PolicyKit dependencies/helper preset and the noninteractive broker-driven cue. GNOME Shell failure ends the session rather than invoking the old terminal recovery path. The removed assertions and original source lines are recorded in PR_242_ASSERTION_AUDIT.md.

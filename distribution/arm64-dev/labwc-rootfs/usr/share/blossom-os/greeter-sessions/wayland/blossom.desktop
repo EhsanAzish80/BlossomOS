@@ -1,6 +1,0 @@
-[Desktop Entry]
-Name=Blossom OS
-Comment=Blossom desktop session
-Exec=/usr/bin/labwc -C /usr/share/blossom-os/labwc
-Type=Application
-DesktopNames=labwc;wlroots;

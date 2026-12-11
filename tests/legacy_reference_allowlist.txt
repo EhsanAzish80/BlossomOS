@@ -1,0 +1,46 @@
+term:quickshell | Retired desktop/package identifier; denied in current image package lists.
+term:labwc | Retired desktop/package identifier; denied in current image package lists.
+term:hyprland | Retired desktop/package identifier; denied in current image package lists.
+term:petal | Retired desktop/package identifier; denied in current image package lists.
+term:blossom-lock | Retired desktop/package identifier; denied in current image package lists.
+term:swayidle | Retired desktop/package identifier; denied in current image package lists.
+term:greetd | Retired desktop/package identifier; denied in current image package lists.
+file:.github/workflows/phase9-vm-install-evidence.yml | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:distribution/archiso/airootfs/home/blossom/.bash_profile | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:distribution/archiso/airootfs/usr/local/bin/blossom-desktop-probe | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:distribution/archiso/packages.x86_64 | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:distribution/arm64-dev/owner-preview/blossom-owner-setup.service | Historical owner-preview enrollment fixture, not installed by current GNOME builders.
+file:distribution/arm64-dev/owner-preview/macos/support/launch.py | Historical owner-preview launcher references a qualified image identity; not an image builder or Daily launcher.
+file:distribution/manifest.json | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:distribution/packages/blossom-gnome-integration/PKGBUILD | Installs the current GNOME policy dependency drop-in, whose filename is not an implementation of the retired lock backend.
+file:distribution/packages/blossom-trusted-approval-qualification/PKGBUILD | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:distribution/packages/blossom-trusted-approval-qualification/blossom-trusted-approval-qualification-probe | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:distribution/packages/blossom-trusted-approval-qualification/blossom-trusted-approval-qualification.service | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:distribution/physical-rootfs/etc/systemd/system/greetd.service.d/50-blossom-sessions.conf | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:distribution/physical-rootfs/usr/local/bin/blossom-arm64-qualification-probe | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:scripts/ci/check_desktop_platform.py | Negative regression assertion forbids the retired global theme in current GNOME packaging.
+file:scripts/ci/check_phase11.py | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:scripts/ci/check_shell_packaging.py | Current GNOME policy drop-in filename and negative retired-theme assertions; unchanged broker/PAM/action-policy checks remain active.
+file:scripts/distribution/build_arm64_development_image.sh | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:scripts/distribution/build_arm64_development_image_macos.sh | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:scripts/distribution/build_gnome_arm64_image.sh | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:scripts/distribution/build_physical_candidate.sh | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:scripts/distribution/prepare_arm64_owner_overlay.sh | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:scripts/distribution/provision_installed_identity.py | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:scripts/distribution/qualify_arm64_trusted_approval_macos.sh | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:scripts/distribution/verify_installed_identity_login.sh | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:scripts/distribution/verify_physical_candidate_image.sh | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:scripts/verify_no_stale_blossom_processes.sh | Detects already-running replaced legacy processes during migration; detection never launches that runtime.
+file:system/app-installer/root/alpm_engine.cpp | Legacy package protection entry retained until section 4 replaces/extends the protected package set.
+file:system/shell-service/src/trusted_approval.rs | Broker authentication session-identity compatibility checks and fixtures; immutable under this PR instruction.
+file:system/shell/packaging/blossom-desktop-shell.service | Unshipped legacy standalone service fixture retained after automatic review rejected its deletion; no GNOME package installs or enables it.
+file:system/shell/registry/arch-x86_64.lock.json | Historical ABI evidence snapshot, not an image package list or installation source.
+file:system/shell/runtime/blossom-start-session | Unshipped legacy session fixture retained after automatic review rejected deletion; no GNOME image entrypoint invokes it.
+file:system/shell/tests/check_dock_menu_accessibility.py | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:system/shell/tests/check_keyboard_close.py | Historical compositor-specific qualification helper, not shipped or invoked by GNOME quality/VM gates.
+file:tests/test_arm64_development_image.py | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:tests/test_gnome_only_desktop.py | Negative regression assertions forbid retired UI/runtime assets.
+file:tests/test_installer_identity_login.py | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:tests/test_phase11_physical_candidate.py | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.
+file:tests/test_stale_blossom_process_check.py | Negative test verifies stale legacy executables are detected during migration.
+file:tests/test_trusted_approval_qualification.py | Section 2 migration input: current image/installer/qualification contract must be converted to native GNOME before final verification; not a permanent exception.

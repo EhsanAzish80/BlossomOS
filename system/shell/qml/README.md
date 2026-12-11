@@ -1,3 +1,1 @@
-# Trusted approval views
-
-GNOME owns desktop, dock, settings and locking. These root-owned views provide the fixed broker approval window and accessibility qualification entrypoint. Ask Blossom lives in system/gnome.
+Approval presentation lives in system/gnome/GnomeApprovalCard.qml and GnomeHost.qml. The broker retains authority; the GNOME cue is noninteractive. See ADR-0044.

@@ -1,6 +1,6 @@
 pkgname=blossom-gnome-integration
 pkgver=0.1.0
-pkgrel=17
+pkgrel=18
 pkgdesc='GNOME native request window, broker approval cue and session lock guard'
 arch=('aarch64' 'x86_64')
 license=('Apache-2.0')
@@ -34,9 +34,6 @@ package() {
   install -m644 "$native/Appearance/"* "$pkgdir/usr/share/blossom-os/gnome/Appearance/"
   for file in GnomeHost.qml GnomeApprovalCard.qml; do
     install -Dm644 "$native/$file" "$pkgdir/usr/share/blossom-os/gnome/$file"
-  done
-  for file in ApprovalPanel.qml SecurityField.qml; do
-    install -Dm644 "$repo_root/system/shell/qml/$file" "$pkgdir/usr/share/blossom-os/gnome/$file"
   done
   install -d "$pkgdir/usr/share/gnome-shell/extensions/approval@blossomos.local"
   cp -a "$native/approval@blossomos.local/." "$pkgdir/usr/share/gnome-shell/extensions/approval@blossomos.local/"

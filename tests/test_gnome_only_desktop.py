@@ -6,7 +6,7 @@ class NativeDesktop(unittest.TestCase):
   package=(R/'distribution/packages/blossom-shell/PKGBUILD').read_text()
   for old in ['quickshell','ttf-ibm-plex','hyprland','Petal','blossom-lock','blossom-desktop-shell','50-blossom-fonts']:
    self.assertNotIn(old,package)
-  for required in ['gnome-shell','gnome-session','polkit','ApprovalPanel.qml','SecurityField.qml','SecurityHost.qml','blossom-desktop-launcher.service']:
+  for required in ['gnome-shell','gnome-session','polkit','blossom-desktop-launcher.service']:
    self.assertIn(required,package)
  def test_only_private_application_palette_is_installed(self):
   native=(R/'system/gnome/GnomeHost.qml').read_text()
@@ -23,11 +23,9 @@ class NativeDesktop(unittest.TestCase):
   for a,b in [('text','base'),('textSecondary','base'),('text','surface'),('textSecondary','surface'),('text','raised'),('textSecondary','raised'),('blossomForeground','blossom'),('verified','surface')]:
    lo,hi=sorted([lum(colors[a]),lum(colors[b])]);self.assertGreaterEqual((hi+.05)/(lo+.05),4.5)
  def test_approval_remains_independent_and_untruncated(self):
-  security='\n'.join((R/'system/shell/qml'/x).read_text() for x in ['SecurityHost.qml','ApprovalPanel.qml','SecurityField.qml'])
-  self.assertNotIn('elide:',security);self.assertNotIn('AppStyle',security);self.assertNotIn('import "Petal"',security)
-  for text in ['Original request','Full destination','Complete proposed content','Content byte length','Proposal source']:
-   self.assertIn(text,security)
-  self.assertIn('Blossom approval · drawn by the system broker',security)
+  import runpy
+  runpy.run_path(str(R/'scripts/ci/check_shell_qml.py'))['main']()
+
  def test_native_guard_and_pam_policy_remain(self):
   guard=(R/'system/gnome/gnome-broker.conf').read_text()
   self.assertIn('ExecCondition=/usr/bin/test -f /run/blossom-gnome-approval/unlocked',guard)

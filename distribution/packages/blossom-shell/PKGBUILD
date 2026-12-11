@@ -1,6 +1,6 @@
 pkgname=blossom-shell
 pkgver=0.9.0
-pkgrel=25
+pkgrel=26
 pkgdesc='Blossom application client and trusted approval views for GNOME'
 arch=('x86_64' 'aarch64')
 license=('Apache-2.0')
@@ -30,10 +30,6 @@ package() {
   install -Dm0644 "$repo_root/system/shell/packaging/firefox-policies.json" \
     "$pkgdir/usr/lib/firefox/distribution/policies.json"
   # Explicit allowlist: never copy the retired desktop, lock UI or global theme.
-  for file in SecurityHost.qml ApprovalPanel.qml SecurityField.qml; do
-    install -Dm0644 "$repo_root/system/shell/qml/$file" "$pkgdir/usr/share/blossom-os/shell/$file"
-  done
-  install -Dm0755 "$srcdir/client-build/blossom-shell-ui" "$pkgdir/usr/lib/blossom-os/blossom-shell-ui"
   install -Dm0755 "$srcdir/launcher-build/blossom-desktop-launcher" "$pkgdir/usr/lib/blossom-os/blossom-desktop-launcher"
   install -Dm0755 "$srcdir/installer-build/blossom-installer" "$pkgdir/usr/lib/blossom-os/blossom-installer"
   install -d "$pkgdir/usr/share/blossom-os/installer"

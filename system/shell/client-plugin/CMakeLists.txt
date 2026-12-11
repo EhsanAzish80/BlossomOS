@@ -24,10 +24,6 @@ qt_add_qml_module(blossom-shell-client-plugin
 target_link_libraries(blossom-shell-client-plugin PRIVATE Qt6::Core Qt6::DBus Qt6::Qml)
 target_compile_options(blossom-shell-client-plugin PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
-add_executable(blossom-shell-ui shellmain.cpp)
-target_link_libraries(blossom-shell-ui PRIVATE Qt6::Core Qt6::Qml Qt6::Quick Qt6::Widgets)
-target_compile_options(blossom-shell-ui PRIVATE -Wall -Wextra -Wpedantic -Werror)
-
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-unix-2.0)
 option(BLOSSOM_BUILD_CLIENT_BUS_TEST "Build isolated real-service client test" OFF)
