@@ -1,4 +1,5 @@
 // Root-only closed libalpm transaction worker. No shell and no caller paths.
+#include "protected_packages.h"
 #include <alpm.h>
 #include <alpm_list.h>
 #include <QCoreApplication>
@@ -97,8 +98,11 @@ int main(int argc, char **argv) {
         if (geteuid() != 0 || (!removing && argc != 2)) refuse("invalid_request");
         const QString requested = QString::fromLatin1(argv[removing ? 2 : 1]);
         if (!nameValid(requested)) refuse("invalid_request");
-        // Receive only the root service's explicitly configured UID-switch
-        // capability, then clear ambient/keep-caps so the downloader's UID
+        const auto protectedBytes=readProtectedPackages();
+        const auto protectedBase=parseProtectedPackages(protectedBytes);
+        if (removing)refuseProtectedRemoval(requested,protectedBase);
+        // Bound host-write and downloader capabilities come from systemd.
+        // Clear ambient/keep-caps so the downloader's UID
         // transition clears effective/permitted capabilities. NoNewPrivileges stays on.
         if (prctl(PR_SET_SECUREBITS, 0, 0, 0, 0) < 0 ||
             prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) < 0)
@@ -168,7 +172,7 @@ int main(int argc, char **argv) {
         alpm_list_t *problems = nullptr;
         if (removing) {
             static const QStringList protectedApps{"gnome-shell","gnome-session","gnome-settings-daemon","gdm","mutter",
-                "networkmanager","polkit","dbus-broker","quickshell","sudo","openssh","python"};
+                "networkmanager","polkit","dbus-broker","sudo","openssh","python"};
             if (requested.startsWith("blossom-") || protectedApps.contains(requested) ||
                 QByteArray(alpm_db_get_name(alpm_pkg_get_db(target))) == "core") refuse("protected_package");
             auto *local = alpm_db_get_pkg(alpm_get_localdb(tx.handle), requested.toLatin1().constData());
@@ -210,9 +214,9 @@ int main(int argc, char **argv) {
         for (const auto &p : sorted) packages.append(p);
         QJsonObject repos; for (auto i = databases.cbegin(); i != databases.cend(); ++i) repos.insert(i.key(), QString::fromLatin1(i.value()));
         const auto beforeBytes = run({"-Q"}, "/usr/bin/pacman");
-        if (run({}) != effectiveConfig) refuse("configuration_changed");
+        if (run({}) != effectiveConfig || readProtectedPackages()!=protectedBytes) refuse("configuration_changed");
         QJsonObject plan{{"version", 1}, {"requested", requested}, {"packages", packages}, {"download_bytes", download}, {"installed_bytes", installed},
-                         {"config_sha256", QString::fromLatin1(hash(effectiveConfig))}, {"repository_digests", repos}, {"installed_snapshot_sha256", QString::fromLatin1(hash(beforeBytes))}};
+                         {"config_sha256", QString::fromLatin1(hash(effectiveConfig + "\nprotected-packages-sha256=" + hash(protectedBytes)))}, {"repository_digests", repos}, {"installed_snapshot_sha256", QString::fromLatin1(hash(beforeBytes))}};
         if (removing) { plan["version"] = 2; plan["operation"] = "remove"; }
         const auto digest = hash(QJsonDocument(plan).toJson(QJsonDocument::Compact));
         output(QJsonObject{{"status", "prepared"}, {"plan", plan}, {"digest", QString::fromLatin1(digest)}, {"lease_ms", LeaseMs}});
@@ -225,7 +229,7 @@ int main(int argc, char **argv) {
         if (stopping) refuse("cancelled");
         if (instruction != "COMMIT " + digest) refuse("cancelled");
         if (std::chrono::steady_clock::now() >= deadline) refuse("expired");
-        if (run({}) != effectiveConfig) refuse("configuration_changed");
+        if (run({}) != effectiveConfig || readProtectedPackages()!=protectedBytes) refuse("configuration_changed");
         if (run({"-Q"}, "/usr/bin/pacman") != beforeBytes) refuse("system_state_changed");
         for (auto i = databases.cbegin(); i != databases.cend(); ++i) if (fileHash("/var/lib/pacman/sync/" + i.key() + ".db") != i.value()) refuse("repository_changed");
         started = true;

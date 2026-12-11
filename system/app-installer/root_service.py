@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import pwd
 import select
 import stat
 import subprocess
@@ -12,6 +13,18 @@ import time
 from pathlib import Path
 from gi.repository import Gio, GLib
 from bound_install import Coordinator, Refusal
+
+def resolve_owner_uid():
+    try:
+        uid = pwd.getpwnam('blossom').pw_uid
+    except KeyError as error:
+        raise SystemExit('required blossom account is missing') from error
+    if uid <= 0:
+        raise SystemExit('blossom account must be unprivileged')
+    return uid
+
+# Resolve once, before claiming the service name or accepting any request.
+OWNER_UID = resolve_owner_uid()
 
 BUS = 'org.blossomos.AppInstall1'
 PATH = '/org/blossomos/AppInstall1'
@@ -207,13 +220,13 @@ class Service:
 
     def method(self, _connection, sender, _path, _interface, name, parameters, invocation):
         try:
-            if self.uid(sender) != 1000:
+            if self.uid(sender) != OWNER_UID:
                 raise Refusal('caller_not_allowed')
             args = parameters.unpack()
             if name in {'PrepareInstall1','PrepareRemove1'}:
                 if len(args[0]) > 64:
                     raise Refusal('invalid_package_name')
-                self.work(invocation, lambda: self.coordinator.prepare(sender, 1000, args[0], 'remove' if name == 'PrepareRemove1' else 'install'))
+                self.work(invocation, lambda: self.coordinator.prepare(sender, OWNER_UID, args[0], 'remove' if name == 'PrepareRemove1' else 'install'))
             elif name == 'CommitInstall1':
                 if len(args[0]) != 32 or len(args[1]) != 64:
                     raise Refusal('invalid_binding')

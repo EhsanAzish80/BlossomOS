@@ -123,7 +123,7 @@ chroot "$work/root" pacman -Syu --noconfirm --needed "${packages[@]}"
 
 tar -C "$repo" \
   --exclude=.git --exclude='.local-*' --exclude=.worktrees \
-  -cf - Cargo.toml Cargo.lock LICENSE apps core distribution/packages distribution/storage scripts system |
+  -cf - Cargo.toml Cargo.lock LICENSE apps core distribution scripts system |
   tar -C "$work/source" -xf -
 cp -a "$work/source/." "$work/root/opt/blossom-source/"
 

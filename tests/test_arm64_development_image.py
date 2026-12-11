@@ -15,7 +15,7 @@ class Arm64DevelopmentImageTests(unittest.TestCase):
         scripts = ROOT / "scripts/distribution"
         arm = (scripts / "build_arm64_development_image.sh").read_text()
         physical = (scripts / "build_physical_candidate.sh").read_text()
-        self.assertIn("Cargo.lock LICENSE apps core distribution/packages distribution/storage", arm)
+        self.assertIn("Cargo.lock LICENSE apps core distribution scripts system", arm)
         self.assertIn('"$repo/LICENSE"', physical)
         self.assertIn('"$repo/distribution" "$build/source/"', physical)
         for name in ("60-blossom-limits.conf", "60-blossom-storage.preset"):

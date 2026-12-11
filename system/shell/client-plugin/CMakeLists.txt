@@ -46,3 +46,10 @@ set_target_properties(blossom-shell-client-plugin blossom-shell-client-pluginplu
     BUILD_WITH_INSTALL_RPATH TRUE
     INSTALL_RPATH "$ORIGIN"
 )
+
+# Exercise the real protected-package parser/removal guard without libalpm or root.
+add_executable(blossom-protected-packages-test ../../app-installer/root/protected_packages_test.cpp)
+target_link_libraries(blossom-protected-packages-test PRIVATE Qt6::Core)
+target_compile_options(blossom-protected-packages-test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+enable_testing()
+add_test(NAME protected-base-packages COMMAND blossom-protected-packages-test)

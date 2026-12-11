@@ -5,15 +5,20 @@ Requires=dbus.service blossom-gnome-approval-guard.service
 [Service]
 Type=dbus
 BusName=org.blossomos.AppInstall1
-ExecStart=/usr/bin/python3 -B /usr/share/blossom-os/app-installer/root_service.py
+# Already root in the system manager: skip redundant UID reset, not hardening.
+# The ! prefix retains NoNewPrivileges, namespaces and CapabilityBoundingSet.
+ExecStart=!/usr/bin/python3 -B /usr/share/blossom-os/app-installer/root_service.py
 User=root
 Group=root
 UMask=0077
 StateDirectory=blossom-app-installer
 StateDirectoryMode=0700
 NoNewPrivileges=yes
-# Needed only to drop the native downloader to its unprivileged alpm user.
-AmbientCapabilities=CAP_SETUID CAP_SETGID
+# Host package writes: ownership, DAC, mode/set-id bits and file capabilities.
+# Downloader: SETUID/SETGID; SETPCAP resets securebits before dropping UID.
+# Native scriptlet chroot: SYS_CHROOT.
+# No mount/admin, ptrace, module, device or raw-network capability is granted.
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID CAP_SETUID CAP_SETGID CAP_SETFCAP CAP_SYS_CHROOT CAP_SETPCAP
 PrivateTmp=yes
 ProtectHome=yes
 ProtectKernelTunables=yes

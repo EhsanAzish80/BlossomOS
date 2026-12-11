@@ -1,6 +1,6 @@
 pkgname=blossom-app-installer
 pkgver=0.1.0
-pkgrel=9
+pkgrel=10
 pkgdesc='Root-bound reviewed signed package installation'
 arch=('aarch64' 'x86_64')
 license=('Apache-2.0')
@@ -15,6 +15,9 @@ build() {
 package() {
   local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
   local native="$repo_root/system/app-installer"
+  python3 "$repo_root/scripts/distribution/generate_protected_packages.py" \
+    --repo "$repo_root" --output "$srcdir/protected-packages"
+  install -Dm0644 "$srcdir/protected-packages" "$pkgdir/usr/share/blossom-os/protected-packages"
   for file in main.py software_suggestions.py install_plan.py bound_install.py root_backend.py root_service.py; do
     install -Dm644 "$native/$file" "$pkgdir/usr/share/blossom-os/app-installer/$file"
   done
