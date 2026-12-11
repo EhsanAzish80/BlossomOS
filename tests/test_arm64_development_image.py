@@ -155,8 +155,6 @@ class Arm64DevelopmentImageTests(unittest.TestCase):
             'ln -sf /dev/null "$work/root/etc/systemd/system/systemd-resolved-varlink.socket"',
             'ln -sf /dev/null "$work/root/etc/systemd/system/systemd-resolved-monitor.socket"',
             "qemu-guest-agent.service",
-            "blossom-arm64-qualification.service",
-            "graphical.target.wants/blossom-arm64-qualification.service",
             "virtio_console",
             'gpgconf --kill all',
             'fuser -km -M "$work/root"',
@@ -165,7 +163,6 @@ class Arm64DevelopmentImageTests(unittest.TestCase):
             'e2fsck -f -p "$root_loop"',
             "fsck_status <= 1",
             "blossom-model-runtime-",
-            "blossom-qualification-",
             "--verify-installed-root /",
             "blossom-model-llama-cpp.service",
             "blossom-model-gateway.service",
@@ -178,6 +175,8 @@ class Arm64DevelopmentImageTests(unittest.TestCase):
             self.assertIn(required, text)
         self.assertNotIn('umount -R "$work/root" || umount -R -l "$work/root"', text)
         self.assertNotIn("blossom-model-runtime-[0-9]*-aarch64", text)
+        self.assertNotIn("packages/blossom-qualification", text)
+        self.assertNotIn("packages/blossom-trusted-approval-qualification", text)
 
     def test_launcher_uses_hvf_without_intel_emulation(self):
         text = (

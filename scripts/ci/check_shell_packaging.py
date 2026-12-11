@@ -8,18 +8,9 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 SHELL = ROOT / "system" / "shell"
 PACKAGE = SHELL / "packaging"
-LOCK = SHELL / "registry" / "arch-x86_64.lock.json"
-EVIDENCE_LOCK = SHELL / "evidence" / "parent-compositors-arch-x86_64.lock.json"
 BUS_NAME = "org.blossomos.Shell1"
 BINARY = "/usr/lib/blossom-os/blossom-shell-service"
 UNIT = "blossom-shell-broker@.service"
-UI_UNIT = "blossom-shell-ui.service"
-DESKTOP_UNIT = "blossom-desktop-shell.service"
-RECOVERY_UNIT = "blossom-shell-recovery.service"
-RECOVERY = "blossom-shell-recovery"
-POLKIT_AGENT_UNIT = "blossom-polkit-agent.service"
-LOCK_UNIT = "blossom-lock.service"
-SLEEP_LOCK_UNIT = "blossom-lock-before-sleep.service"
 POLICY = "org.blossomos.shell.policy"
 MODEL_EFFECT_ACTION = "org.blossomos.shell.approve-model-effect"
 
@@ -173,11 +164,13 @@ def check_native_gnome_lock() -> None:
 
 def main() -> None:
     expected = {
-        "README.md", UNIT, UI_UNIT, DESKTOP_UNIT, RECOVERY_UNIT, RECOVERY,
-        "blossom-application-reader.socket", "blossom-application-reader@.service", "firefox-policies.json",
-        POLKIT_AGENT_UNIT, "50-blossom-core.preset", POLICY,
+        "README.md", UNIT, "blossom-application-reader.socket", "blossom-application-reader@.service",
+        "firefox-policies.json", "50-blossom-core.preset", POLICY,
     }
-    require({path.name for path in PACKAGE.iterdir()} == expected, "unexpected shell package surface")
+    require(expected <= {path.name for path in PACKAGE.iterdir()}, "missing GNOME/broker package input")
+    package = (ROOT/"distribution/packages/blossom-shell/PKGBUILD").read_text()
+    require('cp -a "$repo_root/system/shell/packaging/' not in package,
+            "unshipped historical units must not enter the package through a directory copy")
     check_unit()
     from check_gnome_security import main as native_security
     native_security()

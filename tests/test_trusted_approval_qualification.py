@@ -40,9 +40,8 @@ class TrustedApprovalQualificationTests(unittest.TestCase):
             / "distribution/packages/blossom-trusted-approval-qualification"
             / "blossom-trusted-approval-qualification-probe"
         ).read_text(encoding="utf-8")
-        self.assertIn("trusted-approval", builder)
-        self.assertIn("trusted-approval image contains blossom-qualification", builder)
-        self.assertIn("trusted-approval image contains the qualification polkit bypass", builder)
+        self.assertNotIn("packages/blossom-qualification", builder)
+        self.assertNotIn("packages/blossom-trusted-approval-qualification", builder)
         self.assertNotIn("49-blossom-model-effect-qualification.rules", package)
         self.assertIn("! pacman -Q blossom-qualification", orchestrator)
         self.assertIn("qualification-rule-present", orchestrator)

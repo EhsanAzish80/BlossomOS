@@ -45,6 +45,10 @@ jobs:
           python3 scripts/ci/check_distribution.py
           python3 scripts/ci/check_phase10.py
           python3 scripts/ci/check_phase11.py
+          python3 scripts/ci/check_desktop_platform.py
+          python3 scripts/ci/check_desktop_launcher.py
+          python3 scripts/ci/check_image_packages.py
+          python3 scripts/ci/check_legacy_references.py
 
       - name: Validate privileged helper packaging boundary
         run: |
@@ -99,6 +103,7 @@ jobs:
           python3 scripts/ci/check_shell_qml.py
           cmake -S system/shell/client-plugin -B /tmp/blossom-shell-client-build -G Ninja
           cmake --build /tmp/blossom-shell-client-build
+          ctest --test-dir /tmp/blossom-shell-client-build --output-on-failure
 
       - name: Run prototype smoke tests
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v

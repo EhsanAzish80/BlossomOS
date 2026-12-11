@@ -3,7 +3,7 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/../.." && pwd -P)
 profile=${BLOSSOM_ARM64_COLIMA_PROFILE:-blossom-arm64}
-image_mode=${BLOSSOM_ARM64_IMAGE_MODE:-pipeline-qualification}
+image_mode=${BLOSSOM_ARM64_IMAGE_MODE:-development}
 compositor=gnome
 context="colima-$profile"
 rootfs_name=ArchLinuxARM-aarch64-latest.tar.gz
@@ -11,8 +11,8 @@ rootfs_url=${BLOSSOM_ARM64_ROOTFS_URL:-https://ca.us.mirror.archlinuxarm.org/os/
 rootfs_sha256=${BLOSSOM_ARM64_ROOTFS_SHA256:-42a4eeaa038994ffd31fa173256ef2f0ef511358eeb41b9ea1f8626391b9b319}
 
 case "$image_mode" in
-  pipeline-qualification|trusted-approval) ;;
-  *) echo "error: BLOSSOM_ARM64_IMAGE_MODE must be pipeline-qualification or trusted-approval" >&2; exit 2 ;;
+  development) ;;
+  *) echo "error: BLOSSOM_ARM64_IMAGE_MODE must be development; run qualification in a disposable overlay" >&2; exit 2 ;;
 esac
 output=${1:-"$repo/.local-arm64-gnome"}
 [[ ${BLOSSOM_ARM64_COMPOSITOR:-gnome} == gnome ]] || { echo "error: only the GNOME image profile is supported" >&2; exit 2; }

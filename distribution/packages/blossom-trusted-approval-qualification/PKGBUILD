@@ -10,8 +10,6 @@ sha256sums=()
 
 package() {
   local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
-  install -Dm0755 "$repo_root/scripts/probe_labwc_desktop.py" \
-    "$pkgdir/usr/lib/blossom-os/probe-labwc-desktop"
   install -Dm0755 "$repo_root/scripts/probe_trusted_approval.py" \
     "$pkgdir/usr/lib/blossom-os/probe-trusted-approval"
   install -Dm0755 "$repo_root/scripts/qualify_trusted_approval_pam.py" \
