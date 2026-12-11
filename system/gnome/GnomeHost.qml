@@ -121,6 +121,7 @@ ApplicationWindow {
                     maximumLength: 4096
                     Accessible.name: "Ask Blossom request"
                     Accessible.description: "Ask a question, or type create notes.txt containing Hello to review a file change."
+                    onTextEdited: { if (BlossomBroker.installPackage.length > 0) BlossomBroker.clearChat() }
                     onAccepted: host.submit()
                 }
                 Button {
@@ -169,6 +170,39 @@ ApplicationWindow {
                 contentItem: Label { text: parent.text; color: Petal.Theme.text; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 background: Rectangle { implicitWidth: 100; implicitHeight: 34; radius: 17; color: Petal.Theme.raised; border.color: Petal.Theme.lineStrong }
             }
+            }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: installLayout.implicitHeight + 24
+            visible: BlossomBroker.installPackage.length > 0 && !host.pending
+            color: Petal.Theme.surface
+            radius: 14
+            ColumnLayout {
+                id: installLayout
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+                spacing: 10
+                Label {
+                    Layout.fillWidth: true
+                    text: "Install " + BlossomBroker.installPackage + "?"
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WrapAnywhere
+                    color: Petal.Theme.text
+                    font.pixelSize: 18
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: "Review the official package and its dependencies in the installer. Installing requires confirmation and your administrator password."
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    color: Petal.Theme.textSecondary
+                }
+                Button {
+                    text: "Review installation"
+                    onClicked: BlossomBroker.reviewPackageInstall()
+                    contentItem: Label { text: parent.text; color: Petal.Theme.blossomForeground; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    background: Rectangle { implicitWidth: 190; implicitHeight: 38; radius: 19; color: Petal.Theme.blossom }
+                }
             }
         }
         GnomeApprovalCard {

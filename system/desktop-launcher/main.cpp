@@ -10,6 +10,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStringList>
+#include <QUuid>
 
 class DesktopLauncher final : public QObject {
     Q_OBJECT
@@ -115,6 +116,28 @@ public slots:
         if (!marker.open(QIODevice::WriteOnly | QIODevice::Text)) return false;
         if (marker.write("schema=1\n") != 9) return false;
         return marker.commit();
+    }
+
+    // Opens an unprivileged preview only. The root-held installer separately
+    // validates the package, binds its transaction and authenticates the user.
+    bool ReviewPackageInstall1(const QString &name) {
+        static const QRegularExpression safe(QStringLiteral("\\A[a-z0-9][a-z0-9@+_.-]{0,63}\\z"));
+        if (!safe.match(name).hasMatch()) { qWarning() << "Package review identifier refused"; return false; }
+        const QString path = QStringLiteral("/usr/lib/blossom-os/blossom-app-installer");
+        const QFileInfo target(path);
+        const uint rootInThisNamespace = QFileInfo(QStringLiteral("/usr")).ownerId();
+        if (!target.isFile() || target.isSymLink() || target.ownerId() != rootInThisNamespace || !target.isExecutable() ||
+            target.permissions().testFlag(QFileDevice::WriteGroup) || target.permissions().testFlag(QFileDevice::WriteOther)) { qWarning() << "Package review executable failed ownership/mode check" << target.ownerId() << target.permissions(); return false; }
+        QProcess job;
+        job.start(QStringLiteral("/usr/bin/systemd-run"), {
+            QStringLiteral("--user"), QStringLiteral("--collect"), QStringLiteral("--quiet"),
+            QStringLiteral("--property=Type=exec"), QStringLiteral("--property=ExitType=cgroup"),
+            QStringLiteral("--property=Slice=app-graphical.slice"),
+            QStringLiteral("--unit=app-blossom-package-installer@") + QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".service"),
+            QStringLiteral("--"), path, name});
+        const bool ok = job.waitForFinished(4000) && job.exitStatus() == QProcess::NormalExit && job.exitCode() == 0;
+        if (!ok) qWarning().noquote() << "Package review launch failed:" << job.errorString() << job.readAllStandardError().left(1024);
+        return ok;
     }
 
     bool Launch1(const QString &action) {

@@ -16,13 +16,14 @@ from root_backend import Backend, BackendError
 
 class Installer(Adw.Application):
     def __init__(self, initial):
-        super().__init__(application_id='org.blossomos.AppInstaller', flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        super().__init__(application_id='org.blossomos.AppInstaller', flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.initial = initial
         self.plan = None
         self.busy = False
         self.started = False
         self.cancel = None
         self.connect('activate', self.activate)
+        self.connect('command-line', self.command_line)
 
     def activate(self, _app):
         if hasattr(self, "window"):
@@ -59,8 +60,23 @@ class Installer(Adw.Application):
         content.append(buttons)
         self.window.connect('close-request', self.close_requested)
         self.window.present()
-        if self.initial:
+
+    def command_line(self, _app, command):
+        args = command.get_arguments()[1:]
+        if len(args) > 1:
+            return 2
+        try:
+            requested = package_name(args[0]) if args else ''
+        except Refused:
+            return 2
+        self.activate(self)
+        if requested:
+            if self.busy:
+                self.status.set_text('Finish or cancel the current installation before reviewing another request.')
+                return 1
+            self.entry.set_text(requested)
             self.prepare()
+        return 0
 
     def invalidate(self):
         if not self.busy:
@@ -200,4 +216,4 @@ if __name__ == '__main__':
     if len(sys.argv) > 2:
         raise SystemExit('Expected at most one package name.')
     initial = package_name(sys.argv[1]) if len(sys.argv) == 2 else ''
-    raise SystemExit(Installer(initial).run([sys.argv[0]]))
+    raise SystemExit(Installer(initial).run(sys.argv))

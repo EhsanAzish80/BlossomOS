@@ -389,6 +389,7 @@ pub struct ShellBusService {
     model_routing_enabled: bool,
     chat_provider: Arc<ChatProvider>,
     chat_busy: Arc<AtomicBool>,
+    installer_check: fn() -> bool,
 }
 
 impl ShellBusService {
@@ -407,6 +408,7 @@ impl ShellBusService {
             model_routing_enabled: false,
             chat_provider: Arc::new(|_| Err(ChatError::Unavailable)),
             chat_busy: Arc::new(AtomicBool::new(false)),
+            installer_check: || false,
         }
     }
 
@@ -419,6 +421,11 @@ impl ShellBusService {
         + 'static,
     ) -> Self {
         self.chat_provider = Arc::new(provider);
+        self
+    }
+
+    fn with_installer_check(mut self, check: fn() -> bool) -> Self {
+        self.installer_check = check;
         self
     }
 
@@ -629,6 +636,21 @@ impl ShellBusService {
         let request = ChatRequest::decode(&input).map_err(|_| {
             zbus::fdo::Error::InvalidArgs("Invalid or oversized chat request".into())
         })?;
+        match crate::chat::direct_install(&request.prompt) {
+            crate::chat::DirectInstall::Package(package) => {
+                if !(self.installer_check)() {
+                    return encode(&serde_json::json!({"status":"install_unavailable"}))
+                        .map_err(handler_error);
+                }
+                return encode(&serde_json::json!({"status":"install_review", "package":package}))
+                    .map_err(handler_error);
+            }
+            crate::chat::DirectInstall::Invalid => return Err(zbus::fdo::Error::InvalidArgs(
+                "Use install followed by one exact package name; commands and options are refused"
+                    .into(),
+            )),
+            crate::chat::DirectInstall::NoMatch => {}
+        }
         match parse_obvious_workspace_create(&request.prompt) {
             DirectWorkspaceCreateParse::Valid(_) => {
                 let direct =
@@ -1123,6 +1145,32 @@ fn infer_installed_gateway(
 }
 
 #[cfg(feature = "production-dbus-service")]
+fn installer_asset_is_safe() -> bool {
+    use std::os::unix::fs::MetadataExt;
+    // System-manager service: inspect host ownership before entering the user
+    // manager's implicit user namespace (where host root may be overflow UID).
+    [
+        "/usr",
+        "/usr/lib",
+        "/usr/lib/blossom-os",
+        "/usr/lib/blossom-os/blossom-app-installer",
+    ]
+    .iter()
+    .enumerate()
+    .all(|(i, path)| {
+        std::fs::symlink_metadata(path).is_ok_and(|m| {
+            m.uid() == 0
+                && m.mode() & 0o022 == 0
+                && if i == 3 {
+                    m.is_file() && m.mode() & 0o111 != 0
+                } else {
+                    m.is_dir()
+                }
+        })
+    })
+}
+
+#[cfg(feature = "production-dbus-service")]
 fn infer_installed_chat(messages: &[ConversationMessage]) -> Result<String, ChatError> {
     let mut nonce = [0_u8; 16];
     getrandom::fill(&mut nonce).map_err(|_| ChatError::Failed)?;
@@ -1242,6 +1290,7 @@ pub fn run_production() -> Result<(), ShellProcessError> {
         let interface = ShellBusService::with_authorizer(service, PolkitTrustedApproval::default())
             .with_model_routing_enabled(model_routing_enabled)
             .with_chat_provider(infer_installed_chat)
+            .with_installer_check(installer_asset_is_safe)
             .with_command_sources(applications, Some(&workspace));
         let handler = interface.shared_handler();
         let commands = interface.shared_commands();
@@ -1661,6 +1710,7 @@ mod tests {
                 )
                 .with_agent_workspace(workspace.to_str().unwrap().into()),
             )
+            .with_installer_check(|| true)
             .with_chat_provider(move |messages| {
                 assert_eq!(messages[0].role(), blossom_core::ConversationRole::System);
                 counted.fetch_add(1, Ordering::SeqCst);
@@ -1691,6 +1741,26 @@ mod tests {
             let result: zbus::Result<Vec<u8>> = proxy.call("AskBlossom1", &(invalid,)).await;
             assert!(result.is_err());
             assert_eq!(model_calls.load(Ordering::SeqCst), 1);
+            for (prompt, accepted) in [
+                ("install chromium", true),
+                ("install chromium; reboot", false),
+            ] {
+                let input =
+                    serde_json::to_vec(&serde_json::json!({"version":1,"prompt":prompt})).unwrap();
+                let response: zbus::Result<Vec<u8>> = proxy.call("AskBlossom1", &(input,)).await;
+                if accepted {
+                    let response: serde_json::Value =
+                        serde_json::from_slice(&response.unwrap()).unwrap();
+                    assert_eq!(
+                        response,
+                        serde_json::json!({"status":"install_review","package":"chromium"})
+                    );
+                } else {
+                    assert!(response.is_err());
+                }
+                assert_eq!(model_calls.load(Ordering::SeqCst), 1);
+                assert_eq!(executions.load(Ordering::SeqCst), 0);
+            }
             let create = serde_json::to_vec(
                 &serde_json::json!({"version":1,"prompt":"create notes.txt containing hi"}),
             )

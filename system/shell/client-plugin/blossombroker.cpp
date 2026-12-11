@@ -780,6 +780,7 @@ void BlossomBroker::requestSystemUname() {
 
 void BlossomBroker::clearChat() {
     ++m_chatEpoch;
+    if (!m_installPackage.isEmpty()) { m_installPackage.clear(); emit installPackageChanged(); }
     m_chatHistory = {};
     if (!m_chatReply.isEmpty()) { m_chatReply.clear(); emit chatReplyChanged(); }
 }
@@ -796,6 +797,7 @@ void BlossomBroker::askBlossom(const QString &prompt) {
         {QStringLiteral("prompt"), prompt}, {QStringLiteral("history"), m_chatHistory}};
     const QByteArray bytes = QJsonDocument(request).toJson(QJsonDocument::Compact);
     if (bytes.size() > 32768) { clearChat(); failClosed(QStringLiteral("Chat context is full. Please send your question again.")); return; }
+    m_installPackage.clear(); emit installPackageChanged();
     m_chatReply.clear(); emit chatReplyChanged();
     clearFailureReason();
     auto interface = fixedInterface();
@@ -808,7 +810,7 @@ void BlossomBroker::askBlossom(const QString &prompt) {
         if (generation != m_serviceGeneration) { failClosed(); return; }
         if (reply.isError()) {
             failClosed(reply.error().type() == QDBusError::InvalidArgs
-                ? QStringLiteral("The request or file name is invalid. Nothing was changed.")
+                ? QStringLiteral("The request is invalid. Use one exact package name or a supported file request. Nothing was changed.")
                 : QStringLiteral("Blossom is unavailable. Nothing was changed.")); return;
         }
         QJsonParseError error;
@@ -816,6 +818,15 @@ void BlossomBroker::askBlossom(const QString &prompt) {
         if (reply.value().size() > 32768 || error.error != QJsonParseError::NoError || !doc.isObject()) { failClosed(); return; }
         const QJsonObject result = doc.object();
         const QString status = result.value(QStringLiteral("status")).toString();
+        if (status == QStringLiteral("install_unavailable") && result.size() == 1) { failClosed(QStringLiteral("The reviewed package installer is unavailable. Nothing was installed.")); return; }
+        if (status == QStringLiteral("install_review")) {
+            if (epoch != m_chatEpoch) { setState(QStringLiteral("idle")); return; }
+            static const QRegularExpression safe(QStringLiteral("\\A[a-z0-9][a-z0-9@+_.-]{0,63}\\z"));
+            const QString name = result.value(QStringLiteral("package")).toString();
+            if (result.size() != 2 || !safe.match(name).hasMatch()) { failClosed(); return; }
+            clearChat(); m_installPackage = name; emit installPackageChanged();
+            setState(QStringLiteral("install_review")); return;
+        }
         if (status.startsWith(QStringLiteral("chat_"))) {
             if (epoch != m_chatEpoch) { setState(QStringLiteral("idle")); return; }
             if (status == QStringLiteral("chat_reply") && result.size() == 2 && result.value(QStringLiteral("content")).isString()) {
@@ -839,6 +850,23 @@ void BlossomBroker::askBlossom(const QString &prompt) {
         }
         clearChat();
         handleOutcome(reply.value());
+    });
+}
+
+void BlossomBroker::reviewPackageInstall() {
+    if (m_installPackage.isEmpty() || m_state != QStringLiteral("install_review")) return;
+    QDBusInterface desktop(QStringLiteral("org.blossomos.Desktop1"), QStringLiteral("/org/blossomos/Desktop1"), QStringLiteral("org.blossomos.Desktop1"), QDBusConnection::sessionBus());
+    desktop.setTimeout(6000);
+    const QString name = m_installPackage;
+    clearChat();
+    auto *watcher = new QDBusPendingCallWatcher(desktop.asyncCall(QStringLiteral("ReviewPackageInstall1"), name), this);
+    const quint64 generation = m_serviceGeneration;
+    setState(QStringLiteral("requesting"));
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, generation] {
+        const QDBusPendingReply<bool> reply = *watcher; watcher->deleteLater();
+        if (generation != m_serviceGeneration) { failClosed(); return; }
+        if (reply.isError() || !reply.value()) { failClosed(QStringLiteral("The reviewed package installer is unavailable. Nothing was installed.")); return; }
+        setState(QStringLiteral("idle"));
     });
 }
 
