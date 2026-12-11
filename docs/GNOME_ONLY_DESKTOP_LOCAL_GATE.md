@@ -18,6 +18,8 @@ ADR-0044 supersedes ADR-0038 points 1, 3, 4 and 6. A GNOME Shell crash ends the 
 - Installed package integrity: blossom-shell 36 files and blossom-gnome-integration 58 files, zero altered files.
 - Permanent local regression tests execute the real session-guard functions and the core broker restart lifecycle. The quality workflow contains a dedicated regression step; no remote workflow was run.
 
+- Updated installed packages passed all eight real-PAM cases (correct, wrong, cancellation, expiry, repeated approval, prompt rate limit, cooldown reset, missing agent), with expected prompt counts. Missing-agent case: zero prompts and zero effects. Native GNOME wrong/right password and pending-approval cancellation also passed after the policy update.
+
 ## Blocking suspend evidence
 
 An actual systemctl suspend reached kernel "PM: suspend entry (s2idle)" and froze user.slice. The VM's RTC cannot arm a wake alarm (EINVAL). QEMU system_wakeup reports "wake-up from suspend is not supported by this guest"; keyboard input did not restore the guest agent. No resume was observed. The disposable VM required a reset to recover its logs.
