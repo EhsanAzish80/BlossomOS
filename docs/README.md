@@ -53,9 +53,8 @@ full record remains discoverable without duplicating it here.
 
 ## Historical prototype guides
 
-[QUICK_START.md](QUICK_START.md) and [SIMPLE_GUIDE.md](../SIMPLE_GUIDE.md)
-describe the preserved early prototype. They are retained for provenance only;
-they are not supported installation instructions. Phase 9 established the first
+The early XFCE/Python prototype and its setup guides were removed from main.
+They remain available at the `prototype-pre-agent-architecture` tag for provenance. Phase 9 established the first
 reviewed distribution, installation, update, recovery, and rollback path for an
 evidence-only x86-64 UEFI VM target; it is not a supported public installer.
 
