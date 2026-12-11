@@ -271,7 +271,6 @@ class Arm64AgentContractTests(unittest.TestCase):
             ROOT / "scripts/distribution/provision_installed_identity.py",
             ROOT / "scripts/distribution/build_arm64_development_image.sh",
             ROOT / "distribution/archiso/airootfs/usr/local/libexec/blossom-provision-live-user",
-            ROOT / "scripts/alpine-setup.sh",
         )
         for path in provisioning_sources:
             source = path.read_text(encoding="utf-8")

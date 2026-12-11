@@ -162,9 +162,7 @@ core/blossom-core/    typed policy, approval, execution, verification, and memor
 system/               isolated service and provider boundaries
 docs/                 phase evidence, policies, and architecture decisions
 .github/workflows/    protected checks and installed-evidence workflows
-ai-core/              preserved historical Python prototype
-build/, config/, scripts/
-                      preserved experimental distribution prototype
+scripts/              CI checks, distribution builders, qualification harnesses
 ```
 
 The historical prototype is preserved under the
