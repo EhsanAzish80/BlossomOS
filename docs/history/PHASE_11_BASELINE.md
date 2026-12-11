@@ -15,7 +15,7 @@ target. Eligibility is not compatibility, support, or installation proof.
 2. Run the preflight on the target and confirm its exact model, x86-64 UEFI
    environment, minimum memory, DRM graphics, and internal-storage presence.
    Complete in protected run `34447352126`; see
-   `docs/PHASE_11_PHYSICAL_EVIDENCE.md`.
+   `docs/history/PHASE_11_PHYSICAL_EVIDENCE.md`.
 3. Replace automatic physical installation with fail-closed target discovery,
    live-media and mounted-device rejection, power/recovery prerequisites, and
    explicit typed confirmation. Complete: the guard is integrated only with the

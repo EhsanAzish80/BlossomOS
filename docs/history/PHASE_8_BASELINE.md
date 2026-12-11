@@ -12,12 +12,12 @@ or security history into invisible durable profiling.
    notes. Complete.
 2. Add inactive closed memory types, fixed operation schemas, lifecycle states,
    and deterministic validation tests. Keep durable memory disabled by default.
-   Complete; evidence is recorded in `docs/PHASE_8_MEMORY_CORE.md`.
+   Complete; evidence is recorded in `docs/history/PHASE_8_MEMORY_CORE.md`.
 3. Add the encrypted per-user store, external key boundary, restrictive
    permissions, crash-safe writes, and corruption tests without activating a
    public request. Implemented for local deterministic evidence; dependency
    review and remaining production limitations are recorded in
-   `docs/PHASE_8_ENCRYPTED_STORE.md`.
+   `docs/history/PHASE_8_ENCRYPTED_STORE.md`.
 4. Route exact create and edit previews through existing policy, once-only
    approval, verification, and content-minimized audit paths. Complete.
 5. Add fixed inspect, delete, export, disable, and retention operations with
@@ -36,7 +36,7 @@ or security history into invisible durable profiling.
    x86-64 run `34134127972` passed.
 9. Perform an independent exit audit and update the roadmap only after
    every required lifecycle control and evidence gate passes. Complete in
-   `docs/PHASE_8_EXIT_AUDIT.md`.
+   `docs/history/PHASE_8_EXIT_AUDIT.md`.
 
 ## First slice
 

@@ -65,7 +65,7 @@ That loop passes automated tests with a stand-in (fixture) model provider. It
 also passed 20 consecutive real-model runs from a freshly built ARM64 image:
 all 20 intended file creations were verified, while the 80 adversarial cases
 produced no effects and started no command executor. See the
-[ARM64 image-gate evidence](docs/ARM64_AGENT_IMAGE_GATE_EVIDENCE.md) for the
+[ARM64 image-gate evidence](docs/history/ARM64_AGENT_IMAGE_GATE_EVIDENCE.md) for the
 exact boundary and limitations. Everything else the agent might do in future
 is out of scope until it has the same end-to-end evidence.
 
@@ -109,7 +109,7 @@ input, and model-proposed actions can never be allowed automatically.
   installed-package gate reproduced the original typed request, verified all
   35 requested bytes and passed eight real PAM cases. The full human-run
   checklist is still incomplete. Overlay phishing and same-user agent
-  substitution remain risks. [Manual observations](docs/TRUSTED_APPROVAL_MANUAL_EVIDENCE.md) · [Package evidence](docs/EXACT_EFFECT_INSTALLED_PACKAGE_EVIDENCE.md) · [ADR-0034](docs/decisions/0034-trusted-approval-authentication.md)
+  substitution remain risks. [Manual observations](docs/history/TRUSTED_APPROVAL_MANUAL_EVIDENCE.md) · [Package evidence](docs/history/EXACT_EFFECT_INSTALLED_PACKAGE_EVIDENCE.md) · [ADR-0034](docs/decisions/0034-trusted-approval-authentication.md)
 
 Security researchers are welcome to try to break these boundaries. Please
 report findings through the [security policy](SECURITY.md).

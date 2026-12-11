@@ -51,5 +51,5 @@ lock, expiry, missing-agent and UI disclosure checks passed in a disposable ARM6
 overlay, followed by opt-in Daily package deployment. This supersedes the earlier
 “not shipped in Daily” checkpoint above for that specific owner-requested setup;
 it does not enable the feature in default images or qualify a release. See
-`docs/REVIEWED_INSTALL_PACKAGE_GATE.md` for evidence and limits. Model-driven
+`docs/history/REVIEWED_INSTALL_PACKAGE_GATE.md` for evidence and limits. Model-driven
 installation remains disabled; ordinary chat has no execution authority.

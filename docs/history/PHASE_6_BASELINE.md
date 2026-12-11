@@ -68,8 +68,8 @@ file access, privileged operation, or graphical implementation.
    The disposable nested-compositor harness produced authoritative passing
    x86-64 run `34102303699` on a trusted Linux GPU runner. Its
    evidence and limitations are documented in
-   `docs/PHASE_6_INSTALLED_EVIDENCE.md`; the independent completion decision and
-   evidence limits are in `docs/PHASE_6_EXIT_AUDIT.md`.
+   `docs/history/PHASE_6_INSTALLED_EVIDENCE.md`; the independent completion decision and
+   evidence limits are in `docs/history/PHASE_6_EXIT_AUDIT.md`.
 
 ## Exit evidence required
 

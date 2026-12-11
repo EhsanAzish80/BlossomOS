@@ -21,7 +21,7 @@ not hardware-compatibility evidence.
 | Gate | Evidence | Result |
 | --- | --- | --- |
 | Reviewed boundary | ADR-0027 and [PR 156](https://github.com/EhsanAzish80/BlossomOS/pull/156) | Pass |
-| Threat, privilege, and sandbox review | `docs/PHASE_10_THREAT_REVIEW.md`; prior security ADRs and their linked tests | Pass |
+| Threat, privilege, and sandbox review | `docs/history/PHASE_10_THREAT_REVIEW.md`; prior security ADRs and their linked tests | Pass |
 | Dependency and advisory policy | Dependabot for Cargo and GitHub Actions; locked Cargo inputs; RustSec, dependency review, and repository gates in [PR 161](https://github.com/EhsanAzish80/BlossomOS/pull/161) | Pass |
 | Untrusted protocol fuzzing | Bounded libFuzzer job in [run 34346912701](https://github.com/EhsanAzish80/BlossomOS/actions/runs/34346912701) | Pass |
 | Static and secret analysis | CodeQL for Rust, Python, and Actions plus Gitleaks in PR 161 | Pass |
@@ -29,7 +29,7 @@ not hardware-compatibility evidence.
 | Deterministic metadata | Canonical manifest, SHA-256 list, and SPDX 2.3 SBOM generated from the locked revision; consumer-side extraction and checksum verification repeated independently | Pass |
 | Signed build provenance | [Attestation 46236074](https://github.com/EhsanAzish80/BlossomOS/attestations/46236074), Rekor index `2768518584`, verified against repository identity | Pass |
 | Signed SBOM | [Attestation 46236078](https://github.com/EhsanAzish80/BlossomOS/attestations/46236078), Rekor index `2768518747`, verified with the SPDX 2.3 predicate | Pass |
-| Limitations and disclosure | `docs/PHASE_10_LIMITATIONS.md`, `SECURITY.md`, `docs/BRANCH_RELEASE_POLICY.md`, and `docs/PHASE_10_RELEASE_CHECKLIST.md` | Pass |
+| Limitations and disclosure | `docs/history/PHASE_10_LIMITATIONS.md`, `SECURITY.md`, `docs/BRANCH_RELEASE_POLICY.md`, and `docs/history/PHASE_10_RELEASE_CHECKLIST.md` | Pass |
 
 ## Candidate identity
 

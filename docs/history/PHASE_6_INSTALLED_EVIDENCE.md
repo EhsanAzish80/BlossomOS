@@ -4,7 +4,7 @@ Status: complete for the Phase 6 boundary. ARM64 development evidence and the
 authoritative x86-64 installed interaction gate are recorded below.
 
 An additional Apple Silicon ARM64 VM experiment is tracked in
-`docs/PHASE_6_APPLE_SILICON_VALIDATION.md`. The ARM guest reaches a serial login
+`docs/history/PHASE_6_APPLE_SILICON_VALIDATION.md`. The ARM guest reaches a serial login
 prompt; owner screenshots show Hyprland rendering, DRM/VirGL diagnostics, the
 installed Blossom preview, denial, Escape cancellation, and approve-once
 execution with successful verification. This does not replace the separate

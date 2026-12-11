@@ -240,7 +240,7 @@ each open a fresh challenge; and authentication completed after the 30-second
 approval lifetime loses to expiry. The tester preserves the exact preview and
 system password-prompt screenshots. This evidence is a manual security check,
 not a usability study. The maintained checklist is
-`docs/TRUSTED_APPROVAL_MANUAL_EVIDENCE.md`.
+`docs/history/TRUSTED_APPROVAL_MANUAL_EVIDENCE.md`.
 
 ## Consequences
 

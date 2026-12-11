@@ -53,5 +53,5 @@ not satisfy the Phase 4 exit criteria.
 ## Following checkpoint
 
 The fixed-loopback Ollama development adapter is implemented separately in
-`docs/PHASE_4_OLLAMA_ADAPTER.md`. Phase 4 remains active until every exit
+`docs/history/PHASE_4_OLLAMA_ADAPTER.md`. Phase 4 remains active until every exit
 criterion in `ROADMAP.md` is satisfied.

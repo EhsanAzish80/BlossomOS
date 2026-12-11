@@ -2,7 +2,7 @@
 
 Status: implemented and regression-tested as Phase 7 checkpoint 5 on
 2026-09-07. Checkpoint 6 real battery-present and valid no-battery evidence now
-passes and is recorded in `docs/PHASE_7_BATTERY_INSTALLED_EVIDENCE.md`.
+passes and is recorded in `docs/history/PHASE_7_BATTERY_INSTALLED_EVIDENCE.md`.
 
 The shell now receives one fixed, read-only battery projection through
 `ReadBatterySummary1`. The same-user session-bus service remains authoritative:

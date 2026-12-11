@@ -28,7 +28,7 @@ supported target or silently publishing a release.
 9. Run the complete candidate checklist on the trusted x86-64 Linux runner.
    Complete.
 10. Perform an independent Phase 10 exit audit and update the roadmap only after
-    every gate passes. Complete; see `docs/PHASE_10_EXIT_AUDIT.md`.
+    every gate passes. Complete; see `docs/history/PHASE_10_EXIT_AUDIT.md`.
 
 ## Non-goals
 

@@ -58,7 +58,7 @@ The package inputs and deterministic-tree evidence above were produced on the
 development host. A later disposable x86-64 Linux run installed that package
 and passed systemd identity, namespace, peer-admission, network-isolation,
 audit and real offline-inference checks; see
-`docs/PHASE_4_INSTALLED_EVIDENCE.md`. This Ubuntu-runner evidence is not yet a
+`docs/history/PHASE_4_INSTALLED_EVIDENCE.md`. This Ubuntu-runner evidence is not yet a
 target-Arch ABI claim.
 
 ## Remaining

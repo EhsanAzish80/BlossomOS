@@ -33,4 +33,4 @@ Installed run
 [`34126485600`](https://github.com/EhsanAzish80/BlossomOS/actions/runs/34126485600)
 passed the real online and isolated non-internet boundaries at signed commit
 `a9f934c`. Details and limits are recorded in
-`docs/PHASE_7_NETWORK_INSTALLED_EVIDENCE.md`.
+`docs/history/PHASE_7_NETWORK_INSTALLED_EVIDENCE.md`.

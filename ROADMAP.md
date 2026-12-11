@@ -24,7 +24,7 @@ Status: complete (2026-09-02).
   CI, dependency policy, secret scanning, and Python CodeQL analysis.
 - [x] Verify the initial GitHub Actions runs succeed on the default branch.
 
-Evidence and unresolved items are recorded in `docs/PHASE_0_BASELINE.md`.
+Evidence and unresolved items are recorded in `docs/history/PHASE_0_BASELINE.md`.
 
 Exit: clean published history, approved internally consistent foundation
 documents, accepted license, accurate implementation inventory, private security
@@ -36,7 +36,7 @@ Entry gate satisfied. Begin on a separate scoped branch without integrating an
 LLM or restructuring the preserved prototype.
 
 Status: complete (2026-09-02). Evidence is documented in
-`docs/PHASE_1_SECURITY_CORE.md`.
+`docs/history/PHASE_1_SECURITY_CORE.md`.
 
 - [x] Define the initial typed request and tool/capability schemas. Versioned IPC
   transport remains intentionally deferred until a separate process exists.
@@ -54,7 +54,7 @@ verification -> audit, including denial and failure paths.
 Status: complete (2026-09-02). ADR-0004 defines the accepted capability
 taxonomy, expansion order, privacy rules, and per-tool exit evidence. The
 completion audit and capability matrix are recorded in
-`docs/PHASE_2_BASELINE.md`.
+`docs/history/PHASE_2_BASELINE.md`.
 
 - [x] Define the capability taxonomy and expansion rules before adding tools.
 - [x] Add narrowly scoped system, process, file, and service-read tools in the
@@ -90,7 +90,7 @@ completion audit and capability matrix are recorded in
   security boundary, including protected target-Linux evidence.
 
 Exit satisfied: every registered tool declares a static capability and passes
-its applicable containment tests. See `docs/PHASE_2_BASELINE.md`.
+its applicable containment tests. See `docs/history/PHASE_2_BASELINE.md`.
 
 ## Phase 3: Privileged operations
 
@@ -129,7 +129,7 @@ implemented. They remain pre-alpha and are not installed by this repository.
     systemd operation, interactive client, double audit, and Linux evidence.
 - [x] Complete threat review, negative tests, replay protection, and audit coverage.
 
-Exit satisfied: `docs/PHASE_3_BASELINE.md` records the requirement-by-requirement
+Exit satisfied: `docs/history/PHASE_3_BASELINE.md` records the requirement-by-requirement
 evidence and independent no-generic-root-path review. The exit checkpoint passed
 protected CI and merged to `main` as `0662e51`.
 
@@ -263,15 +263,15 @@ model tool output remains a proposal, and no default build enables private
 input. This is not Arch kernel, ArchISO, hardware, installer, or release proof.
 
 The detailed requirement and evidence decision is recorded in
-`docs/PHASE_4_EXIT_AUDIT.md`; installed evidence and its limitations are in
-`docs/PHASE_4_INSTALLED_EVIDENCE.md`. Earlier `PHASE_4_*` documents remain
+`docs/history/PHASE_4_EXIT_AUDIT.md`; installed evidence and its limitations are in
+`docs/history/PHASE_4_INSTALLED_EVIDENCE.md`. Earlier `PHASE_4_*` documents remain
 historical protected checkpoints and must be read in that chronology rather
 than as current unresolved-gate statements.
 
 ## Phase 5: Planning and verification
 
 Status: complete. ADR-0020 defines the closed orchestration state machine and
-truthful terminal outcomes; `docs/PHASE_5_EXIT_AUDIT.md` records the evidence
+truthful terminal outcomes; `docs/history/PHASE_5_EXIT_AUDIT.md` records the evidence
 and explicit recovery/cancellation limits.
 
 - [x] Accept ADR-0020 for the closed plan schema, monotonic state machine,
@@ -290,12 +290,12 @@ and explicit recovery/cancellation limits.
 - [x] Treat model, tool, and retrieved content as untrusted across adversarial
   end-to-end orchestration tests and record the exit audit.
 
-Protected checkpoints: `docs/PHASE_5_PLAN_CORE.md` and
-`docs/PHASE_5_TYPED_ORCHESTRATOR.md`, plus
-`docs/PHASE_5_ORCHESTRATION_AUDIT.md` and
-`docs/PHASE_5_INTENT_PLAN_BRIDGE.md`. Truthful reporting and the final decision
-are recorded in `docs/PHASE_5_TRUTHFUL_REPORT.md` and
-`docs/PHASE_5_EXIT_AUDIT.md`.
+Protected checkpoints: `docs/history/PHASE_5_PLAN_CORE.md` and
+`docs/history/PHASE_5_TYPED_ORCHESTRATOR.md`, plus
+`docs/history/PHASE_5_ORCHESTRATION_AUDIT.md` and
+`docs/history/PHASE_5_INTENT_PLAN_BRIDGE.md`. Truthful reporting and the final decision
+are recorded in `docs/history/PHASE_5_TRUTHFUL_REPORT.md` and
+`docs/history/PHASE_5_EXIT_AUDIT.md`.
 
 Exit satisfied: a plan reaches `completed` only when every required step has a
 code-owned successful verification. Dispatch, exit status, provider output, or
@@ -358,7 +358,7 @@ records completion at the accepted boundary.
   installed graphical panel closes with terminal cancellation and no execution.
   A fixed-name owner watcher now closes pending UI and reports unavailable when
   the broker disappears. See
-  `docs/PHASE_6_APPLE_SILICON_VALIDATION.md`. ARM evidence does not replace the
+  `docs/history/PHASE_6_APPLE_SILICON_VALIDATION.md`. ARM evidence does not replace the
   x86-64 gate. Final run `34102303699` passed at signed commit `b3bd89e`: the
   pinned package set, installed service/plugin tree, real Qt/D-Bus path, fixed
   networkless executor, nested compositor, real Hyprland and Quickshell,
@@ -366,11 +366,11 @@ records completion at the accepted boundary.
   on the trusted Intel GPU runner. ADR-0021 intentionally provides no durable
   activity recovery; replacement and bus-loss tests prove stale previews fail
   closed. The passing evidence and its limits are in
-  `docs/PHASE_6_INSTALLED_EVIDENCE.md`; the completion decision is in
-  `docs/PHASE_6_EXIT_AUDIT.md`.
+  `docs/history/PHASE_6_INSTALLED_EVIDENCE.md`; the completion decision is in
+  `docs/history/PHASE_6_EXIT_AUDIT.md`.
 
 The accepted design baseline and exit evidence are tracked in
-`docs/PHASE_6_BASELINE.md`. Phase 6 adds no capability merely to make a UI
+`docs/history/PHASE_6_BASELINE.md`. Phase 6 adds no capability merely to make a UI
 demonstration work.
 
 Deferred beyond the completed Phase 6 boundary: launcher, notifications,
@@ -395,7 +395,7 @@ external probes. The fixed NetworkManager adapter, policy/verification/audit
 route, narrow shell projection, and installed online plus isolated non-internet
 evidence are complete. Run `34126485600` passed at signed commit `a9f934c`;
 the completion decision and limits are recorded in
-`docs/PHASE_7_EXIT_AUDIT.md`.
+`docs/history/PHASE_7_EXIT_AUDIT.md`.
 
 - [x] Define the closed context registry and add the fixed battery-summary and
   coarse network-connectivity sources with per-source privacy, lifetime, and
@@ -416,7 +416,7 @@ observable, and testable. Additional sources require separate future review.
 
 Status: complete for the accepted explicit durable-note boundary. ADR-0024
 defines creation and lifecycle; ADR-0025 defines bounded data-only recall. Exit
-evidence is recorded in `docs/PHASE_8_EXIT_AUDIT.md`.
+evidence is recorded in `docs/history/PHASE_8_EXIT_AUDIT.md`.
 
 - [x] Accept the closed separation of session context, temporary memory,
   user-approved durable memory, project knowledge, and system history.
@@ -458,7 +458,7 @@ single-disk boot evidence remains useful but does not prove A/B system rollback.
 
 Status: complete on 2026-09-09 for the reviewed x86-64 UEFI VM
 beta-candidate evidence boundary. No public release or hardware support is
-declared. See `docs/PHASE_10_EXIT_AUDIT.md`.
+declared. See `docs/history/PHASE_10_EXIT_AUDIT.md`.
 
 - [x] Accept ADR-0027 and freeze the first beta-candidate boundary without
   expanding the Phase 9 x86-64 UEFI VM evidence target.
@@ -571,7 +571,7 @@ The ARM64 labwc choice and its qualification boundaries are recorded in [ADR-003
 
 ### 12.2 Window management
 
-Verified on the single-output ARM64 guest with the follow-up shell packages. The [gate record](docs/ARM64_LABWC_IMAGE_GATE_EVIDENCE.md) identifies the tested image and package revisions.
+Verified on the single-output ARM64 guest with the follow-up shell packages. The [gate record](docs/history/ARM64_LABWC_IMAGE_GATE_EVIDENCE.md) identifies the tested image and package revisions.
 
 - [x] Windows open floating and centred at a sensible size.
 - [x] Title bars with close, minimize, and maximize; drag to move; edge resize.

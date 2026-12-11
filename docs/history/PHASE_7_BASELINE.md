@@ -14,20 +14,20 @@ creating a generic discovery API or invisible personal history.
 2. Add the registry envelope, typed battery result, singleton capability, strict
    validator, and deterministic unit tests. Keep default deny. Complete in the
    first core checkpoint; evidence is recorded in
-   `docs/PHASE_7_BATTERY_CORE.md`.
+   `docs/history/PHASE_7_BATTERY_CORE.md`.
 3. Add the fixed UPower system-D-Bus adapter with peer checks, exact property
    allowlist, timeout, reply bound, and private-bus adversarial tests. Complete;
-   evidence is recorded in `docs/PHASE_7_BATTERY_UPOWER.md`.
+   evidence is recorded in `docs/history/PHASE_7_BATTERY_UPOWER.md`.
 4. Route the battery request through existing policy, verification, and
    content-minimized audit paths. Add no command or executor fallback. Complete;
-   evidence is recorded in `docs/PHASE_7_BATTERY_ROUTING.md`.
+   evidence is recorded in `docs/history/PHASE_7_BATTERY_ROUTING.md`.
 5. Add a narrow shell projection only after the service boundary passes. Keep
    generic D-Bus and registry discovery out of QML. Complete; evidence and the
    remaining installed-test boundary are recorded in
-   `docs/PHASE_7_BATTERY_SHELL.md`.
+   `docs/history/PHASE_7_BATTERY_SHELL.md`.
 6. Produce installed present-battery and no-battery evidence, protected
    regression results, and an independent first-slice audit. Complete; evidence
-   is recorded in `docs/PHASE_7_BATTERY_INSTALLED_EVIDENCE.md`.
+   is recorded in `docs/history/PHASE_7_BATTERY_INSTALLED_EVIDENCE.md`.
 7. Propose later sources one at a time. Private sources such as window titles,
    clipboard, notifications, selected files, and active projects require their
    own privacy and lifetime review. ADR-0023 accepts the next bounded source,
@@ -35,18 +35,18 @@ creating a generic discovery API or invisible personal history.
    external probe authority.
 8. Add the inactive closed registry member, capability, typed value, strict
    validator, and deterministic tests for ADR-0023. Complete; evidence is in
-   `docs/PHASE_7_NETWORK_CORE.md`.
+   `docs/history/PHASE_7_NETWORK_CORE.md`.
 9. Add the fixed NetworkManager adapter and adversarial transport tests without
    activating a public request. Complete; Linux evidence is recorded in
-   `docs/PHASE_7_NETWORK_MANAGER.md`.
+   `docs/history/PHASE_7_NETWORK_MANAGER.md`.
 10. Activate the argument-free request atomically with policy, verification,
     content-minimized audit, and failure routing. Complete; evidence is in
-    `docs/PHASE_7_NETWORK_ROUTING.md`.
+    `docs/history/PHASE_7_NETWORK_ROUTING.md`.
 11. Add the narrow shell projection, then produce real installed online and
     isolated non-internet evidence and an independent second-slice audit.
     Complete; evidence is recorded in
-    `docs/PHASE_7_NETWORK_INSTALLED_EVIDENCE.md` and the completion decision in
-    `docs/PHASE_7_EXIT_AUDIT.md`.
+    `docs/history/PHASE_7_NETWORK_INSTALLED_EVIDENCE.md` and the completion decision in
+    `docs/history/PHASE_7_EXIT_AUDIT.md`.
 
 ## First slice
 

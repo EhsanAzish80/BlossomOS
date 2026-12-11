@@ -1,7 +1,7 @@
 # Phase 8 inactive encrypted memory store
 
 Status: complete for the inactive encrypted store checkpoint; installed Linux
-evidence is tracked in `docs/PHASE_8_INSTALLED_EVIDENCE.md`.
+evidence is tracked in `docs/history/PHASE_8_INSTALLED_EVIDENCE.md`.
 
 ## Boundary
 

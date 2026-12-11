@@ -23,4 +23,4 @@ passed at signed commit `28e63b4`, compiling and executing the GNU/Linux path.
 
 The adapter checkpoint itself added no public request. The separately reviewed
 request route and shell projection are now complete and recorded in
-`docs/PHASE_7_NETWORK_ROUTING.md`.
+`docs/history/PHASE_7_NETWORK_ROUTING.md`.

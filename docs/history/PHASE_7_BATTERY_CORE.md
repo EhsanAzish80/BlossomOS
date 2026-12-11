@@ -1,7 +1,7 @@
 # Phase 7 battery context core
 
 Status: implemented as the first ADR-0022 checkpoint. The native adapter was
-added and independently evidenced in `docs/PHASE_7_BATTERY_UPOWER.md`. No
+added and independently evidenced in `docs/history/PHASE_7_BATTERY_UPOWER.md`. No
 production request route, shell projection, model context, or installed-runtime
 claim is included here.
 

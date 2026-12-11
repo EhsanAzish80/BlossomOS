@@ -357,7 +357,7 @@ and status becoming `unavailable`. Because the deliberately terminated service
 held its audit only in memory, the empty activity view does not establish
 durable audit recovery. These ARM observations alone do not establish
 accessibility, general hardware support, or the x86-64 installed gate; those
-separate Phase 6 results are recorded in `docs/PHASE_6_INSTALLED_EVIDENCE.md`.
+separate Phase 6 results are recorded in `docs/history/PHASE_6_INSTALLED_EVIDENCE.md`.
 
 ## Ordered gates
 

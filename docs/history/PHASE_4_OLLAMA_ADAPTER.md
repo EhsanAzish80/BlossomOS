@@ -67,6 +67,6 @@ provider identity proof.
 ## Next checkpoint
 
 The fixed-loopback llama.cpp development adapter is now implemented separately
-in `docs/PHASE_4_LLAMA_CPP_ADAPTER.md`. The next checkpoint is the provider
+in `docs/history/PHASE_4_LLAMA_CPP_ADAPTER.md`. The next checkpoint is the provider
 endpoint-identity and packaging boundary. Phase 4 remains active until every
 exit criterion in `ROADMAP.md` is satisfied.
