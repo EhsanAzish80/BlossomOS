@@ -12,6 +12,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Phase10ReleaseTests(unittest.TestCase):
+    def test_candidate_runs_only_manually_or_on_version_tags(self):
+        from scripts.ci.check_phase10 import candidate_trigger_problems
+        current=(ROOT/".github/workflows/phase10-beta-candidate.yml").read_text()
+        self.assertEqual(candidate_trigger_problems(current),[])
+        for changed in [
+            current.replace('tags:', 'branches:'),
+            current.replace('"v*"', 'main'),
+            current.replace('workflow_dispatch:', 'schedule:'),
+        ]:
+            self.assertTrue(candidate_trigger_problems(changed))
+
     def test_sbom_is_spdx_and_reproducible(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             first = Path(temporary) / "first.json"

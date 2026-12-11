@@ -17,6 +17,19 @@ def read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 
+def candidate_trigger_problems(candidate: str) -> list[str]:
+    trigger = candidate.split("permissions:", 1)[0]
+    problems = []
+    if "workflow_dispatch:" not in trigger:
+        problems.append("candidate workflow needs an explicit manual trigger")
+    if not re.search(r"(?m)^  push:\n    tags:\n      - [\"']?v\*[\"']?\s*$", trigger):
+        problems.append("candidate push trigger must be version tags only")
+    for forbidden in ("branches:", "branches-ignore:", "pull_request:", "schedule:"):
+        if forbidden in trigger:
+            problems.append("candidate workflow has an automatic branch/PR/schedule trigger")
+    return problems
+
+
 def main() -> int:
     problems: list[str] = []
     candidate = read(".github/workflows/phase10-beta-candidate.yml")
@@ -24,6 +37,8 @@ def main() -> int:
     limitations = read("docs/PHASE_10_LIMITATIONS.md")
     release_policy = read("docs/BRANCH_RELEASE_POLICY.md")
     security_policy = read("SECURITY.md")
+
+    problems.extend(candidate_trigger_problems(candidate))
 
     required_candidate = (
         "cmp ",
