@@ -731,6 +731,9 @@ impl ShellBusService {
             }
             DirectWorkspaceCreateParse::NoMatch => {}
         }
+        let Some(permit) = ChatPermit::acquire(&self.chat_busy) else {
+            return encode(&serde_json::json!({"status":"chat_busy"})).map_err(handler_error);
+        };
         if self.model_routing_enabled {
             let messages = request.messages().map_err(|_| denied())?;
             let mut context =
@@ -754,16 +757,17 @@ impl ShellBusService {
                     serde_json::to_vec(&serde_json::json!({"version":1,"prompt":request.prompt}))
                         .map_err(|_| failed())?;
             }
-            return self
-                .handler
-                .lock()
-                .map_err(|_| failed())?
-                .start_agent(peer, &input, now_ms())
-                .map_err(handler_error);
+            let handler = Arc::clone(&self.handler);
+            return zruntime::unblock(move || {
+                let _permit = permit;
+                handler
+                    .lock()
+                    .map_err(|_| failed())?
+                    .start_agent(peer, &input, now_ms())
+                    .map_err(handler_error)
+            })
+            .await;
         }
-        let Some(permit) = ChatPermit::acquire(&self.chat_busy) else {
-            return encode(&serde_json::json!({"status":"chat_busy"})).map_err(handler_error);
-        };
         let messages = request.messages().map_err(|_| denied())?;
         let provider = Arc::clone(&self.chat_provider);
         let result = zruntime::unblock(move || {
