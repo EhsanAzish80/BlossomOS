@@ -43,3 +43,13 @@ The root service needs `CAP_SETUID`/`CAP_SETGID` for libalpm's restricted `alpm`
 After commit, a separate native inventory query must equal the previous inventory plus exactly the approved additions, and `pacman -Qk` must report no missing package files. This is **package-set verification**, not a proof that vendor installation scripts changed no other host files. Signed package scripts and system hooks run with administrator authority. The root-owned hash-chained, fsynced audit is locally tamper-evident; root can rewrite it. A crash after execution begins can leave a partial installation and is reported indeterminate, never “nothing happened.” A killed native worker can leave the ordinary pacman lock requiring administrator diagnosis; production code never deletes that lock automatically.
 
 Local evidence on 2026-12-10: genuine wrong-password refusal (one prompt, zero package changes); configuration mutation after preview and correct password (one prompt, refused before execution); exact Calculator + libgee installation (one prompt); a separate tree installation (one fresh prompt); and completed-ID replay refusal. Eighteen coordinator tests cover ownership, binding, replay, expiry, lock, changed session, disconnect, audit failure, capacity/rate limits, cancellation and indeterminate results. These tests do not substitute for the remaining installed-package lock/expiry/missing-agent and UI disclosure gate. The real model is still disabled by default and not connected to this root service.
+
+## 11 December local Daily checkpoint
+
+ADR-0042 adds the deterministic Ask Blossom handoff. The remaining installed-package
+lock, expiry, missing-agent and UI disclosure checks passed in a disposable ARM64
+overlay, followed by opt-in Daily package deployment. This supersedes the earlier
+“not shipped in Daily” checkpoint above for that specific owner-requested setup;
+it does not enable the feature in default images or qualify a release. See
+`docs/REVIEWED_INSTALL_PACKAGE_GATE.md` for evidence and limits. Model-driven
+installation remains disabled; ordinary chat has no execution authority.
