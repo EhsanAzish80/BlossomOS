@@ -43,7 +43,9 @@ class GnomeIntegrationContractTests(unittest.TestCase):
         root = ROOT / 'system/gnome/launcher@blossomos.local'
         code = (root / 'extension.js').read_text()
         self.assertIn("Gio.DesktopAppInfo.new('org.blossomos.AskBlossom.desktop')", code)
-        self.assertNotIn('Gio.DBus', code)
+        self.assertIn("'org.blossomos.AskBlossom.Window'", code)
+        for forbidden in ['org.blossomos.Shell1', 'SubmitDecision1', 'StartAgentTurn1', 'AskBlossom1']:
+            self.assertNotIn(forbidden, code)
         self.assertNotIn('spawn', code)
         self.assertIn('Main.sessionMode.isLocked', code)
         self.assertIn('Main.sessionMode.isGreeter', code)

@@ -1,6 +1,6 @@
 pkgname=blossom-model-runtime
 pkgver=b10775
-pkgrel=2
+pkgrel=3
 pkgdesc='Blossom OS pinned local llama.cpp runtime and shared Qwen model'
 arch=('x86_64' 'aarch64')
 license=('MIT' 'Apache-2.0')
@@ -28,4 +28,8 @@ package() {
     --gateway-binary "$BLOSSOM_MODEL_GATEWAY" \
     --output "$package_root"
   cp -a "$package_root/." "$pkgdir/"
+  # Start the isolated text runtime with the desktop broker. This does not
+  # enable model-to-action routing or grant the provider any additional access.
+  install -Dm0644 "$repo_root/system/model-runtime/packaging/chat-runtime.conf" \
+    "$pkgdir/usr/lib/systemd/system/blossom-shell-broker@.service.d/chat-runtime.conf"
 }

@@ -97,21 +97,52 @@ impl PrivateGatewayClient {
         Ok(client)
     }
 
+    pub fn infer_text(
+        self,
+        request_id: &InferenceRequestId,
+        messages: &[ConversationMessage],
+        deadline_ms: u64,
+    ) -> Result<NormalizedCompletion, PrivateGatewayClientError> {
+        let result = self.infer_with_mode(
+            request_id,
+            messages,
+            &TurnIntentCatalogue::empty(),
+            InferenceOutputMode::Text,
+            deadline_ms,
+        )?;
+        match result {
+            NormalizedCompletion::Text { .. } => Ok(result),
+            _ => Err(PrivateGatewayClientError::Protocol),
+        }
+    }
+
     pub fn infer(
-        mut self,
+        self,
         request_id: &InferenceRequestId,
         messages: &[ConversationMessage],
         intents: &TurnIntentCatalogue,
         deadline_ms: u64,
     ) -> Result<NormalizedCompletion, PrivateGatewayClientError> {
-        let frame = encode_gateway_private_request(
+        self.infer_with_mode(
             request_id,
             messages,
             intents,
             InferenceOutputMode::BlossomTurn,
             deadline_ms,
         )
-        .map_err(|_| PrivateGatewayClientError::Protocol)?;
+    }
+
+    fn infer_with_mode(
+        mut self,
+        request_id: &InferenceRequestId,
+        messages: &[ConversationMessage],
+        intents: &TurnIntentCatalogue,
+        mode: InferenceOutputMode,
+        deadline_ms: u64,
+    ) -> Result<NormalizedCompletion, PrivateGatewayClientError> {
+        let frame =
+            encode_gateway_private_request(request_id, messages, intents, mode, deadline_ms)
+                .map_err(|_| PrivateGatewayClientError::Protocol)?;
         self.stream
             .write_all(&frame)
             .and_then(|_| self.stream.flush())

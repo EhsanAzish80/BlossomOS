@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QJsonArray>
 #include <QDBusPendingCall>
 #include <QDBusServiceWatcher>
 #include <QQmlEngine>
@@ -13,6 +14,7 @@ class BlossomBroker final : public QObject {
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString state READ state NOTIFY stateChanged FINAL)
+    Q_PROPERTY(QString chatReply READ chatReply NOTIFY chatReplyChanged FINAL)
     Q_PROPERTY(QVariantMap preview READ preview NOTIFY previewChanged FINAL)
     Q_PROPERTY(QVariantList activity READ activity NOTIFY activityChanged FINAL)
     Q_PROPERTY(QVariantMap battery READ battery NOTIFY batteryChanged FINAL)
@@ -49,6 +51,9 @@ public:
     [[nodiscard]] QString commandMessage() const;
 
     Q_INVOKABLE void requestSystemUname();
+    [[nodiscard]] QString chatReply() const { return m_chatReply; }
+    Q_INVOKABLE void askBlossom(const QString &prompt);
+    Q_INVOKABLE void clearChat();
     Q_INVOKABLE void requestAgentTurn(const QString &prompt);
     Q_INVOKABLE void queryCommandBar(const QString &query);
     Q_INVOKABLE void queryCommandSuggestions();
@@ -92,6 +97,7 @@ public:
 
 signals:
     void stateChanged();
+    void chatReplyChanged();
     void previewChanged();
     void activityChanged();
     void batteryChanged();
@@ -132,6 +138,9 @@ private:
     void setCommandState(const QString &state, const QString &message = QString());
     void watchCommandRows(const QDBusPendingCall &call, quint64 commandGeneration);
 
+    QString m_chatReply;
+    QJsonArray m_chatHistory;
+    quint64 m_chatEpoch = 0;
     QString m_state = QStringLiteral("idle");
     QVariantMap m_preview;
     QVariantList m_activity;

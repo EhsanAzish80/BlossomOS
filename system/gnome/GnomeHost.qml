@@ -18,7 +18,7 @@ ApplicationWindow {
     readonly property bool working: BlossomBroker.state === "requesting"
     readonly property string message: {
         switch (BlossomBroker.state) {
-        case "requesting": return "Preparing your request…"
+        case "requesting": return "Thinking…"
         case "verified": return "Your file is ready in Workspace."
         case "denied": case "cancelled": return "Cancelled. Nothing was changed."
         case "expired": return "The request expired. Nothing was changed."
@@ -31,7 +31,7 @@ ApplicationWindow {
     }
     function submit() {
         if (prompt.text.trim().length > 0 && prompt.text.length <= 4096 && !working && !pending)
-            BlossomBroker.requestAgentTurn(prompt.text)
+            BlossomBroker.askBlossom(prompt.text)
     }
     property bool hiddenForApproval: false
     property bool hadFocus: false
@@ -48,6 +48,7 @@ ApplicationWindow {
         if (pending) return
         focusDismiss.stop()
         prompt.clear()
+        BlossomBroker.clearChat()
         hide()
     }
     onClosing: close => {
@@ -70,7 +71,7 @@ ApplicationWindow {
     Connections {
         target: BlossomBroker
         function onStateChanged() {
-            if (BlossomBroker.state === "verified") prompt.clear()
+            if (["verified", "chat_complete"].includes(BlossomBroker.state)) prompt.clear()
             if (BlossomBroker.state === "waiting") {
                 focusDismiss.stop()
                 host.show()
@@ -119,18 +120,55 @@ ApplicationWindow {
                     readOnly: host.pending
                     maximumLength: 4096
                     Accessible.name: "Ask Blossom request"
-                    Accessible.description: "Create a file: type create notes.txt containing Hello, then press Enter to review."
+                    Accessible.description: "Ask a question, or type create notes.txt containing Hello to review a file change."
                     onAccepted: host.submit()
                 }
                 Button {
-                    text: host.working ? "Preparing…" : "Review"
+                    text: host.working ? "Thinking…" : "Ask"
                     visible: prompt.text.length > 0 && !host.pending
                     enabled: prompt.text.trim().length > 0 && !host.working && !host.pending
                     onClicked: host.submit()
-                    Accessible.description: "Review the proposed file before granting permission."
+                    Accessible.description: "Send your question. File changes still require approval."
                     contentItem: Label { text: parent.text; color: parent.enabled ? Petal.Theme.blossomForeground : Petal.Theme.textSecondary; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     background: Rectangle { implicitWidth: 88; implicitHeight: 38; radius: 19; color: parent.enabled ? Petal.Theme.blossom : Petal.Theme.raised }
                 }
+            }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: replyLayout.implicitHeight + 24
+            radius: 14
+            color: Petal.Theme.surface
+            visible: BlossomBroker.chatReply.length > 0 && !host.pending
+            ColumnLayout {
+            id: replyLayout
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+            spacing: 8
+            Label { text: "Local model · text only"; color: Petal.Theme.textSecondary; font.pixelSize: 12 }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(320, answer.implicitHeight + 24)
+                clip: true
+                TextArea {
+                    id: answer
+                    text: BlossomBroker.chatReply
+                    textFormat: TextEdit.PlainText
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.Wrap
+                    color: Petal.Theme.text
+                    font.pixelSize: 16
+                    padding: 12
+                    background: Rectangle { color: Petal.Theme.surface; radius: 14 }
+                    Accessible.name: "Blossom text reply"
+                }
+            }
+            Button {
+                text: "Clear chat"
+                onClicked: BlossomBroker.clearChat()
+                contentItem: Label { text: parent.text; color: Petal.Theme.text; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                background: Rectangle { implicitWidth: 100; implicitHeight: 34; radius: 17; color: Petal.Theme.raised; border.color: Petal.Theme.lineStrong }
+            }
             }
         }
         GnomeApprovalCard {

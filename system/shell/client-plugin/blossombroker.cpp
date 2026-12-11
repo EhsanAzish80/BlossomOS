@@ -778,6 +778,70 @@ void BlossomBroker::requestSystemUname() {
     });
 }
 
+void BlossomBroker::clearChat() {
+    ++m_chatEpoch;
+    m_chatHistory = {};
+    if (!m_chatReply.isEmpty()) { m_chatReply.clear(); emit chatReplyChanged(); }
+}
+
+void BlossomBroker::askBlossom(const QString &prompt) {
+    if (m_state == QStringLiteral("requesting") || m_state == QStringLiteral("waiting") ||
+        m_state == QStringLiteral("submitting") || m_state == QStringLiteral("cancelling")) return;
+    if (prompt.toUtf8().isEmpty() || prompt.toUtf8().size() > MaxAgentPromptBytes || prompt.contains(QChar::Null)) {
+        failClosed(QStringLiteral("Enter a request of at most 4096 UTF-8 bytes.")); return;
+    }
+    const quint64 generation = m_serviceGeneration;
+    const quint64 epoch = m_chatEpoch;
+    const QJsonObject request{{QStringLiteral("version"), ProtocolVersion},
+        {QStringLiteral("prompt"), prompt}, {QStringLiteral("history"), m_chatHistory}};
+    const QByteArray bytes = QJsonDocument(request).toJson(QJsonDocument::Compact);
+    if (bytes.size() > 32768) { clearChat(); failClosed(QStringLiteral("Chat context is full. Please send your question again.")); return; }
+    m_chatReply.clear(); emit chatReplyChanged();
+    clearFailureReason();
+    auto interface = fixedInterface();
+    interface.setTimeout(45000);
+    auto *watcher = new QDBusPendingCallWatcher(interface.asyncCall(QStringLiteral("AskBlossom1"), bytes), this);
+    setState(QStringLiteral("requesting"));
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, generation, epoch, prompt] {
+        const QDBusPendingReply<QByteArray> reply = *watcher;
+        watcher->deleteLater();
+        if (generation != m_serviceGeneration) { failClosed(); return; }
+        if (reply.isError()) {
+            failClosed(reply.error().type() == QDBusError::InvalidArgs
+                ? QStringLiteral("The request or file name is invalid. Nothing was changed.")
+                : QStringLiteral("Blossom is unavailable. Nothing was changed.")); return;
+        }
+        QJsonParseError error;
+        const QJsonDocument doc = QJsonDocument::fromJson(reply.value(), &error);
+        if (reply.value().size() > 32768 || error.error != QJsonParseError::NoError || !doc.isObject()) { failClosed(); return; }
+        const QJsonObject result = doc.object();
+        const QString status = result.value(QStringLiteral("status")).toString();
+        if (status.startsWith(QStringLiteral("chat_"))) {
+            if (epoch != m_chatEpoch) { setState(QStringLiteral("idle")); return; }
+            if (status == QStringLiteral("chat_reply") && result.size() == 2 && result.value(QStringLiteral("content")).isString()) {
+                const QString content = result.value(QStringLiteral("content")).toString();
+                if (content.trimmed().isEmpty() || content.toUtf8().size() > 8192 || content.contains(QChar::Null)) { failClosed(); return; }
+                m_chatReply = content;
+                m_chatHistory.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), prompt}});
+                m_chatHistory.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("assistant")}, {QStringLiteral("content"), content}});
+                while (m_chatHistory.size() > 4) m_chatHistory.removeFirst();
+                int total = 0;
+                for (const auto &message : m_chatHistory) total += message.toObject().value(QStringLiteral("content")).toString().toUtf8().size();
+                while (total > 8192 && m_chatHistory.size() >= 2) {
+                    for (int i = 0; i < 2; ++i) { total -= m_chatHistory.first().toObject().value(QStringLiteral("content")).toString().toUtf8().size(); m_chatHistory.removeFirst(); }
+                }
+                emit chatReplyChanged(); setState(QStringLiteral("chat_complete")); return;
+            }
+            if (result.size() != 1) { failClosed(); return; }
+            if (status == QStringLiteral("chat_busy")) { failClosed(QStringLiteral("Blossom is answering another question. Please try again.")); return; }
+            if (status == QStringLiteral("chat_unavailable")) { failClosed(QStringLiteral("Local chat is unavailable. The local model must be running. Nothing was changed.")); return; }
+            failClosed(QStringLiteral("Blossom could not answer that question. Nothing was changed.")); return;
+        }
+        clearChat();
+        handleOutcome(reply.value());
+    });
+}
+
 void BlossomBroker::requestAgentTurn(const QString &prompt) {
     if (m_state == QStringLiteral("requesting") || m_state == QStringLiteral("waiting") ||
         m_state == QStringLiteral("submitting") || m_state == QStringLiteral("cancelling")) {
@@ -1031,6 +1095,7 @@ void BlossomBroker::handleOutcome(const QByteArray &bytes) {
 }
 
 void BlossomBroker::failClosed(const QString &reason) {
+    clearChat();
     m_expiryTimer.stop();
     m_preview.clear();
     emit previewChanged();

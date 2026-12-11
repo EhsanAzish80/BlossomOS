@@ -69,3 +69,11 @@ has built/tested the Rust boundary and assembled/inspected both package roots.
 These recipes are not a package repository, installer, updater, model manager,
 ArchISO, supported release, or general provider loader. Default builds still
 open no private inference listener.
+
+## Local conversational use
+
+The runtime package now installs `chat-runtime.conf` on the desktop broker.
+It starts the isolated llama.cpp provider and gateway when the broker starts.
+This dependency does not enable `BLOSSOM_MODEL_ROUTING`: ordinary chat uses Text
+mode with no intents; exact create requests keep their existing approval path.
+The units themselves remain non-enableable and retain their isolation settings.

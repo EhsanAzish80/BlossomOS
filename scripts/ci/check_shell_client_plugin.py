@@ -22,6 +22,7 @@ def main() -> None:
         '"/org/blossomos/Shell1"',
         '"StartSystemUname1"',
         '"StartAgentTurn1"',
+        '"AskBlossom1"',
         '"QueryCommandBar1"',
         '"QueryApplications1"',
         '"ActivateApplication1"',
@@ -55,7 +56,7 @@ def main() -> None:
     ]:
         require(forbidden not in text, f"forbidden client authority: {forbidden}")
     header = (PLUGIN / "blossombroker.h").read_text()
-    require(header.count("Q_INVOKABLE") == 36, "client invokable surface drift")
+    require(header.count("Q_INVOKABLE") == 38, "client invokable surface drift")
     require("Q_INVOKABLE void lockScreen();" in header and
             'launchDesktop(QStringLiteral("lock"))' in text,
             "lock request must use the fixed desktop-launcher bridge")
@@ -89,7 +90,7 @@ def main() -> None:
             "native client must watch for loss of the fixed service owner")
     require("QDBusServiceWatcher::serviceUnregistered" in client,
             "service owner loss must trigger a fail-closed client transition")
-    require("++m_serviceGeneration" in client and client.count("generation != m_serviceGeneration") == 7,
+    require("++m_serviceGeneration" in client and client.count("generation != m_serviceGeneration") == 8,
             "all asynchronous replies must fail closed after service owner loss")
     require("MaxAgentPromptBytes" in client and "prompt.toUtf8()" in client and
             "prompt.contains(QChar::Null)" in client,
