@@ -801,7 +801,7 @@ void BlossomBroker::askBlossom(const QString &prompt) {
     m_chatReply.clear(); emit chatReplyChanged();
     clearFailureReason();
     auto interface = fixedInterface();
-    interface.setTimeout(45000);
+    interface.setTimeout(125000);
     auto *watcher = new QDBusPendingCallWatcher(interface.asyncCall(QStringLiteral("AskBlossom1"), bytes), this);
     setState(QStringLiteral("requesting"));
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, generation, epoch, prompt] {

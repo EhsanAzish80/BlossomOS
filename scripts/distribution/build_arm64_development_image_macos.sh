@@ -111,14 +111,17 @@ rootfs="$output/cache/$rootfs_name"
 fetch_exact "$rootfs_url" "$rootfs_sha256" "$rootfs"
 
 runtime_record="$repo/system/model-runtime/registry/llama-cpp-b10775-aarch64.runtime.json"
-model_record="$repo/system/model-runtime/registry/qwen2.5-0.5b-instruct-q4_k_m.model.json"
+model_record="$repo/system/model-runtime/registry/qwen3-4b-instruct-2507-q4_k_m.model.json"
 runtime_archive="$output/cache/$(registry_value "$runtime_record" archive)"
-model_file="$output/cache/$(registry_value "$model_record" file)"
-model_license="$output/cache/qwen2.5-0.5b-instruct.LICENSE"
+model_file="${BLOSSOM_LLAMA_MODEL:-$output/cache/$(registry_value "$model_record" file)}"
+model_license="$output/cache/qwen3-4b-instruct-2507.LICENSE"
 fetch_exact "$(registry_value "$runtime_record" url)" \
   "$(registry_value "$runtime_record" sha256)" "$runtime_archive"
-fetch_exact "$(registry_value "$model_record" url)" \
-  "$(registry_value "$model_record" sha256)" "$model_file"
+# This artifact is built from official safetensors, never fetched as a third-party GGUF.
+if [[ ! -f $model_file ]] || [[ $(shasum -a 256 "$model_file" | awk '{print $1}') != "$(registry_value "$model_record" sha256)" ]]; then
+  echo "error: set BLOSSOM_LLAMA_MODEL to the self-built GGUF matching $model_record; reproduce its recorded build commands" >&2
+  exit 1
+fi
 fetch_exact "$(registry_value "$model_record" license url)" \
   "$(registry_value "$model_record" license sha256)" "$model_license"
 

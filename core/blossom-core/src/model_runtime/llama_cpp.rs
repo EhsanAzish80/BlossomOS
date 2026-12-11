@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 pub const LLAMA_CPP_ENDPOINT: &str = "127.0.0.1:8080";
 const LLAMA_CPP_PATH: &str = "/v1/chat/completions";
 const MAX_GENERATED_TOKENS: u32 = 512;
+const MAX_CHAT_GENERATED_TOKENS: u32 = 1024;
 const MAX_SSE_EVENT_BYTES: usize = 192 * 1024;
 const MAX_STREAM_EVENTS: u64 = 4_096;
 const MAX_STREAM_ID_BYTES: usize = 128;
@@ -410,7 +411,10 @@ fn encode_request(request: &InferenceRequest) -> Result<Vec<u8>, LlamaCppAdapter
         stream_options: StreamOptions {
             include_usage: true,
         },
-        max_tokens: MAX_GENERATED_TOKENS,
+        max_tokens: match request.output_mode() {
+            InferenceOutputMode::BlossomTurn => MAX_GENERATED_TOKENS,
+            InferenceOutputMode::Text => MAX_CHAT_GENERATED_TOKENS,
+        },
         temperature: 0,
         seed: 0,
         reasoning_effort: "none",
@@ -916,6 +920,25 @@ mod tests {
         )
         .as_bytes()
         .to_vec()
+    }
+
+    #[test]
+    fn plain_text_budget_is_1024_without_tools() {
+        let request = InferenceRequest::synthetic(
+            InferenceRequestId::parse("text-budget".into()).unwrap(),
+            ModelProviderKind::LlamaCpp,
+            ModelProfile::parse("fixture-model:1".into()).unwrap(),
+            vec![ConversationMessage::new(ConversationRole::User, "hello".into()).unwrap()],
+            TurnIntentCatalogue::empty(),
+            InferenceOutputMode::Text,
+            120_000,
+        )
+        .unwrap();
+        let outbound: serde_json::Value =
+            serde_json::from_slice(&encode_request(&request).unwrap()).unwrap();
+        assert_eq!(outbound["max_tokens"], 1024);
+        assert!(outbound["tools"].as_array().unwrap().is_empty());
+        assert!(outbound.get("tool_choice").is_none());
     }
 
     #[test]

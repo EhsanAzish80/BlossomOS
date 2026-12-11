@@ -5,7 +5,7 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::time::Duration;
 
 const MAX_REQUEST_BYTES: usize = 128 * 1024;
-const MODEL: &str = "qwen2.5-0.5b-instruct:q4_k_m";
+const MODEL: &str = "qwen3-4b-instruct-2507:q4_k_m";
 const OLLAMA_MODEL: &str = "qwen2.5:0.5b-instruct-q4_K_M";
 
 fn read_request(stream: &mut TcpStream) -> Result<(), String> {

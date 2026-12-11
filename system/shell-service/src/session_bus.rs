@@ -1257,7 +1257,7 @@ fn infer_installed_chat(messages: &[ConversationMessage]) -> Result<String, Chat
     let id = InferenceRequestId::parse(id).map_err(|_| ChatError::Failed)?;
     let client = installed_gateway_client().map_err(|_| ChatError::Unavailable)?;
     let completion = client
-        .infer_text(&id, messages, 30_000)
+        .infer_text(&id, messages, 120_000)
         .map_err(|e| match e {
             PrivateGatewayClientError::ConnectionUnavailable
             | PrivateGatewayClientError::UnexpectedGatewayIdentity => ChatError::Unavailable,
