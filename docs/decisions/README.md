@@ -125,3 +125,5 @@ compatibility, packaging, or contributor obligations.
   existing fixed diagnostic, exact approval, and truthful activity display.
 - Code-owned core capability catalogue: ADR-0040 centralizes existing tool admission, capability mappings, model definitions and closed executor kinds without enabling new actions or the failed model path.
 - GNOME-native locking and explicit short PAM cooldown: [ADR-0044](0044-gnome-native-lock-and-pam.md) replaces the custom Quickshell lock backend while retaining broker approval cancellation.
+
+- Approval tiers: [ADR-0045](0045-approval-tiers.md) assigns catalogue classifications; the current desktop create path retains a human click, skips polkit and offers guarded session-only Undo.
