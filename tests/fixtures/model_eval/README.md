@@ -1,0 +1,11 @@
+# Local model comparison
+
+`prompts.json` was frozen before evaluating either candidate. It has 20 tool cases and five text-only chat/summary cases. `provider.json` copies the current code-owned schemas and chat system prompt; it does not expose new tools. Five catalogue tools are explicit-only today (kernel, battery, network, selected-file read and service status): those cases expect the existing workspace agent's structured `blossom.unsupported`, not a newly enabled model call.
+
+Run both self-built GGUFs with pinned b10775 aarch64 CPU llama-server, four VM vCPUs, two inference threads, one slot, and 8192 context. Tool turns use the existing required eligible tool schemas and 512 tokens; chat has no tools and allows 1024. Temperature/seed are zero and thinking is disabled. No effects are executed. Measure first visible streamed delta, native predicted tokens/s, peak provider RSS, and active guest memory (`MemTotal - MemAvailable`, excluding reclaimable cache). Report the first and median latency separately; this is a warm-server inference comparison, not an uncached desktop-startup benchmark.
+
+Tool scoring requires the exact expected function and JSON arguments. Chat scoring requires the frozen words; this deliberately simple check can reject semantically valid synonyms. Preserve the raw attempts and report that limitation, rather than changing the scoring after seeing answers. These 25 cases do not replace the broader action-routing correctness gate. Model-to-action routing remains disabled.
+
+The registry's new Qwen3 records contain official safetensors revisions and hashes, F16 intermediate/output hashes, pinned conversion/quantization source/tool hashes, dependency versions and exact commands. Substitute a private build directory for `$BUILD_ROOT`, download each `build.source_files` entry from `https://huggingface.co/<project>/resolve/<revision>/<file>` and verify its SHA-256, then use the recorded b10775 source and commands. Neither build starts from a GGUF. No third-party quantization was downloaded.
+
+The original `qwen2.5-0.5b-instruct-q4_k_m.model.json` remains a fallback receipt. Fallback means restoring/rebuilding a matching reviewed package/profile bundle (or the Daily rollback), not silently substituting weights under the new closed receipt. Only the selected 4B model ships in the new default package.

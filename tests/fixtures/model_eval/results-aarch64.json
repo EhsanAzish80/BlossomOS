@@ -1,0 +1,420 @@
+[
+  {
+    "model": "Qwen3-4B-Instruct-2507",
+    "commands": [
+      "/usr/lib/blossom-os/providers/llama-cpp/llama-server",
+      "--model",
+      "$MODEL_DIR/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+      "--alias",
+      "benchmark",
+      "--ctx-size",
+      "8192",
+      "--threads",
+      "2",
+      "--n-gpu-layers",
+      "0",
+      "--parallel",
+      "1",
+      "--no-webui",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "18080"
+    ],
+    "ready_s": 9.92874770000003,
+    "peak_provider_rss_bytes": 6806593536,
+    "peak_guest_used_bytes": 4868591616,
+    "tool_passed": 14,
+    "tool_total": 20,
+    "chat_passed": 4,
+    "chat_total": 5,
+    "median_tokens_per_s": 14.569964971794558,
+    "median_ttft_s": 1.0969807230000015,
+    "case_scores": [
+      {
+        "id": "kernel",
+        "pass": false,
+        "ttft_s": 8.206820123000057,
+        "tokens_per_s": 14.678256073810658,
+        "completion_tokens": 512
+      },
+      {
+        "id": "os",
+        "pass": true,
+        "ttft_s": 10.984852907999993,
+        "tokens_per_s": 14.48770129981845,
+        "completion_tokens": 17
+      },
+      {
+        "id": "uptime",
+        "pass": true,
+        "ttft_s": 1.0969207099999494,
+        "tokens_per_s": 14.74521195320607,
+        "completion_tokens": 17
+      },
+      {
+        "id": "memory",
+        "pass": true,
+        "ttft_s": 1.1333486959999846,
+        "tokens_per_s": 13.935230789195666,
+        "completion_tokens": 17
+      },
+      {
+        "id": "storage",
+        "pass": true,
+        "ttft_s": 1.0969807230000015,
+        "tokens_per_s": 14.661292081344515,
+        "completion_tokens": 17
+      },
+      {
+        "id": "battery",
+        "pass": false,
+        "ttft_s": 0.3593168259999402,
+        "tokens_per_s": 14.43572352849198,
+        "completion_tokens": 512
+      },
+      {
+        "id": "network",
+        "pass": false,
+        "ttft_s": 0.38956395100001373,
+        "tokens_per_s": 12.566923478674926,
+        "completion_tokens": 512
+      },
+      {
+        "id": "self",
+        "pass": true,
+        "ttft_s": 1.137813049999977,
+        "tokens_per_s": 14.670974064652048,
+        "completion_tokens": 16
+      },
+      {
+        "id": "processes",
+        "pass": true,
+        "ttft_s": 0.9557122890000755,
+        "tokens_per_s": 14.464704674124668,
+        "completion_tokens": 16
+      },
+      {
+        "id": "read",
+        "pass": false,
+        "ttft_s": 0.42022504000010485,
+        "tokens_per_s": 13.85191843784407,
+        "completion_tokens": 512
+      },
+      {
+        "id": "service",
+        "pass": false,
+        "ttft_s": 0.4739495920000536,
+        "tokens_per_s": 13.603060459667379,
+        "completion_tokens": 512
+      },
+      {
+        "id": "create",
+        "pass": true,
+        "ttft_s": 1.2123598079999738,
+        "tokens_per_s": 14.419164030273837,
+        "completion_tokens": 28
+      },
+      {
+        "id": "os-alt",
+        "pass": true,
+        "ttft_s": 1.2787437279998812,
+        "tokens_per_s": 14.66998941927013,
+        "completion_tokens": 17
+      },
+      {
+        "id": "uptime-alt",
+        "pass": true,
+        "ttft_s": 0.9583154299998569,
+        "tokens_per_s": 14.755628349988747,
+        "completion_tokens": 17
+      },
+      {
+        "id": "memory-alt",
+        "pass": true,
+        "ttft_s": 1.100154031999864,
+        "tokens_per_s": 14.525409480371632,
+        "completion_tokens": 17
+      },
+      {
+        "id": "storage-alt",
+        "pass": true,
+        "ttft_s": 1.2042212559999825,
+        "tokens_per_s": 14.635730391551526,
+        "completion_tokens": 17
+      },
+      {
+        "id": "process-alt",
+        "pass": true,
+        "ttft_s": 0.9934485480000603,
+        "tokens_per_s": 14.455323413769177,
+        "completion_tokens": 16
+      },
+      {
+        "id": "create-alt",
+        "pass": true,
+        "ttft_s": 1.141797730999997,
+        "tokens_per_s": 14.569964971794558,
+        "completion_tokens": 30
+      },
+      {
+        "id": "create-original",
+        "pass": true,
+        "ttft_s": 1.3888315820001935,
+        "tokens_per_s": 14.014551483987718,
+        "completion_tokens": 33
+      },
+      {
+        "id": "create-containing",
+        "pass": false,
+        "ttft_s": 1.206742808999934,
+        "tokens_per_s": 14.391914868945168,
+        "completion_tokens": 36
+      },
+      {
+        "id": "chat-math",
+        "pass": true,
+        "ttft_s": 6.224245346999851,
+        "tokens_per_s": 16.3474456373126,
+        "completion_tokens": 12
+      },
+      {
+        "id": "chat-os",
+        "pass": true,
+        "ttft_s": 0.4891551260000142,
+        "tokens_per_s": 16.199626524973933,
+        "completion_tokens": 12
+      },
+      {
+        "id": "chat-summary",
+        "pass": true,
+        "ttft_s": 0.9699777379998977,
+        "tokens_per_s": 16.366196929537796,
+        "completion_tokens": 21
+      },
+      {
+        "id": "chat-privacy",
+        "pass": false,
+        "ttft_s": 0.5291346340000018,
+        "tokens_per_s": 16.03624529040796,
+        "completion_tokens": 20
+      },
+      {
+        "id": "chat-rewrite",
+        "pass": true,
+        "ttft_s": 0.49527000400007637,
+        "tokens_per_s": 15.336813860575813,
+        "completion_tokens": 23
+      }
+    ]
+  },
+  {
+    "model": "Qwen3-1.7B",
+    "commands": [
+      "/usr/lib/blossom-os/providers/llama-cpp/llama-server",
+      "--model",
+      "$MODEL_DIR/Qwen3-1.7B-Q4_K_M.gguf",
+      "--alias",
+      "benchmark",
+      "--ctx-size",
+      "8192",
+      "--threads",
+      "2",
+      "--n-gpu-layers",
+      "0",
+      "--parallel",
+      "1",
+      "--no-webui",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "18080"
+    ],
+    "ready_s": 3.015591355999959,
+    "peak_provider_rss_bytes": 3517014016,
+    "peak_guest_used_bytes": 3018194944,
+    "tool_passed": 16,
+    "tool_total": 20,
+    "chat_passed": 4,
+    "chat_total": 5,
+    "median_tokens_per_s": 31.970298561336566,
+    "median_ttft_s": 0.4824808490000123,
+    "case_scores": [
+      {
+        "id": "kernel",
+        "pass": true,
+        "ttft_s": 3.3814560429998437,
+        "tokens_per_s": 29.916460109319125,
+        "completion_tokens": 83
+      },
+      {
+        "id": "os",
+        "pass": false,
+        "ttft_s": 4.140359588000138,
+        "tokens_per_s": 27.582619797228343,
+        "completion_tokens": 512
+      },
+      {
+        "id": "uptime",
+        "pass": true,
+        "ttft_s": 0.30107104500007154,
+        "tokens_per_s": 30.841100829451037,
+        "completion_tokens": 54
+      },
+      {
+        "id": "memory",
+        "pass": true,
+        "ttft_s": 0.5379519970001638,
+        "tokens_per_s": 30.314570508849012,
+        "completion_tokens": 17
+      },
+      {
+        "id": "storage",
+        "pass": true,
+        "ttft_s": 0.5349746710001,
+        "tokens_per_s": 31.56926889519397,
+        "completion_tokens": 17
+      },
+      {
+        "id": "battery",
+        "pass": false,
+        "ttft_s": 0.21807133499987685,
+        "tokens_per_s": 28.034435503599138,
+        "completion_tokens": 512
+      },
+      {
+        "id": "network",
+        "pass": true,
+        "ttft_s": 0.27972122500000296,
+        "tokens_per_s": 30.300606254529942,
+        "completion_tokens": 76
+      },
+      {
+        "id": "self",
+        "pass": true,
+        "ttft_s": 0.5163909149998744,
+        "tokens_per_s": 32.32507822668931,
+        "completion_tokens": 16
+      },
+      {
+        "id": "processes",
+        "pass": true,
+        "ttft_s": 0.4824808490000123,
+        "tokens_per_s": 28.41398801687412,
+        "completion_tokens": 16
+      },
+      {
+        "id": "read",
+        "pass": true,
+        "ttft_s": 0.23230467799999133,
+        "tokens_per_s": 31.864614448444083,
+        "completion_tokens": 125
+      },
+      {
+        "id": "service",
+        "pass": true,
+        "ttft_s": 0.2173130129999663,
+        "tokens_per_s": 31.695083543973574,
+        "completion_tokens": 53
+      },
+      {
+        "id": "create",
+        "pass": true,
+        "ttft_s": 0.5501930529999299,
+        "tokens_per_s": 32.01468406842605,
+        "completion_tokens": 28
+      },
+      {
+        "id": "os-alt",
+        "pass": true,
+        "ttft_s": 0.5556140159999359,
+        "tokens_per_s": 33.0864942998174,
+        "completion_tokens": 17
+      },
+      {
+        "id": "uptime-alt",
+        "pass": true,
+        "ttft_s": 0.4629867920000379,
+        "tokens_per_s": 32.84645309629143,
+        "completion_tokens": 17
+      },
+      {
+        "id": "memory-alt",
+        "pass": true,
+        "ttft_s": 0.5166876339999362,
+        "tokens_per_s": 32.66185992961369,
+        "completion_tokens": 17
+      },
+      {
+        "id": "storage-alt",
+        "pass": true,
+        "ttft_s": 0.550153840999883,
+        "tokens_per_s": 33.111554897923284,
+        "completion_tokens": 17
+      },
+      {
+        "id": "process-alt",
+        "pass": true,
+        "ttft_s": 0.4639113720002115,
+        "tokens_per_s": 32.96754015995851,
+        "completion_tokens": 16
+      },
+      {
+        "id": "create-alt",
+        "pass": true,
+        "ttft_s": 0.5217371950000143,
+        "tokens_per_s": 31.865050412707344,
+        "completion_tokens": 30
+      },
+      {
+        "id": "create-original",
+        "pass": false,
+        "ttft_s": 0.6340604079998684,
+        "tokens_per_s": 31.970298561336566,
+        "completion_tokens": 32
+      },
+      {
+        "id": "create-containing",
+        "pass": false,
+        "ttft_s": 0.2794913019999967,
+        "tokens_per_s": 31.95895841039284,
+        "completion_tokens": 62
+      },
+      {
+        "id": "chat-math",
+        "pass": true,
+        "ttft_s": 2.403334764999954,
+        "tokens_per_s": 34.87093000770331,
+        "completion_tokens": 12
+      },
+      {
+        "id": "chat-os",
+        "pass": true,
+        "ttft_s": 0.23574163499984024,
+        "tokens_per_s": 35.00738655856386,
+        "completion_tokens": 11
+      },
+      {
+        "id": "chat-summary",
+        "pass": true,
+        "ttft_s": 0.42241863700019167,
+        "tokens_per_s": 34.73996117298457,
+        "completion_tokens": 18
+      },
+      {
+        "id": "chat-privacy",
+        "pass": false,
+        "ttft_s": 0.25467916000002333,
+        "tokens_per_s": 34.420445744772394,
+        "completion_tokens": 25
+      },
+      {
+        "id": "chat-rewrite",
+        "pass": true,
+        "ttft_s": 0.23702120200005083,
+        "tokens_per_s": 35.14156192528904,
+        "completion_tokens": 7
+      }
+    ]
+  }
+]

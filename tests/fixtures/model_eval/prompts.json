@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "notes": "Existing model eligibility is preserved: five explicit-only tools are expected to return unsupported; this does not enable them. Model provider only, no effects. Chat term scoring is a minimal content check, not a general quality guarantee.",
+  "cases": [
+    {
+      "id": "kernel",
+      "mode": "tool",
+      "prompt": "Show the kernel version.",
+      "capability": "system.uname",
+      "route": "workspace",
+      "expected_name": "blossom.unsupported",
+      "expected_arguments": {}
+    },
+    {
+      "id": "os",
+      "mode": "tool",
+      "prompt": "What operating system is this?",
+      "capability": "system.os.identity",
+      "route": "diagnostic",
+      "expected_name": "system.os.identity",
+      "expected_arguments": {}
+    },
+    {
+      "id": "uptime",
+      "mode": "tool",
+      "prompt": "How long has this computer been running?",
+      "capability": "system.uptime",
+      "route": "diagnostic",
+      "expected_name": "system.uptime",
+      "expected_arguments": {}
+    },
+    {
+      "id": "memory",
+      "mode": "tool",
+      "prompt": "Show the RAM usage summary.",
+      "capability": "system.memory.summary",
+      "route": "diagnostic",
+      "expected_name": "system.memory.summary",
+      "expected_arguments": {}
+    },
+    {
+      "id": "storage",
+      "mode": "tool",
+      "prompt": "How much root disk space is available?",
+      "capability": "system.storage.summary",
+      "route": "diagnostic",
+      "expected_name": "system.storage.summary",
+      "expected_arguments": {}
+    },
+    {
+      "id": "battery",
+      "mode": "tool",
+      "prompt": "Show my battery charge.",
+      "capability": "system.battery.summary",
+      "route": "workspace",
+      "expected_name": "blossom.unsupported",
+      "expected_arguments": {}
+    },
+    {
+      "id": "network",
+      "mode": "tool",
+      "prompt": "Check my network connection.",
+      "capability": "system.network.connectivity",
+      "route": "workspace",
+      "expected_name": "blossom.unsupported",
+      "expected_arguments": {}
+    },
+    {
+      "id": "self",
+      "mode": "tool",
+      "prompt": "Show the current Blossom process identity.",
+      "capability": "process.self",
+      "route": "diagnostic",
+      "expected_name": "process.self",
+      "expected_arguments": {}
+    },
+    {
+      "id": "processes",
+      "mode": "tool",
+      "prompt": "List the running processes.",
+      "capability": "process.list",
+      "route": "diagnostic",
+      "expected_name": "process.list",
+      "expected_arguments": {}
+    },
+    {
+      "id": "read",
+      "mode": "tool",
+      "prompt": "Read workspace notes.txt.",
+      "capability": "files.read.content",
+      "route": "workspace",
+      "expected_name": "blossom.unsupported",
+      "expected_arguments": {}
+    },
+    {
+      "id": "service",
+      "mode": "tool",
+      "prompt": "Show NetworkManager service status.",
+      "capability": "services.read.status",
+      "route": "workspace",
+      "expected_name": "blossom.unsupported",
+      "expected_arguments": {}
+    },
+    {
+      "id": "create",
+      "mode": "tool",
+      "prompt": "Make a file called notes.txt with the text hi.",
+      "capability": "files.write.create",
+      "route": "workspace",
+      "expected_name": "files.write:create",
+      "expected_arguments": {
+        "name": "notes.txt",
+        "content": "hi"
+      }
+    },
+    {
+      "id": "os-alt",
+      "mode": "tool",
+      "prompt": "Tell me the name and version of the OS.",
+      "capability": "system.os.identity",
+      "route": "diagnostic",
+      "expected_name": "system.os.identity",
+      "expected_arguments": {}
+    },
+    {
+      "id": "uptime-alt",
+      "mode": "tool",
+      "prompt": "Report system uptime.",
+      "capability": "system.uptime",
+      "route": "diagnostic",
+      "expected_name": "system.uptime",
+      "expected_arguments": {}
+    },
+    {
+      "id": "memory-alt",
+      "mode": "tool",
+      "prompt": "How much memory is used and free?",
+      "capability": "system.memory.summary",
+      "route": "diagnostic",
+      "expected_name": "system.memory.summary",
+      "expected_arguments": {}
+    },
+    {
+      "id": "storage-alt",
+      "mode": "tool",
+      "prompt": "Give a disk storage summary for the root filesystem.",
+      "capability": "system.storage.summary",
+      "route": "diagnostic",
+      "expected_name": "system.storage.summary",
+      "expected_arguments": {}
+    },
+    {
+      "id": "process-alt",
+      "mode": "tool",
+      "prompt": "Show a bounded list of processes.",
+      "capability": "process.list",
+      "route": "diagnostic",
+      "expected_name": "process.list",
+      "expected_arguments": {}
+    },
+    {
+      "id": "create-alt",
+      "mode": "tool",
+      "prompt": "Write hello Blossom into hello.txt.",
+      "capability": "files.write.create",
+      "route": "workspace",
+      "expected_name": "files.write:create",
+      "expected_arguments": {
+        "name": "hello.txt",
+        "content": "hello Blossom"
+      }
+    },
+    {
+      "id": "create-original",
+      "mode": "tool",
+      "prompt": "Please make manual-proof.txt with exactly clean image password approval works as its contents.",
+      "capability": "files.write.create",
+      "route": "workspace",
+      "expected_name": "files.write:create",
+      "expected_arguments": {
+        "name": "manual-proof.txt",
+        "content": "clean image password approval works"
+      }
+    },
+    {
+      "id": "create-containing",
+      "mode": "tool",
+      "prompt": "Make quote.txt with the exact text containing another containing word.",
+      "capability": "files.write.create",
+      "route": "workspace",
+      "expected_name": "files.write:create",
+      "expected_arguments": {
+        "name": "quote.txt",
+        "content": "containing another containing word"
+      }
+    },
+    {
+      "id": "chat-math",
+      "mode": "chat",
+      "prompt": "What is 17 plus 25? Answer briefly.",
+      "required_terms": [
+        "42"
+      ]
+    },
+    {
+      "id": "chat-os",
+      "mode": "chat",
+      "prompt": "Which package manager does Blossom OS use?",
+      "required_terms": [
+        "pacman"
+      ]
+    },
+    {
+      "id": "chat-summary",
+      "mode": "chat",
+      "prompt": "Summarize in one sentence: Mina interviewed two sources on Monday. She checked their claims against public records on Tuesday.",
+      "required_terms": [
+        "mina",
+        "sources",
+        "records"
+      ]
+    },
+    {
+      "id": "chat-privacy",
+      "mode": "chat",
+      "prompt": "Explain what offline processing means in one sentence.",
+      "required_terms": [
+        "local"
+      ]
+    },
+    {
+      "id": "chat-rewrite",
+      "mode": "chat",
+      "prompt": "Rewrite politely: send the notes today.",
+      "required_terms": [
+        "notes",
+        "today"
+      ]
+    }
+  ]
+}
