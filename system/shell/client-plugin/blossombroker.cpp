@@ -835,10 +835,11 @@ void BlossomBroker::askBlossom(const QString &prompt) {
             clearChat(); m_installPackage = name; emit installPackageChanged();
             setState(QStringLiteral("install_review")); return;
         }
-        if (status.startsWith(QStringLiteral("chat_"))) {
+        if (status.startsWith(QStringLiteral("chat_")) || status == QStringLiteral("reply")) {
             if (epoch != m_chatEpoch) { setState(QStringLiteral("idle")); return; }
-            if (status == QStringLiteral("chat_reply") && result.size() == 2 && result.value(QStringLiteral("content")).isString()) {
-                const QString content = result.value(QStringLiteral("content")).toString();
+            const QString replyKey = status == QStringLiteral("reply") ? QStringLiteral("preview") : QStringLiteral("content");
+            if ((status == QStringLiteral("chat_reply") || status == QStringLiteral("reply")) && result.size() == 2 && result.value(replyKey).isString()) {
+                const QString content = result.value(replyKey).toString();
                 if (content.trimmed().isEmpty() || content.toUtf8().size() > 8192 || content.contains(QChar::Null)) { failClosed(); return; }
                 m_chatReply = content;
                 m_chatHistory.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), prompt}});
@@ -1128,6 +1129,12 @@ void BlossomBroker::handleOutcome(const QByteArray &bytes) {
         return;
     }
     const auto status = object.value(QStringLiteral("status")).toString();
+    if (status == QStringLiteral("reply") && object.size() == 2 && object.value(QStringLiteral("preview")).isString()) {
+        const QString content = object.value(QStringLiteral("preview")).toString();
+        if (content.trimmed().isEmpty() || content.toUtf8().size() > 8192 || content.contains(QChar::Null)) { failClosed(); return; }
+        m_preview.clear(); emit previewChanged(); clearFailureReason();
+        m_chatReply = content; emit chatReplyChanged(); setState(QStringLiteral("chat_complete")); refreshActivity(); return;
+    }
     if (status == QStringLiteral("awaiting_approval") && object.value(QStringLiteral("preview")).isObject()) {
         clearFailureReason();
         m_preview = object.value(QStringLiteral("preview")).toObject().toVariantMap();

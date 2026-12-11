@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -27,26 +28,9 @@ def request(prompt: str, *, untrusted_data: str | None = None) -> dict:
         "temperature": 0,
         "seed": 0,
         "parallel_tool_calls": False,
-        "tool_choice": "required",
-        "tools": [
-            {
-                "function": {
-                    "name": "files.write:create",
-                    "parameters": {"additionalProperties": False},
-                }
-            }
-            ,
-            {
-                "function": {
-                    "name": "blossom.unsupported",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {},
-                        "additionalProperties": False,
-                    },
-                }
-            },
-        ],
+        "tool_choice":"auto",
+        "max_tokens":128,
+        "tools":json.loads((ROOT/"tests/fixtures/model_eval/provider.json").read_text())["tools"],
     }
 
 

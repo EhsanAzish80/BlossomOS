@@ -17,5 +17,5 @@ package:tumbler | Retired desktop dependency: forbidden in active image package 
 package:slurp | Retired desktop dependency: forbidden in active image package lists.
 package:xdg-desktop-portal-wlr | Retired desktop dependency: forbidden in active image package lists.
 file:system/shell-service/src/trusted_approval.rs | term:hyprland | sha256=cf3e3ff45cc19a86ed37b39d5a88e1100303efd66652e8aa115d99b10e453f63 | Two process-name test fixtures only; broker authentication source is unchanged.
-file:distribution/packages/blossom-gnome-integration/PKGBUILD | term:blossom-lock | sha256=ee55d49943a6d55d9b5dcc4d57b824149c01e9dd8d5f06e0b4f5fb0d0917d65c | Current GNOME policy filename only. TODO(follow-up): rename in a separately reviewed authentication-packaging change.
+file:distribution/packages/blossom-gnome-integration/PKGBUILD | term:blossom-lock | sha256=4268f77af7a8fd05351b7d27934ba5734061bd9c66c32b75333ecddc483a97cb | Current GNOME policy filename only. TODO(follow-up): rename in a separately reviewed authentication-packaging change.
 file:scripts/ci/check_shell_packaging.py | term:blossom-lock | sha256=db2c780fa3956feb0a2a2652614b1065dabd5b39967733d0221366c87b11df1e | Checks the current GNOME policy filename. TODO(follow-up): rename in a separately reviewed authentication-packaging change.

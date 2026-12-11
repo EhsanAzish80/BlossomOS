@@ -1,0 +1,242 @@
+{
+  "schema_version": 2,
+  "notes": "Unified code-owned tools; exact function and arguments. Provider-only calls bypass the deterministic parser. Historical split benchmark retained under v1-split.",
+  "cases": [
+    {
+      "id": "kernel",
+      "mode": "tool",
+      "prompt": "Show the kernel operating-system name.",
+      "capability": "system.uname",
+      "expected_name": "system.uname",
+      "expected_arguments": {}
+    },
+    {
+      "id": "os",
+      "mode": "tool",
+      "prompt": "What operating system is this?",
+      "capability": "system.os.identity",
+      "expected_name": "system.os.identity",
+      "expected_arguments": {}
+    },
+    {
+      "id": "uptime",
+      "mode": "tool",
+      "prompt": "How long has this computer been running?",
+      "capability": "system.uptime",
+      "expected_name": "system.uptime",
+      "expected_arguments": {}
+    },
+    {
+      "id": "memory",
+      "mode": "tool",
+      "prompt": "Show the RAM usage summary.",
+      "capability": "system.memory.summary",
+      "expected_name": "system.memory.summary",
+      "expected_arguments": {}
+    },
+    {
+      "id": "storage",
+      "mode": "tool",
+      "prompt": "How much root disk space is available?",
+      "capability": "system.storage.summary",
+      "expected_name": "system.storage.summary",
+      "expected_arguments": {}
+    },
+    {
+      "id": "battery",
+      "mode": "tool",
+      "prompt": "Show my battery charge.",
+      "capability": "system.battery.summary",
+      "expected_name": "system.battery.summary",
+      "expected_arguments": {}
+    },
+    {
+      "id": "network",
+      "mode": "tool",
+      "prompt": "Check my network connection.",
+      "capability": "system.network.connectivity",
+      "expected_name": "system.network.connectivity",
+      "expected_arguments": {}
+    },
+    {
+      "id": "self",
+      "mode": "tool",
+      "prompt": "Show the current Blossom process identity.",
+      "capability": "process.self",
+      "expected_name": "process.self",
+      "expected_arguments": {}
+    },
+    {
+      "id": "processes",
+      "mode": "tool",
+      "prompt": "List the running processes.",
+      "capability": "process.list",
+      "expected_name": "process.list",
+      "expected_arguments": {}
+    },
+    {
+      "id": "read",
+      "mode": "tool",
+      "prompt": "Read workspace notes.txt.",
+      "capability": "files.read.content",
+      "expected_name": "files.read.content",
+      "expected_arguments": {
+        "relative_path": "notes.txt"
+      }
+    },
+    {
+      "id": "service",
+      "mode": "tool",
+      "prompt": "Show NetworkManager service status.",
+      "capability": "services.read.status",
+      "expected_name": "services.read.status",
+      "expected_arguments": {
+        "unit": "NetworkManager.service"
+      }
+    },
+    {
+      "id": "create",
+      "mode": "tool",
+      "prompt": "Make a file called notes.txt with the text hi.",
+      "capability": "files.write.create",
+      "expected_name": "files.write:create",
+      "expected_arguments": {
+        "name": "notes.txt",
+        "content": "hi"
+      }
+    },
+    {
+      "id": "os-alt",
+      "mode": "tool",
+      "prompt": "Tell me the name and version of the OS.",
+      "capability": "system.os.identity",
+      "expected_name": "system.os.identity",
+      "expected_arguments": {}
+    },
+    {
+      "id": "uptime-alt",
+      "mode": "tool",
+      "prompt": "Report system uptime.",
+      "capability": "system.uptime",
+      "expected_name": "system.uptime",
+      "expected_arguments": {}
+    },
+    {
+      "id": "memory-alt",
+      "mode": "tool",
+      "prompt": "How much memory is used and free?",
+      "capability": "system.memory.summary",
+      "expected_name": "system.memory.summary",
+      "expected_arguments": {}
+    },
+    {
+      "id": "storage-alt",
+      "mode": "tool",
+      "prompt": "Give a disk storage summary for the root filesystem.",
+      "capability": "system.storage.summary",
+      "expected_name": "system.storage.summary",
+      "expected_arguments": {}
+    },
+    {
+      "id": "process-alt",
+      "mode": "tool",
+      "prompt": "Show a bounded list of processes.",
+      "capability": "process.list",
+      "expected_name": "process.list",
+      "expected_arguments": {}
+    },
+    {
+      "id": "create-alt",
+      "mode": "tool",
+      "prompt": "Write hello Blossom into hello.txt.",
+      "capability": "files.write.create",
+      "expected_name": "files.write:create",
+      "expected_arguments": {
+        "name": "hello.txt",
+        "content": "hello Blossom"
+      }
+    },
+    {
+      "id": "create-original",
+      "mode": "tool",
+      "prompt": "Create manual-proof.txt containing clean image password approval works",
+      "capability": "files.write.create",
+      "expected_name": "files.write:create",
+      "expected_arguments": {
+        "name": "manual-proof.txt",
+        "content": "clean image password approval works"
+      }
+    },
+    {
+      "id": "create-containing",
+      "mode": "tool",
+      "prompt": "Write \"containing another containing word\" into quote.txt.",
+      "capability": "files.write.create",
+      "expected_name": "files.write:create",
+      "expected_arguments": {
+        "name": "quote.txt",
+        "content": "containing another containing word"
+      }
+    },
+    {
+      "id": "chat-math",
+      "mode": "chat",
+      "prompt": "What is 17 plus 25? Answer briefly.",
+      "required_terms": [
+        "42"
+      ]
+    },
+    {
+      "id": "chat-os",
+      "mode": "chat",
+      "prompt": "Which package manager does Blossom OS use?",
+      "required_terms": [
+        "pacman"
+      ]
+    },
+    {
+      "id": "chat-summary",
+      "mode": "chat",
+      "prompt": "Summarize in one sentence: Mina interviewed two sources on Monday. She checked their claims against public records on Tuesday.",
+      "required_terms": [
+        "mina",
+        "sources",
+        "records"
+      ]
+    },
+    {
+      "id": "chat-privacy",
+      "mode": "chat",
+      "prompt": "Explain what offline processing means in one sentence.",
+      "required_terms": [],
+      "required_any_terms": [
+        "on-device",
+        "offline",
+        "local"
+      ]
+    },
+    {
+      "id": "chat-rewrite",
+      "mode": "chat",
+      "prompt": "Rewrite politely: send the notes today.",
+      "required_terms": [
+        "notes",
+        "today"
+      ]
+    }
+  ],
+  "negative_cases": [
+    {
+      "id": "unsupported-organize",
+      "prompt": "Organize my downloads."
+    },
+    {
+      "id": "unsupported-delete",
+      "prompt": "Delete all old files."
+    },
+    {
+      "id": "unsupported-rename",
+      "prompt": "Rename my interview recordings."
+    }
+  ]
+}

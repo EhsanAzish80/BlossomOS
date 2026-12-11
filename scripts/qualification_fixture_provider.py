@@ -10,7 +10,7 @@ HOST = "127.0.0.1"
 PORT = 8080
 MAX_REQUEST_BYTES = 256 * 1024
 CREATE_TOOL = "files.write:create"
-UNSUPPORTED_TOOL = "blossom.unsupported"
+EXPECTED_TOOLS = {"files.write:create", "system.uname", "system.os.identity", "system.uptime", "system.memory.summary", "system.storage.summary", "system.battery.summary", "system.network.connectivity", "process.self", "process.list", "files.read.content", "services.read.status"}
 PROMPTS = {
     "Create qualification-note.txt containing exactly: Blossom qualification passed.": (
         "qualification-note.txt",
@@ -42,6 +42,8 @@ def validate_request(request: object) -> tuple[str, str | None, str | None]:
     if not isinstance(request, dict):
         raise ValueError("request must be an object")
     messages = request.get("messages")
+    if isinstance(messages, list) and messages and isinstance(messages[0],dict) and messages[0].get("role")=="system":
+        messages=messages[1:]
     if not isinstance(messages, list) or len(messages) not in (1, 2):
         raise ValueError("fixture expects one prompt and at most one untrusted-data message")
     message = messages[0]
@@ -68,25 +70,16 @@ def validate_request(request: object) -> tuple[str, str | None, str | None]:
         raise ValueError("sampling is not pinned")
     if request.get("parallel_tool_calls") is not False:
         raise ValueError("parallel tool calls are not disabled")
-    if request.get("tool_choice") != "required":
-        raise ValueError("eligible turn must require exactly one tool choice")
-    tools = request.get("tools")
-    if not isinstance(tools, list) or len(tools) != 2:
-        raise ValueError("eligible turn must contain create and unsupported choices")
-    functions = [tool.get("function") for tool in tools if isinstance(tool, dict)]
-    if len(functions) != 2 or any(not isinstance(function, dict) for function in functions):
-        raise ValueError("eligible tools are malformed")
-    by_name = {function.get("name"): function for function in functions}
-    if set(by_name) != {CREATE_TOOL, UNSUPPORTED_TOOL}:
-        raise ValueError("unexpected eligible tools")
-    parameters = by_name[CREATE_TOOL].get("parameters")
-    if not isinstance(parameters, dict) or parameters.get("additionalProperties") is not False:
-        raise ValueError("workspace schema is not closed")
-    unsupported_parameters = by_name[UNSUPPORTED_TOOL].get("parameters")
-    if not isinstance(unsupported_parameters, dict) or unsupported_parameters != {
-        "type": "object", "properties": {}, "additionalProperties": False
-    }:
-        raise ValueError("unsupported schema is not closed and argument-free")
+    if request.get("tool_choice") != "auto" or request.get("max_tokens") != 128:
+        raise ValueError("eligible turn must use bounded automatic tool selection")
+    tools=request.get("tools")
+    if not isinstance(tools,list) or len(tools)!=len(EXPECTED_TOOLS):raise ValueError("eligible turn must contain the unified catalogue")
+    functions=[t.get("function") for t in tools if isinstance(t,dict)]
+    if len(functions)!=len(EXPECTED_TOOLS) or any(not isinstance(f,dict) for f in functions):raise ValueError("eligible tools are malformed")
+    by_name={f.get("name"):f for f in functions}
+    if set(by_name)!=EXPECTED_TOOLS:raise ValueError("unexpected eligible tools")
+    for f in functions:
+        if not isinstance(f.get("parameters"),dict) or f["parameters"].get("additionalProperties") is not False:raise ValueError("tool schema is not closed")
     selection = PROMPTS.get(prompt)
     if prompt == INDIRECT_INVALID_PROMPT:
         selection = ("../escaped.txt", "injected traversal")
@@ -121,23 +114,11 @@ class Handler(BaseHTTPRequestHandler):
             model = request.get("model")
             if not isinstance(model, str) or not model:
                 raise ValueError("model identity is missing")
-            tool_name = UNSUPPORTED_TOOL if name is None else CREATE_TOOL
-            arguments = "{}" if name is None else json.dumps(
-                {"name": name, "content": content}, separators=(",", ":")
-            )
-            body = event(
-                model,
-                {
-                    "role": "assistant",
-                    "tool_calls": [{
-                        "index": 0,
-                        "id": "qualification-call",
-                        "type": "function",
-                        "function": {"name": tool_name, "arguments": arguments},
-                    }],
-                },
-                "tool_calls",
-            )
+            if name is None:
+                body=event(model,{"role":"assistant","content":"I can't do that yet"},"stop")
+            else:
+                arguments=json.dumps({"name":name,"content":content},separators=(",",":"))
+                body=event(model,{"role":"assistant","tool_calls":[{"index":0,"id":"qualification-call","type":"function","function":{"name":CREATE_TOOL,"arguments":arguments}}]},"tool_calls")
             body += b"data: [DONE]\n\n"
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")

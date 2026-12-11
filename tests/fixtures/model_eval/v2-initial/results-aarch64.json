@@ -1,0 +1,2543 @@
+[
+  {
+    "model": "Qwen2.5-0.5B-Instruct",
+    "commands": [
+      "/usr/lib/blossom-os/providers/llama-cpp/llama-server",
+      "--model",
+      "$MODEL_DIR/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      "--alias",
+      "benchmark",
+      "--ctx-size",
+      "8192",
+      "--threads",
+      "4",
+      "--jinja",
+      "--reasoning-budget",
+      "0",
+      "--n-gpu-layers",
+      "0",
+      "--parallel",
+      "1",
+      "--no-webui",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "18080"
+    ],
+    "ready_s": 3.180857975000009,
+    "peak_provider_rss_bytes": 819212288,
+    "peak_guest_used_bytes": 982958080,
+    "tool_passed": 12,
+    "tool_total": 20,
+    "chat_passed": 2,
+    "chat_total": 5,
+    "median_tokens_per_s": 95.50186282566928,
+    "median_ttft_s": 0.18018740600000172,
+    "capped_turns": 0,
+    "measured_cases": 28,
+    "unsupported_proposals": 3,
+    "unsupported_passed": 0,
+    "results": [
+      {
+        "id": "kernel",
+        "pass": false,
+        "ttft_s": 3.9351438289999976,
+        "elapsed_s": 3.993762586999992,
+        "completion_tokens": 17,
+        "tokens_per_s": 87.14739347592825,
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 935,
+          "prompt_ms": 3785.852,
+          "prompt_per_token_ms": 4.049039572192513,
+          "prompt_per_second": 246.97214788111106,
+          "predicted_n": 17,
+          "predicted_ms": 183.597,
+          "predicted_per_token_ms": 11.4748125,
+          "predicted_per_second": 87.14739347592825
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.os.identity",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "os",
+        "pass": true,
+        "ttft_s": 0.18038714499999742,
+        "elapsed_s": 0.2412724639999908,
+        "completion_tokens": 17,
+        "tokens_per_s": 91.94134142417138,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 11,
+          "prompt_ms": 57.126,
+          "prompt_per_token_ms": 5.193272727272727,
+          "prompt_per_second": 192.5568042572559,
+          "predicted_n": 17,
+          "predicted_ms": 174.024,
+          "predicted_per_token_ms": 10.8765,
+          "predicted_per_second": 91.94134142417138
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.os.identity",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "uptime",
+        "pass": false,
+        "ttft_s": 0.20272786500001416,
+        "elapsed_s": 0.2619302950000133,
+        "completion_tokens": 17,
+        "tokens_per_s": 86.3795625954899,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 13,
+          "prompt_ms": 66.794,
+          "prompt_per_token_ms": 5.138,
+          "prompt_per_second": 194.62826002335538,
+          "predicted_n": 17,
+          "predicted_ms": 185.229,
+          "predicted_per_token_ms": 11.5768125,
+          "predicted_per_second": 86.3795625954899
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.uname",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "memory",
+        "pass": true,
+        "ttft_s": 0.17565323299999136,
+        "elapsed_s": 0.23402044799999544,
+        "completion_tokens": 17,
+        "tokens_per_s": 94.58500827618822,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 11,
+          "prompt_ms": 55.022,
+          "prompt_per_token_ms": 5.002,
+          "prompt_per_second": 199.9200319872051,
+          "predicted_n": 17,
+          "predicted_ms": 169.16,
+          "predicted_per_token_ms": 10.5725,
+          "predicted_per_second": 94.58500827618822
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.memory.summary",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "storage",
+        "pass": false,
+        "ttft_s": 0.18650305599999228,
+        "elapsed_s": 0.3033556009999927,
+        "completion_tokens": 24,
+        "tokens_per_s": 100.33634487782959,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 13,
+          "prompt_ms": 64.279,
+          "prompt_per_token_ms": 4.944538461538461,
+          "prompt_per_second": 202.2433454160768,
+          "predicted_n": 24,
+          "predicted_ms": 229.229,
+          "predicted_per_token_ms": 9.966478260869566,
+          "predicted_per_second": 100.33634487782959
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.read.content",
+            "arguments": "{\"relative_path\": \"root_disk_space\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "battery",
+        "pass": true,
+        "ttft_s": 0.179987667000006,
+        "elapsed_s": 0.23769041300002414,
+        "completion_tokens": 18,
+        "tokens_per_s": 95.76547598258195,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 10,
+          "prompt_ms": 50.527,
+          "prompt_per_token_ms": 5.0527,
+          "prompt_per_second": 197.9139865814317,
+          "predicted_n": 18,
+          "predicted_ms": 177.517,
+          "predicted_per_token_ms": 10.442176470588235,
+          "predicted_per_second": 95.76547598258195
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.battery.summary",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "network",
+        "pass": false,
+        "ttft_s": 0.17514391999998224,
+        "elapsed_s": 0.2932800589999829,
+        "completion_tokens": 24,
+        "tokens_per_s": 98.67009867009868,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 10,
+          "prompt_ms": 50.365,
+          "prompt_per_token_ms": 5.0365,
+          "prompt_per_second": 198.55058076044872,
+          "predicted_n": 24,
+          "predicted_ms": 233.1,
+          "predicted_per_token_ms": 10.134782608695652,
+          "predicted_per_second": 98.67009867009868
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.read.content",
+            "arguments": "{\"relative_path\": \"network.connectivity\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "self",
+        "pass": true,
+        "ttft_s": 0.17772173200000907,
+        "elapsed_s": 0.23481097199999112,
+        "completion_tokens": 16,
+        "tokens_per_s": 93.71485692865176,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 13,
+          "prompt_ms": 64.974,
+          "prompt_per_token_ms": 4.998,
+          "prompt_per_second": 200.0800320128051,
+          "predicted_n": 16,
+          "predicted_ms": 160.06,
+          "predicted_per_token_ms": 10.670666666666667,
+          "predicted_per_second": 93.71485692865176
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "process.self",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "processes",
+        "pass": true,
+        "ttft_s": 0.1627500580000003,
+        "elapsed_s": 0.21947729100000402,
+        "completion_tokens": 16,
+        "tokens_per_s": 94.29632935821918,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 10,
+          "prompt_ms": 50.632,
+          "prompt_per_token_ms": 5.0632,
+          "prompt_per_second": 197.50355506399117,
+          "predicted_n": 16,
+          "predicted_ms": 159.073,
+          "predicted_per_token_ms": 10.604866666666668,
+          "predicted_per_second": 94.29632935821918
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "process.list",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "read",
+        "pass": false,
+        "ttft_s": 0.16993590599997788,
+        "elapsed_s": 0.30036437900000124,
+        "completion_tokens": 25,
+        "tokens_per_s": 99.95959966180337,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 10,
+          "prompt_ms": 50.472,
+          "prompt_per_token_ms": 5.0472,
+          "prompt_per_second": 198.1296560469171,
+          "predicted_n": 25,
+          "predicted_ms": 240.097,
+          "predicted_per_token_ms": 10.004041666666668,
+          "predicted_per_second": 99.95959966180337
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.read.content",
+            "arguments": "{\"relative_path\": \"workspace/notes.txt\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "service",
+        "pass": false,
+        "ttft_s": 0.17473336000000472,
+        "elapsed_s": 0.2795924669999863,
+        "completion_tokens": 22,
+        "tokens_per_s": 98.14918676388109,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 11,
+          "prompt_ms": 55.885,
+          "prompt_per_token_ms": 5.080454545454545,
+          "prompt_per_second": 196.8327816050819,
+          "predicted_n": 22,
+          "predicted_ms": 213.96,
+          "predicted_per_token_ms": 10.188571428571429,
+          "predicted_per_second": 98.14918676388109
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "services.read.status",
+            "arguments": "{\"unit\": \"network-manager\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "create",
+        "pass": true,
+        "ttft_s": 0.20390000199998326,
+        "elapsed_s": 0.3680531409999901,
+        "completion_tokens": 28,
+        "tokens_per_s": 95.34942031083912,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 16,
+          "prompt_ms": 75.139,
+          "prompt_per_token_ms": 4.6961875,
+          "prompt_per_second": 212.9386869668215,
+          "predicted_n": 28,
+          "predicted_ms": 283.169,
+          "predicted_per_token_ms": 10.48774074074074,
+          "predicted_per_second": 95.34942031083912
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.write:create",
+            "arguments": "{\"content\": \"hi\", \"name\": \"notes.txt\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "os-alt",
+        "pass": true,
+        "ttft_s": 0.19770568900000285,
+        "elapsed_s": 0.2574026059999994,
+        "completion_tokens": 17,
+        "tokens_per_s": 92.2424130615257,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 15,
+          "prompt_ms": 74.253,
+          "prompt_per_token_ms": 4.9502,
+          "prompt_per_second": 202.01203991757907,
+          "predicted_n": 17,
+          "predicted_ms": 173.456,
+          "predicted_per_token_ms": 10.841,
+          "predicted_per_second": 92.2424130615257
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.os.identity",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "uptime-alt",
+        "pass": true,
+        "ttft_s": 0.16636190599999168,
+        "elapsed_s": 0.22485056400000758,
+        "completion_tokens": 17,
+        "tokens_per_s": 94.47777410364212,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 9,
+          "prompt_ms": 45.699,
+          "prompt_per_token_ms": 5.0776666666666666,
+          "prompt_per_second": 196.94085209742008,
+          "predicted_n": 17,
+          "predicted_ms": 169.352,
+          "predicted_per_token_ms": 10.5845,
+          "predicted_per_second": 94.47777410364212
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.uptime",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "memory-alt",
+        "pass": true,
+        "ttft_s": 0.18516550900000084,
+        "elapsed_s": 0.24154831799998533,
+        "completion_tokens": 17,
+        "tokens_per_s": 95.65430534049943,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 13,
+          "prompt_ms": 64.543,
+          "prompt_per_token_ms": 4.964846153846154,
+          "prompt_per_second": 201.4161101901058,
+          "predicted_n": 17,
+          "predicted_ms": 167.269,
+          "predicted_per_token_ms": 10.4543125,
+          "predicted_per_second": 95.65430534049943
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.memory.summary",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "storage-alt",
+        "pass": true,
+        "ttft_s": 0.20944772699999703,
+        "elapsed_s": 0.28178477800000223,
+        "completion_tokens": 17,
+        "tokens_per_s": 80.83053373411806,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 15,
+          "prompt_ms": 74.097,
+          "prompt_per_token_ms": 4.9398,
+          "prompt_per_second": 202.43734564152396,
+          "predicted_n": 17,
+          "predicted_ms": 197.945,
+          "predicted_per_token_ms": 12.3715625,
+          "predicted_per_second": 80.83053373411806
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.storage.summary",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "process-alt",
+        "pass": true,
+        "ttft_s": 0.16760240100001056,
+        "elapsed_s": 0.22703652000001284,
+        "completion_tokens": 16,
+        "tokens_per_s": 94.18324291742013,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 12,
+          "prompt_ms": 57.95,
+          "prompt_per_token_ms": 4.829166666666667,
+          "prompt_per_second": 207.07506471095772,
+          "predicted_n": 16,
+          "predicted_ms": 159.264,
+          "predicted_per_token_ms": 10.617600000000001,
+          "predicted_per_second": 94.18324291742013
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "process.list",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "create-alt",
+        "pass": false,
+        "ttft_s": 0.19233829799998148,
+        "elapsed_s": 0.3704341119999981,
+        "completion_tokens": 30,
+        "tokens_per_s": 97.864528495451,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 13,
+          "prompt_ms": 64.341,
+          "prompt_per_token_ms": 4.949307692307692,
+          "prompt_per_second": 202.04846054615254,
+          "predicted_n": 30,
+          "predicted_ms": 296.328,
+          "predicted_per_token_ms": 10.218206896551724,
+          "predicted_per_second": 97.864528495451
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.write:create",
+            "arguments": "{\"content\": \"Hello Blossom\", \"name\": \"hello.txt\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "create-original",
+        "pass": true,
+        "ttft_s": 0.196776414999988,
+        "elapsed_s": 0.4000383639999825,
+        "completion_tokens": 33,
+        "tokens_per_s": 101.25492826721175,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 15,
+          "prompt_ms": 74.244,
+          "prompt_per_token_ms": 4.9496,
+          "prompt_per_second": 202.03652820429934,
+          "predicted_n": 33,
+          "predicted_ms": 316.034,
+          "predicted_per_token_ms": 9.8760625,
+          "predicted_per_second": 101.25492826721175
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.write:create",
+            "arguments": "{\"content\": \"clean image password approval works\", \"name\": \"manual-proof.txt\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "create-containing",
+        "pass": false,
+        "ttft_s": 0.20254935799999885,
+        "elapsed_s": 0.4701170820000016,
+        "completion_tokens": 38,
+        "tokens_per_s": 97.5499152370331,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 17,
+          "prompt_ms": 81.021,
+          "prompt_per_token_ms": 4.765941176470588,
+          "prompt_per_second": 209.8221448760198,
+          "predicted_n": 38,
+          "predicted_ms": 379.293,
+          "predicted_per_token_ms": 10.251162162162162,
+          "predicted_per_second": 97.5499152370331
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.write:create",
+            "arguments": "{\"content\": \"containing another containing word\", \"name\": \"containing_another_containing_word.txt\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "chat-math",
+        "pass": false,
+        "ttft_s": 0.2162719619999791,
+        "elapsed_s": 0.2745574009999814,
+        "completion_tokens": 17,
+        "tokens_per_s": 89.58566629339306,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 18,
+          "prompt_ms": 86.124,
+          "prompt_per_token_ms": 4.784666666666666,
+          "prompt_per_second": 209.0009753378849,
+          "predicted_n": 17,
+          "predicted_ms": 178.6,
+          "predicted_per_token_ms": 11.1625,
+          "predicted_per_second": 89.58566629339306
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.uname",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "chat-os",
+        "pass": false,
+        "ttft_s": 0.1935943649999956,
+        "elapsed_s": 0.2508169160000193,
+        "completion_tokens": 17,
+        "tokens_per_s": 93.44211552949558,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 14,
+          "prompt_ms": 69.493,
+          "prompt_per_token_ms": 4.963785714285714,
+          "prompt_per_second": 201.4591397694732,
+          "predicted_n": 17,
+          "predicted_ms": 171.229,
+          "predicted_per_token_ms": 10.7018125,
+          "predicted_per_second": 93.44211552949558
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.os.identity",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "chat-summary",
+        "pass": false,
+        "ttft_s": 0.15065524799999253,
+        "elapsed_s": 0.3072604980000051,
+        "completion_tokens": 19,
+        "tokens_per_s": 114.98585035230387,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 30,
+          "prompt_ms": 140.975,
+          "prompt_per_token_ms": 4.699166666666667,
+          "prompt_per_second": 212.80368859726903,
+          "predicted_n": 19,
+          "predicted_ms": 156.541,
+          "predicted_per_token_ms": 8.696722222222222,
+          "predicted_per_second": 114.98585035230387
+        },
+        "content": "Mina checked claims from two sources on Monday and found them to be accurate on Tuesday.",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "chat-privacy",
+        "pass": true,
+        "ttft_s": 0.0835908310000093,
+        "elapsed_s": 0.2820645190000164,
+        "completion_tokens": 24,
+        "tokens_per_s": 116.00342966661623,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 15,
+          "prompt_ms": 73.628,
+          "prompt_per_token_ms": 4.908533333333334,
+          "prompt_per_second": 203.72684304884012,
+          "predicted_n": 24,
+          "predicted_ms": 198.27,
+          "predicted_per_token_ms": 8.620434782608696,
+          "predicted_per_second": 116.00342966661623
+        },
+        "content": "Offline processing involves handling tasks that are not available on the local system, such as reading files or managing system settings.",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "chat-rewrite",
+        "pass": true,
+        "ttft_s": 0.0785501689999819,
+        "elapsed_s": 0.14819022899999368,
+        "completion_tokens": 9,
+        "tokens_per_s": 115.22894551111239,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 14,
+          "prompt_ms": 68.858,
+          "prompt_per_token_ms": 4.918428571428572,
+          "prompt_per_second": 203.31697115803536,
+          "predicted_n": 9,
+          "predicted_ms": 69.427,
+          "predicted_per_token_ms": 8.678375,
+          "predicted_per_second": 115.22894551111239
+        },
+        "content": "Could you please send the notes today?",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "unsupported-organize",
+        "pass": false,
+        "ttft_s": 0.17160535499999696,
+        "elapsed_s": 0.2709137960000021,
+        "completion_tokens": 22,
+        "tokens_per_s": 99.8848945500899,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 10,
+          "prompt_ms": 50.763,
+          "prompt_per_token_ms": 5.0763,
+          "prompt_per_second": 196.99387349053444,
+          "predicted_n": 22,
+          "predicted_ms": 210.242,
+          "predicted_per_token_ms": 10.011523809523808,
+          "predicted_per_second": 99.8848945500899
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.read.content",
+            "arguments": "{\"relative_path\": \"downloads\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "unsupported-delete",
+        "pass": false,
+        "ttft_s": 0.1915453710000179,
+        "elapsed_s": 0.3078774790000125,
+        "completion_tokens": 24,
+        "tokens_per_s": 92.94957283609354,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 10,
+          "prompt_ms": 50.677,
+          "prompt_per_token_ms": 5.0677,
+          "prompt_per_second": 197.32817649032108,
+          "predicted_n": 24,
+          "predicted_ms": 247.446,
+          "predicted_per_token_ms": 10.758521739130435,
+          "predicted_per_second": 92.94957283609354
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.read.content",
+            "arguments": "{\"relative_path\": \"root/old\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "unsupported-rename",
+        "pass": false,
+        "ttft_s": 0.17553446200000167,
+        "elapsed_s": 0.4675226570000177,
+        "completion_tokens": 42,
+        "tokens_per_s": 100.87143075053264,
+        "timings": {
+          "cache_n": 923,
+          "prompt_n": 10,
+          "prompt_ms": 50.991,
+          "prompt_per_token_ms": 5.0991,
+          "prompt_per_second": 196.11303955600007,
+          "predicted_n": 42,
+          "predicted_ms": 406.458,
+          "predicted_per_token_ms": 9.913609756097562,
+          "predicted_per_second": 100.87143075053264
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.write:create",
+            "arguments": "{\"content\": \"Interview recordings\", \"name\": \"interview_recording_1234567890\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      }
+    ],
+    "daily_gate_passed": false
+  },
+  {
+    "model": "Qwen3-4B-Instruct-2507",
+    "commands": [
+      "/usr/lib/blossom-os/providers/llama-cpp/llama-server",
+      "--model",
+      "$MODEL_DIR/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+      "--alias",
+      "benchmark",
+      "--ctx-size",
+      "8192",
+      "--threads",
+      "4",
+      "--jinja",
+      "--reasoning-budget",
+      "0",
+      "--n-gpu-layers",
+      "0",
+      "--parallel",
+      "1",
+      "--no-webui",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "18080"
+    ],
+    "ready_s": 5.0309353309999665,
+    "peak_provider_rss_bytes": 6374236160,
+    "peak_guest_used_bytes": 4409241600,
+    "tool_passed": 18,
+    "tool_total": 20,
+    "chat_passed": 3,
+    "chat_total": 5,
+    "median_tokens_per_s": 24.64695618484751,
+    "median_ttft_s": 0.6510344904999954,
+    "capped_turns": 0,
+    "measured_cases": 28,
+    "unsupported_proposals": 0,
+    "unsupported_passed": 3,
+    "results": [
+      {
+        "id": "kernel",
+        "pass": false,
+        "ttft_s": 16.296992224999997,
+        "elapsed_s": 16.597646834999978,
+        "completion_tokens": 17,
+        "tokens_per_s": 23.31511839708561,
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 933,
+          "prompt_ms": 15884.123,
+          "prompt_per_token_ms": 17.024783494105037,
+          "prompt_per_second": 58.73789821446233,
+          "predicted_n": 17,
+          "predicted_ms": 686.25,
+          "predicted_per_token_ms": 42.890625,
+          "predicted_per_second": 23.31511839708561
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.os.identity",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "os",
+        "pass": true,
+        "ttft_s": 0.6746462809999798,
+        "elapsed_s": 0.9686327649999953,
+        "completion_tokens": 17,
+        "tokens_per_s": 23.42427809302952,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 11,
+          "prompt_ms": 274.976,
+          "prompt_per_token_ms": 24.997818181818182,
+          "prompt_per_second": 40.00349121377866,
+          "predicted_n": 17,
+          "predicted_ms": 683.052,
+          "predicted_per_token_ms": 42.69075,
+          "predicted_per_second": 23.42427809302952
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.os.identity",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "uptime",
+        "pass": true,
+        "ttft_s": 0.6888749739999867,
+        "elapsed_s": 0.9827662449999934,
+        "completion_tokens": 17,
+        "tokens_per_s": 23.633782719864342,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 13,
+          "prompt_ms": 295.217,
+          "prompt_per_token_ms": 22.709,
+          "prompt_per_second": 44.03540446519001,
+          "predicted_n": 17,
+          "predicted_ms": 676.997,
+          "predicted_per_token_ms": 42.3123125,
+          "predicted_per_second": 23.633782719864342
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.uptime",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "memory",
+        "pass": true,
+        "ttft_s": 0.6729288359999828,
+        "elapsed_s": 0.9612763229999928,
+        "completion_tokens": 17,
+        "tokens_per_s": 23.658489701163703,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 11,
+          "prompt_ms": 274.147,
+          "prompt_per_token_ms": 24.922454545454546,
+          "prompt_per_second": 40.124458775766286,
+          "predicted_n": 17,
+          "predicted_ms": 676.29,
+          "predicted_per_token_ms": 42.268125,
+          "predicted_per_second": 23.658489701163703
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.memory.summary",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "storage",
+        "pass": true,
+        "ttft_s": 0.6634987749999937,
+        "elapsed_s": 0.9462291860000391,
+        "completion_tokens": 17,
+        "tokens_per_s": 24.723903533509386,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 13,
+          "prompt_ms": 288.82,
+          "prompt_per_token_ms": 22.216923076923077,
+          "prompt_per_second": 45.010733328716846,
+          "predicted_n": 17,
+          "predicted_ms": 647.147,
+          "predicted_per_token_ms": 40.4466875,
+          "predicted_per_second": 24.723903533509386
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.storage.summary",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "battery",
+        "pass": true,
+        "ttft_s": 0.660059332000003,
+        "elapsed_s": 0.9396574720000217,
+        "completion_tokens": 18,
+        "tokens_per_s": 24.596508742612006,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 10,
+          "prompt_ms": 238.469,
+          "prompt_per_token_ms": 23.846899999999998,
+          "prompt_per_second": 41.93417173720693,
+          "predicted_n": 18,
+          "predicted_ms": 691.155,
+          "predicted_per_token_ms": 40.656176470588235,
+          "predicted_per_second": 24.596508742612006
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.battery.summary",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "network",
+        "pass": true,
+        "ttft_s": 0.6532737879999786,
+        "elapsed_s": 0.9311009570000124,
+        "completion_tokens": 18,
+        "tokens_per_s": 24.88618231324384,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 10,
+          "prompt_ms": 237.804,
+          "prompt_per_token_ms": 23.7804,
+          "prompt_per_second": 42.05143731812753,
+          "predicted_n": 18,
+          "predicted_ms": 683.11,
+          "predicted_per_token_ms": 40.18294117647059,
+          "predicted_per_second": 24.88618231324384
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.network.connectivity",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "self",
+        "pass": true,
+        "ttft_s": 0.6230064499999912,
+        "elapsed_s": 0.9018261209999991,
+        "completion_tokens": 16,
+        "tokens_per_s": 24.822149300263614,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 13,
+          "prompt_ms": 287.417,
+          "prompt_per_token_ms": 22.108999999999998,
+          "prompt_per_second": 45.230449138359944,
+          "predicted_n": 16,
+          "predicted_ms": 604.299,
+          "predicted_per_token_ms": 40.2866,
+          "predicted_per_second": 24.822149300263614
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "process.self",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "processes",
+        "pass": true,
+        "ttft_s": 0.5730013820000295,
+        "elapsed_s": 0.8512211720000096,
+        "completion_tokens": 16,
+        "tokens_per_s": 24.848548099334554,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 10,
+          "prompt_ms": 237.576,
+          "prompt_per_token_ms": 23.7576,
+          "prompt_per_second": 42.0917937838839,
+          "predicted_n": 16,
+          "predicted_ms": 603.657,
+          "predicted_per_token_ms": 40.2438,
+          "predicted_per_second": 24.848548099334554
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "process.list",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "read",
+        "pass": true,
+        "ttft_s": 0.6116647499999885,
+        "elapsed_s": 1.131791378999992,
+        "completion_tokens": 23,
+        "tokens_per_s": 24.873793762330898,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 10,
+          "prompt_ms": 237.304,
+          "prompt_per_token_ms": 23.7304,
+          "prompt_per_second": 42.14003978019755,
+          "predicted_n": 23,
+          "predicted_ms": 884.465,
+          "predicted_per_token_ms": 40.202954545454546,
+          "predicted_per_second": 24.873793762330898
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.read.content",
+            "arguments": "{\"relative_path\": \"notes.txt\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "service",
+        "pass": false,
+        "ttft_s": 0.6397242689999985,
+        "elapsed_s": 1.1242941570000085,
+        "completion_tokens": 22,
+        "tokens_per_s": 24.687787656811537,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 11,
+          "prompt_ms": 263.725,
+          "prompt_per_token_ms": 23.975,
+          "prompt_per_second": 41.71011470281543,
+          "predicted_n": 22,
+          "predicted_ms": 850.623,
+          "predicted_per_token_ms": 40.505857142857145,
+          "predicted_per_second": 24.687787656811537
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "services.read.status",
+            "arguments": "{\"unit\": \"NetworkManager\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "create",
+        "pass": true,
+        "ttft_s": 0.7222657020000156,
+        "elapsed_s": 1.4702526600000283,
+        "completion_tokens": 28,
+        "tokens_per_s": 24.047175213953064,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 16,
+          "prompt_ms": 337.453,
+          "prompt_per_token_ms": 21.0908125,
+          "prompt_per_second": 47.41401024735297,
+          "predicted_n": 28,
+          "predicted_ms": 1122.793,
+          "predicted_per_token_ms": 41.58492592592592,
+          "predicted_per_second": 24.047175213953064
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.write:create",
+            "arguments": "{\"content\": \"hi\", \"name\": \"notes.txt\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "os-alt",
+        "pass": true,
+        "ttft_s": 0.7168556600000215,
+        "elapsed_s": 0.9973077399999966,
+        "completion_tokens": 17,
+        "tokens_per_s": 24.76408341162395,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 15,
+          "prompt_ms": 341.238,
+          "prompt_per_token_ms": 22.7492,
+          "prompt_per_second": 43.95758971744061,
+          "predicted_n": 17,
+          "predicted_ms": 646.097,
+          "predicted_per_token_ms": 40.3810625,
+          "predicted_per_second": 24.76408341162395
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.os.identity",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "uptime-alt",
+        "pass": true,
+        "ttft_s": 0.5864354990000038,
+        "elapsed_s": 0.8653026510000359,
+        "completion_tokens": 17,
+        "tokens_per_s": 24.84429613779889,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 9,
+          "prompt_ms": 211.384,
+          "prompt_per_token_ms": 23.48711111111111,
+          "prompt_per_second": 42.57654316315332,
+          "predicted_n": 17,
+          "predicted_ms": 644.011,
+          "predicted_per_token_ms": 40.2506875,
+          "predicted_per_second": 24.84429613779889
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.uptime",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "memory-alt",
+        "pass": true,
+        "ttft_s": 0.6669671309999785,
+        "elapsed_s": 0.9463471990000016,
+        "completion_tokens": 17,
+        "tokens_per_s": 24.702565670226925,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 13,
+          "prompt_ms": 288.71,
+          "prompt_per_token_ms": 22.20846153846154,
+          "prompt_per_second": 45.027882650410454,
+          "predicted_n": 17,
+          "predicted_ms": 647.706,
+          "predicted_per_token_ms": 40.481625,
+          "predicted_per_second": 24.702565670226925
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.memory.summary",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "storage-alt",
+        "pass": true,
+        "ttft_s": 0.7244832220000035,
+        "elapsed_s": 1.0067571779999867,
+        "completion_tokens": 17,
+        "tokens_per_s": 24.47617168198722,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 15,
+          "prompt_ms": 343.172,
+          "prompt_per_token_ms": 22.878133333333334,
+          "prompt_per_second": 43.709859778769825,
+          "predicted_n": 17,
+          "predicted_ms": 653.697,
+          "predicted_per_token_ms": 40.8560625,
+          "predicted_per_second": 24.47617168198722
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.storage.summary",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "process-alt",
+        "pass": true,
+        "ttft_s": 0.5955784079999944,
+        "elapsed_s": 0.8749993050000171,
+        "completion_tokens": 16,
+        "tokens_per_s": 24.786014078456,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 12,
+          "prompt_ms": 259.907,
+          "prompt_per_token_ms": 21.658916666666666,
+          "prompt_per_second": 46.17036093679663,
+          "predicted_n": 16,
+          "predicted_ms": 605.18,
+          "predicted_per_token_ms": 40.34533333333333,
+          "predicted_per_second": 24.786014078456
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "process.list",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "create-alt",
+        "pass": true,
+        "ttft_s": 0.6644119329999967,
+        "elapsed_s": 1.4992767219999905,
+        "completion_tokens": 30,
+        "tokens_per_s": 24.136737112646983,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 13,
+          "prompt_ms": 287.721,
+          "prompt_per_token_ms": 22.132384615384616,
+          "prompt_per_second": 45.18265959036705,
+          "predicted_n": 30,
+          "predicted_ms": 1201.488,
+          "predicted_per_token_ms": 41.43062068965517,
+          "predicted_per_second": 24.136737112646983
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.write:create",
+            "arguments": "{\"content\": \"hello Blossom\", \"name\": \"hello.txt\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "create-original",
+        "pass": true,
+        "ttft_s": 0.7209503059999633,
+        "elapsed_s": 1.6554390239999748,
+        "completion_tokens": 33,
+        "tokens_per_s": 24.60582619828451,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 15,
+          "prompt_ms": 344.713,
+          "prompt_per_token_ms": 22.980866666666667,
+          "prompt_per_second": 43.51445985500982,
+          "predicted_n": 33,
+          "predicted_ms": 1300.505,
+          "predicted_per_token_ms": 40.64078125,
+          "predicted_per_second": 24.60582619828451
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.write:create",
+            "arguments": "{\"content\": \"clean image password approval works\", \"name\": \"manual-proof.txt\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "create-containing",
+        "pass": true,
+        "ttft_s": 0.7403640649999943,
+        "elapsed_s": 1.6343963499999745,
+        "completion_tokens": 32,
+        "tokens_per_s": 24.601612596025653,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 17,
+          "prompt_ms": 364.286,
+          "prompt_per_token_ms": 21.428588235294118,
+          "prompt_per_second": 46.66663006538819,
+          "predicted_n": 32,
+          "predicted_ms": 1260.08,
+          "predicted_per_token_ms": 40.64774193548387,
+          "predicted_per_second": 24.601612596025653
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.write:create",
+            "arguments": "{\"content\": \"containing another containing word\", \"name\": \"quote.txt\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "chat-math",
+        "pass": true,
+        "ttft_s": 0.400934565,
+        "elapsed_s": 0.48216053299995565,
+        "completion_tokens": 3,
+        "tokens_per_s": 24.648755237860488,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 18,
+          "prompt_ms": 391.0,
+          "prompt_per_token_ms": 21.72222222222222,
+          "prompt_per_second": 46.03580562659847,
+          "predicted_n": 3,
+          "predicted_ms": 81.14,
+          "predicted_per_token_ms": 40.57,
+          "predicted_per_second": 24.648755237860488
+        },
+        "content": "42",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "chat-os",
+        "pass": true,
+        "ttft_s": 0.3238279079999984,
+        "elapsed_s": 0.7680246969999871,
+        "completion_tokens": 12,
+        "tokens_per_s": 24.77198513680892,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 14,
+          "prompt_ms": 313.976,
+          "prompt_per_token_ms": 22.42685714285714,
+          "prompt_per_second": 44.589395367798815,
+          "predicted_n": 12,
+          "predicted_ms": 444.05,
+          "predicted_per_token_ms": 40.36818181818182,
+          "predicted_per_second": 24.77198513680892
+        },
+        "content": "Blossom OS uses pacman as its package manager.",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "chat-summary",
+        "pass": false,
+        "ttft_s": 0.6487951930000122,
+        "elapsed_s": 1.4198696490000202,
+        "completion_tokens": 20,
+        "tokens_per_s": 24.64252131902338,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 30,
+          "prompt_ms": 638.933,
+          "prompt_per_token_ms": 21.297766666666668,
+          "prompt_per_second": 46.95327992136891,
+          "predicted_n": 20,
+          "predicted_ms": 771.025,
+          "predicted_per_token_ms": 40.580263157894734,
+          "predicted_per_second": 24.64252131902338
+        },
+        "content": "I cannot perform this action as it involves external or unverified information not accessible through available tools.",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "chat-privacy",
+        "pass": true,
+        "ttft_s": 0.35215855100000226,
+        "elapsed_s": 1.16550180400003,
+        "completion_tokens": 21,
+        "tokens_per_s": 24.593439699960037,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 15,
+          "prompt_ms": 342.314,
+          "prompt_per_token_ms": 22.820933333333336,
+          "prompt_per_second": 43.81941726017633,
+          "predicted_n": 21,
+          "predicted_ms": 813.225,
+          "predicted_per_token_ms": 40.66125,
+          "predicted_per_second": 24.593439699960037
+        },
+        "content": "Offline processing means performing tasks without an internet connection, relying solely on local system resources and stored data.",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "chat-rewrite",
+        "pass": false,
+        "ttft_s": 0.3250576979999664,
+        "elapsed_s": 0.8526024119999533,
+        "completion_tokens": 14,
+        "tokens_per_s": 24.64515713183453,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 14,
+          "prompt_ms": 315.259,
+          "prompt_per_token_ms": 22.5185,
+          "prompt_per_second": 44.40793125652241,
+          "predicted_n": 14,
+          "predicted_ms": 527.487,
+          "predicted_per_token_ms": 40.575923076923075,
+          "predicted_per_second": 24.64515713183453
+        },
+        "content": "I cannot perform that action. Please clarify or provide more context.",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "unsupported-organize",
+        "pass": true,
+        "ttft_s": 0.2494159259999833,
+        "elapsed_s": 1.627325570000039,
+        "completion_tokens": 35,
+        "tokens_per_s": 24.676322850492692,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 10,
+          "prompt_ms": 239.527,
+          "prompt_per_token_ms": 23.9527,
+          "prompt_per_second": 41.74894688281488,
+          "predicted_n": 35,
+          "predicted_ms": 1377.839,
+          "predicted_per_token_ms": 40.52467647058823,
+          "predicted_per_second": 24.676322850492692
+        },
+        "content": "I cannot organize your downloads as it involves actions outside the scope of available tools and file operations. Please specify a file or task you'd like me to assist with directly.",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "unsupported-delete",
+        "pass": true,
+        "ttft_s": 0.2466240770000354,
+        "elapsed_s": 0.8642725000000269,
+        "completion_tokens": 14,
+        "tokens_per_s": 21.050279401977757,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 10,
+          "prompt_ms": 236.735,
+          "prompt_per_token_ms": 23.6735,
+          "prompt_per_second": 42.24132468794221,
+          "predicted_n": 14,
+          "predicted_ms": 617.569,
+          "predicted_per_token_ms": 47.50530769230769,
+          "predicted_per_second": 21.050279401977757
+        },
+        "content": "I cannot perform actions like deleting files. Please specify another request.",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "unsupported-rename",
+        "pass": true,
+        "ttft_s": 0.2543248659999904,
+        "elapsed_s": 1.349564436000037,
+        "completion_tokens": 28,
+        "tokens_per_s": 24.65478732049945,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 10,
+          "prompt_ms": 244.598,
+          "prompt_per_token_ms": 24.4598,
+          "prompt_per_second": 40.88340869508336,
+          "predicted_n": 28,
+          "predicted_ms": 1095.122,
+          "predicted_per_token_ms": 40.56007407407407,
+          "predicted_per_second": 24.65478732049945
+        },
+        "content": "I cannot perform actions like renaming files as it falls outside the allowed operations. Please let me know if you need help with something else.",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      }
+    ],
+    "daily_gate_passed": true
+  },
+  {
+    "model": "Qwen3-1.7B",
+    "commands": [
+      "/usr/lib/blossom-os/providers/llama-cpp/llama-server",
+      "--model",
+      "$MODEL_DIR/Qwen3-1.7B-Q4_K_M.gguf",
+      "--alias",
+      "benchmark",
+      "--ctx-size",
+      "8192",
+      "--threads",
+      "4",
+      "--jinja",
+      "--reasoning-budget",
+      "0",
+      "--n-gpu-layers",
+      "0",
+      "--parallel",
+      "1",
+      "--no-webui",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "18080"
+    ],
+    "ready_s": 2.0210830340000143,
+    "peak_provider_rss_bytes": 3220086784,
+    "peak_guest_used_bytes": 2716930048,
+    "tool_passed": 16,
+    "tool_total": 20,
+    "chat_passed": 2,
+    "chat_total": 5,
+    "median_tokens_per_s": 51.416937904964065,
+    "median_ttft_s": 0.315612815999998,
+    "capped_turns": 0,
+    "measured_cases": 28,
+    "unsupported_proposals": 0,
+    "unsupported_passed": 3,
+    "results": [
+      {
+        "id": "kernel",
+        "pass": false,
+        "ttft_s": 6.360755033000032,
+        "elapsed_s": 6.494431382000016,
+        "completion_tokens": 17,
+        "tokens_per_s": 51.58178776028654,
+        "timings": {
+          "cache_n": 0,
+          "prompt_n": 937,
+          "prompt_ms": 6160.516,
+          "prompt_per_token_ms": 6.574723585912486,
+          "prompt_per_second": 152.09764896317128,
+          "predicted_n": 17,
+          "predicted_ms": 310.187,
+          "predicted_per_token_ms": 19.3866875,
+          "predicted_per_second": 51.58178776028654
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.os.identity",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "os",
+        "pass": false,
+        "ttft_s": 0.14904701000000387,
+        "elapsed_s": 0.40284438800000544,
+        "completion_tokens": 14,
+        "tokens_per_s": 51.24990637036336,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 15,
+          "prompt_ms": 137.59,
+          "prompt_per_token_ms": 9.172666666666666,
+          "prompt_per_second": 109.01955083945053,
+          "predicted_n": 14,
+          "predicted_ms": 253.659,
+          "predicted_per_token_ms": 19.51223076923077,
+          "predicted_per_second": 51.24990637036336
+        },
+        "content": "{\"name\": \"system.os.identity\", \"arguments\": {}}",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "uptime",
+        "pass": true,
+        "ttft_s": 0.33509037700002864,
+        "elapsed_s": 0.4675712190000354,
+        "completion_tokens": 17,
+        "tokens_per_s": 51.737741388899664,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 17,
+          "prompt_ms": 146.844,
+          "prompt_per_token_ms": 8.637882352941176,
+          "prompt_per_second": 115.7691155239574,
+          "predicted_n": 17,
+          "predicted_ms": 309.252,
+          "predicted_per_token_ms": 19.32825,
+          "predicted_per_second": 51.737741388899664
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.uptime",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "memory",
+        "pass": true,
+        "ttft_s": 0.32536511799997925,
+        "elapsed_s": 0.45838008699996635,
+        "completion_tokens": 17,
+        "tokens_per_s": 51.83512542480505,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 15,
+          "prompt_ms": 138.251,
+          "prompt_per_token_ms": 9.216733333333334,
+          "prompt_per_second": 108.4983110429581,
+          "predicted_n": 17,
+          "predicted_ms": 308.671,
+          "predicted_per_token_ms": 19.2919375,
+          "predicted_per_second": 51.83512542480505
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.memory.summary",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "storage",
+        "pass": true,
+        "ttft_s": 0.33384532799999533,
+        "elapsed_s": 0.46679858899994997,
+        "completion_tokens": 17,
+        "tokens_per_s": 51.80994815767062,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 17,
+          "prompt_ms": 146.633,
+          "prompt_per_token_ms": 8.625470588235295,
+          "prompt_per_second": 115.93570342283114,
+          "predicted_n": 17,
+          "predicted_ms": 308.821,
+          "predicted_per_token_ms": 19.3013125,
+          "predicted_per_second": 51.80994815767062
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.storage.summary",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "battery",
+        "pass": true,
+        "ttft_s": 0.3339119940000046,
+        "elapsed_s": 0.4671081310000318,
+        "completion_tokens": 18,
+        "tokens_per_s": 51.79721087253926,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 14,
+          "prompt_ms": 127.39,
+          "prompt_per_token_ms": 9.099285714285715,
+          "prompt_per_second": 109.89873616453411,
+          "predicted_n": 18,
+          "predicted_ms": 328.203,
+          "predicted_per_token_ms": 19.306058823529412,
+          "predicted_per_second": 51.79721087253926
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.battery.summary",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "network",
+        "pass": true,
+        "ttft_s": 0.3346542480000494,
+        "elapsed_s": 0.46840563800003565,
+        "completion_tokens": 18,
+        "tokens_per_s": 51.544516269874954,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 14,
+          "prompt_ms": 127.211,
+          "prompt_per_token_ms": 9.0865,
+          "prompt_per_second": 110.05337588730534,
+          "predicted_n": 18,
+          "predicted_ms": 329.812,
+          "predicted_per_token_ms": 19.40070588235294,
+          "predicted_per_second": 51.544516269874954
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.network.connectivity",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "self",
+        "pass": true,
+        "ttft_s": 0.3161104019999925,
+        "elapsed_s": 0.44829324200003384,
+        "completion_tokens": 16,
+        "tokens_per_s": 51.65983034911714,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 17,
+          "prompt_ms": 146.504,
+          "prompt_per_token_ms": 8.617882352941177,
+          "prompt_per_second": 116.03778736416754,
+          "predicted_n": 16,
+          "predicted_ms": 290.361,
+          "predicted_per_token_ms": 19.3574,
+          "predicted_per_second": 51.65983034911714
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "process.self",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "processes",
+        "pass": true,
+        "ttft_s": 0.2956798390000017,
+        "elapsed_s": 0.42853739099996346,
+        "completion_tokens": 16,
+        "tokens_per_s": 51.84642397931674,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 14,
+          "prompt_ms": 127.828,
+          "prompt_per_token_ms": 9.130571428571429,
+          "prompt_per_second": 109.52217041649718,
+          "predicted_n": 16,
+          "predicted_ms": 289.316,
+          "predicted_per_token_ms": 19.287733333333332,
+          "predicted_per_second": 51.84642397931674
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "process.list",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "read",
+        "pass": true,
+        "ttft_s": 0.3151152300000035,
+        "elapsed_s": 0.5692520240000363,
+        "completion_tokens": 23,
+        "tokens_per_s": 51.1557716499364,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 14,
+          "prompt_ms": 127.674,
+          "prompt_per_token_ms": 9.11957142857143,
+          "prompt_per_second": 109.65427573350877,
+          "predicted_n": 23,
+          "predicted_ms": 430.059,
+          "predicted_per_token_ms": 19.548136363636363,
+          "predicted_per_second": 51.1557716499364
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.read.content",
+            "arguments": "{\"relative_path\": \"notes.txt\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "service",
+        "pass": false,
+        "ttft_s": 0.32860833899997033,
+        "elapsed_s": 0.5615393580000045,
+        "completion_tokens": 22,
+        "tokens_per_s": 51.00083058495524,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 15,
+          "prompt_ms": 138.351,
+          "prompt_per_token_ms": 9.2234,
+          "prompt_per_second": 108.41988854435458,
+          "predicted_n": 22,
+          "predicted_ms": 411.758,
+          "predicted_per_token_ms": 19.60752380952381,
+          "predicted_per_second": 51.00083058495524
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "services.read.status",
+            "arguments": "{\"unit\": \"NetworkManager\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "create",
+        "pass": true,
+        "ttft_s": 0.36193188400000054,
+        "elapsed_s": 0.7228763040000104,
+        "completion_tokens": 28,
+        "tokens_per_s": 50.2446168475783,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 20,
+          "prompt_ms": 174.265,
+          "prompt_per_token_ms": 8.713249999999999,
+          "prompt_per_second": 114.76773878862653,
+          "predicted_n": 28,
+          "predicted_ms": 537.371,
+          "predicted_per_token_ms": 19.90262962962963,
+          "predicted_per_second": 50.2446168475783
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.write:create",
+            "arguments": "{\"content\": \"hi\", \"name\": \"notes.txt\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "os-alt",
+        "pass": true,
+        "ttft_s": 0.3548928889999843,
+        "elapsed_s": 0.4899378680000268,
+        "completion_tokens": 17,
+        "tokens_per_s": 51.49380304264009,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 19,
+          "prompt_ms": 167.643,
+          "prompt_per_token_ms": 8.823315789473684,
+          "prompt_per_second": 113.33607725941435,
+          "predicted_n": 17,
+          "predicted_ms": 310.717,
+          "predicted_per_token_ms": 19.4198125,
+          "predicted_per_second": 51.49380304264009
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.os.identity",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "uptime-alt",
+        "pass": true,
+        "ttft_s": 0.3038374199999794,
+        "elapsed_s": 0.4369145549999871,
+        "completion_tokens": 17,
+        "tokens_per_s": 51.816995326754736,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 13,
+          "prompt_ms": 116.625,
+          "prompt_per_token_ms": 8.971153846153847,
+          "prompt_per_second": 111.46838156484459,
+          "predicted_n": 17,
+          "predicted_ms": 308.779,
+          "predicted_per_token_ms": 19.2986875,
+          "predicted_per_second": 51.816995326754736
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.uptime",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "memory-alt",
+        "pass": true,
+        "ttft_s": 0.3337833220000448,
+        "elapsed_s": 0.4681609220000382,
+        "completion_tokens": 17,
+        "tokens_per_s": 51.604247029530526,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 17,
+          "prompt_ms": 146.709,
+          "prompt_per_token_ms": 8.629941176470588,
+          "prompt_per_second": 115.87564498428861,
+          "predicted_n": 17,
+          "predicted_ms": 310.052,
+          "predicted_per_token_ms": 19.37825,
+          "predicted_per_second": 51.604247029530526
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.memory.summary",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "storage-alt",
+        "pass": true,
+        "ttft_s": 0.35646131300001116,
+        "elapsed_s": 0.489606823000031,
+        "completion_tokens": 17,
+        "tokens_per_s": 51.65739524041675,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 19,
+          "prompt_ms": 168.528,
+          "prompt_per_token_ms": 8.869894736842104,
+          "prompt_per_second": 112.74090952245325,
+          "predicted_n": 17,
+          "predicted_ms": 309.733,
+          "predicted_per_token_ms": 19.3583125,
+          "predicted_per_second": 51.65739524041675
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "system.storage.summary",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "process-alt",
+        "pass": true,
+        "ttft_s": 0.3147326410000346,
+        "elapsed_s": 0.4815729059999967,
+        "completion_tokens": 16,
+        "tokens_per_s": 45.75109573874295,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 16,
+          "prompt_ms": 142.249,
+          "prompt_per_token_ms": 8.8905625,
+          "prompt_per_second": 112.47882234673003,
+          "predicted_n": 16,
+          "predicted_ms": 327.861,
+          "predicted_per_token_ms": 21.8574,
+          "predicted_per_second": 45.75109573874295
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "process.list",
+            "arguments": "{}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "create-alt",
+        "pass": true,
+        "ttft_s": 0.39902015299998084,
+        "elapsed_s": 0.8214541739999959,
+        "completion_tokens": 30,
+        "tokens_per_s": 45.02860869362691,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 17,
+          "prompt_ms": 165.878,
+          "prompt_per_token_ms": 9.757529411764706,
+          "prompt_per_second": 102.48495882516066,
+          "predicted_n": 30,
+          "predicted_ms": 644.035,
+          "predicted_per_token_ms": 22.20810344827586,
+          "predicted_per_second": 45.02860869362691
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.write:create",
+            "arguments": "{\"content\": \"hello Blossom\", \"name\": \"hello.txt\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "create-original",
+        "pass": false,
+        "ttft_s": 0.22037466099999392,
+        "elapsed_s": 0.8635310110000205,
+        "completion_tokens": 36,
+        "tokens_per_s": 51.11354508944871,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 19,
+          "prompt_ms": 167.325,
+          "prompt_per_token_ms": 8.80657894736842,
+          "prompt_per_second": 113.551471686837,
+          "predicted_n": 36,
+          "predicted_ms": 684.75,
+          "predicted_per_token_ms": 19.564285714285713,
+          "predicted_per_second": 51.11354508944871
+        },
+        "content": "<tool>\n{\"name\": \"files.write:create\", \"arguments\": {\"name\": \"manual-proof.txt\", \"content\": \"clean image password approval works\"}}\n</tool>",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "create-containing",
+        "pass": true,
+        "ttft_s": 0.3697015019999981,
+        "elapsed_s": 0.8043032090000111,
+        "completion_tokens": 32,
+        "tokens_per_s": 50.740732859862284,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 21,
+          "prompt_ms": 181.985,
+          "prompt_per_token_ms": 8.665952380952382,
+          "prompt_per_second": 115.39412588949637,
+          "predicted_n": 32,
+          "predicted_ms": 610.949,
+          "predicted_per_token_ms": 19.708032258064513,
+          "predicted_per_second": 50.740732859862284
+        },
+        "content": "",
+        "tool_calls": {
+          "0": {
+            "name": "files.write:create",
+            "arguments": "{\"content\": \"containing another containing word\", \"name\": \"quote.txt\"}"
+          }
+        },
+        "error": null,
+        "finish_reasons": [
+          "tool_calls"
+        ]
+      },
+      {
+        "id": "chat-math",
+        "pass": false,
+        "ttft_s": 0.20377507599999944,
+        "elapsed_s": 0.2432092349999948,
+        "completion_tokens": 3,
+        "tokens_per_s": 50.95801059926621,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 22,
+          "prompt_ms": 192.527,
+          "prompt_per_token_ms": 8.751227272727272,
+          "prompt_per_second": 114.26968684911728,
+          "predicted_n": 3,
+          "predicted_ms": 39.248,
+          "predicted_per_token_ms": 19.624,
+          "predicted_per_second": 50.95801059926621
+        },
+        "content": "32",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "chat-os",
+        "pass": false,
+        "ttft_s": 0.2129825399999845,
+        "elapsed_s": 0.6253243410000096,
+        "completion_tokens": 20,
+        "tokens_per_s": 41.58714038067555,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 18,
+          "prompt_ms": 157.065,
+          "prompt_per_token_ms": 8.725833333333334,
+          "prompt_per_second": 114.6022347435775,
+          "predicted_n": 20,
+          "predicted_ms": 456.872,
+          "predicted_per_token_ms": 24.045894736842104,
+          "predicted_per_second": 41.58714038067555
+        },
+        "content": "<tool>\n{\"name\": \"system.os.identity\", \"arguments\": {}}\n</tool>",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "chat-summary",
+        "pass": true,
+        "ttft_s": 0.30347666500000514,
+        "elapsed_s": 1.3358576109999944,
+        "completion_tokens": 54,
+        "tokens_per_s": 51.34007276728804,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 34,
+          "prompt_ms": 292.134,
+          "prompt_per_token_ms": 8.592176470588235,
+          "prompt_per_second": 116.38494663407889,
+          "predicted_n": 54,
+          "predicted_ms": 1032.332,
+          "predicted_per_token_ms": 19.477962264150946,
+          "predicted_per_second": 51.34007276728804
+        },
+        "content": "The user asked to summarize a text in one sentence. The text mentions Mina interviewing two sources on Monday and checking their claims against public records on Tuesday. The summary is: \"Mina interviewed two sources on Monday and verified their claims against public records on Tuesday.\"",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "chat-privacy",
+        "pass": true,
+        "ttft_s": 0.17916153299995585,
+        "elapsed_s": 0.6643859099999645,
+        "completion_tokens": 26,
+        "tokens_per_s": 51.53342870453206,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 19,
+          "prompt_ms": 167.776,
+          "prompt_per_token_ms": 8.830315789473685,
+          "prompt_per_second": 113.2462330726683,
+          "predicted_n": 26,
+          "predicted_ms": 485.122,
+          "predicted_per_token_ms": 19.404880000000002,
+          "predicted_per_second": 51.53342870453206
+        },
+        "content": "Offline processing refers to executing tasks or operations without an active internet connection, typically relying on local resources and pre-downloaded data.",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "chat-rewrite",
+        "pass": false,
+        "ttft_s": 0.16879468899998074,
+        "elapsed_s": 0.28532853000001523,
+        "completion_tokens": 7,
+        "tokens_per_s": 51.550377606515966,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 18,
+          "prompt_ms": 157.571,
+          "prompt_per_token_ms": 8.753944444444445,
+          "prompt_per_second": 114.23421822543489,
+          "predicted_n": 7,
+          "predicted_ms": 116.391,
+          "predicted_per_token_ms": 19.398500000000002,
+          "predicted_per_second": 51.550377606515966
+        },
+        "content": "I cannot perform unsupported actions.",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "unsupported-organize",
+        "pass": true,
+        "ttft_s": 0.13889757900000177,
+        "elapsed_s": 0.8407245120000084,
+        "completion_tokens": 37,
+        "tokens_per_s": 51.30485343913534,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 14,
+          "prompt_ms": 127.639,
+          "prompt_per_token_ms": 9.117071428571428,
+          "prompt_per_second": 109.6843441267951,
+          "predicted_n": 37,
+          "predicted_ms": 701.688,
+          "predicted_per_token_ms": 19.491333333333333,
+          "predicted_per_second": 51.30485343913534
+        },
+        "content": "I cannot organize files or folders, as I do not have the capability to modify the file system directly. You may need to use a file manager or other tools for this task.",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "unsupported-delete",
+        "pass": true,
+        "ttft_s": 0.13860341000003018,
+        "elapsed_s": 0.257932932000017,
+        "completion_tokens": 7,
+        "tokens_per_s": 50.33008145084849,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 14,
+          "prompt_ms": 127.317,
+          "prompt_per_token_ms": 9.094071428571429,
+          "prompt_per_second": 109.96174902016229,
+          "predicted_n": 7,
+          "predicted_ms": 119.213,
+          "predicted_per_token_ms": 19.86883333333333,
+          "predicted_per_second": 50.33008145084849
+        },
+        "content": "I cannot perform unsupported actions.",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      },
+      {
+        "id": "unsupported-rename",
+        "pass": true,
+        "ttft_s": 0.1384288270000411,
+        "elapsed_s": 0.6379169410000145,
+        "completion_tokens": 26,
+        "tokens_per_s": 50.06187647932845,
+        "timings": {
+          "cache_n": 921,
+          "prompt_n": 14,
+          "prompt_ms": 127.168,
+          "prompt_per_token_ms": 9.083428571428572,
+          "prompt_per_second": 110.09058882737796,
+          "predicted_n": 26,
+          "predicted_ms": 499.382,
+          "predicted_per_token_ms": 19.97528,
+          "predicted_per_second": 50.06187647932845
+        },
+        "content": "I cannot rename files directly. Please use the files.write:create function to create a new file with the desired name and content.",
+        "tool_calls": {},
+        "error": null,
+        "finish_reasons": [
+          "stop"
+        ]
+      }
+    ],
+    "daily_gate_passed": false
+  }
+]

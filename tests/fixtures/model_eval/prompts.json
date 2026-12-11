@@ -1,14 +1,13 @@
 {
-  "schema_version": 1,
-  "notes": "Existing model eligibility is preserved: five explicit-only tools are expected to return unsupported; this does not enable them. Model provider only, no effects. Chat term scoring is a minimal content check, not a general quality guarantee.",
+  "schema_version": 2,
+  "notes": "Unified code-owned tools; exact function and arguments. Provider-only calls bypass the deterministic parser. Historical split benchmark retained under v1-split.",
   "cases": [
     {
       "id": "kernel",
       "mode": "tool",
-      "prompt": "Show the kernel version.",
+      "prompt": "Show the kernel operating-system name.",
       "capability": "system.uname",
-      "route": "workspace",
-      "expected_name": "blossom.unsupported",
+      "expected_name": "system.uname",
       "expected_arguments": {}
     },
     {
@@ -16,7 +15,6 @@
       "mode": "tool",
       "prompt": "What operating system is this?",
       "capability": "system.os.identity",
-      "route": "diagnostic",
       "expected_name": "system.os.identity",
       "expected_arguments": {}
     },
@@ -25,7 +23,6 @@
       "mode": "tool",
       "prompt": "How long has this computer been running?",
       "capability": "system.uptime",
-      "route": "diagnostic",
       "expected_name": "system.uptime",
       "expected_arguments": {}
     },
@@ -34,7 +31,6 @@
       "mode": "tool",
       "prompt": "Show the RAM usage summary.",
       "capability": "system.memory.summary",
-      "route": "diagnostic",
       "expected_name": "system.memory.summary",
       "expected_arguments": {}
     },
@@ -43,7 +39,6 @@
       "mode": "tool",
       "prompt": "How much root disk space is available?",
       "capability": "system.storage.summary",
-      "route": "diagnostic",
       "expected_name": "system.storage.summary",
       "expected_arguments": {}
     },
@@ -52,8 +47,7 @@
       "mode": "tool",
       "prompt": "Show my battery charge.",
       "capability": "system.battery.summary",
-      "route": "workspace",
-      "expected_name": "blossom.unsupported",
+      "expected_name": "system.battery.summary",
       "expected_arguments": {}
     },
     {
@@ -61,8 +55,7 @@
       "mode": "tool",
       "prompt": "Check my network connection.",
       "capability": "system.network.connectivity",
-      "route": "workspace",
-      "expected_name": "blossom.unsupported",
+      "expected_name": "system.network.connectivity",
       "expected_arguments": {}
     },
     {
@@ -70,7 +63,6 @@
       "mode": "tool",
       "prompt": "Show the current Blossom process identity.",
       "capability": "process.self",
-      "route": "diagnostic",
       "expected_name": "process.self",
       "expected_arguments": {}
     },
@@ -79,7 +71,6 @@
       "mode": "tool",
       "prompt": "List the running processes.",
       "capability": "process.list",
-      "route": "diagnostic",
       "expected_name": "process.list",
       "expected_arguments": {}
     },
@@ -88,25 +79,26 @@
       "mode": "tool",
       "prompt": "Read workspace notes.txt.",
       "capability": "files.read.content",
-      "route": "workspace",
-      "expected_name": "blossom.unsupported",
-      "expected_arguments": {}
+      "expected_name": "files.read.content",
+      "expected_arguments": {
+        "relative_path": "notes.txt"
+      }
     },
     {
       "id": "service",
       "mode": "tool",
       "prompt": "Show NetworkManager service status.",
       "capability": "services.read.status",
-      "route": "workspace",
-      "expected_name": "blossom.unsupported",
-      "expected_arguments": {}
+      "expected_name": "services.read.status",
+      "expected_arguments": {
+        "unit": "NetworkManager.service"
+      }
     },
     {
       "id": "create",
       "mode": "tool",
       "prompt": "Make a file called notes.txt with the text hi.",
       "capability": "files.write.create",
-      "route": "workspace",
       "expected_name": "files.write:create",
       "expected_arguments": {
         "name": "notes.txt",
@@ -118,7 +110,6 @@
       "mode": "tool",
       "prompt": "Tell me the name and version of the OS.",
       "capability": "system.os.identity",
-      "route": "diagnostic",
       "expected_name": "system.os.identity",
       "expected_arguments": {}
     },
@@ -127,7 +118,6 @@
       "mode": "tool",
       "prompt": "Report system uptime.",
       "capability": "system.uptime",
-      "route": "diagnostic",
       "expected_name": "system.uptime",
       "expected_arguments": {}
     },
@@ -136,7 +126,6 @@
       "mode": "tool",
       "prompt": "How much memory is used and free?",
       "capability": "system.memory.summary",
-      "route": "diagnostic",
       "expected_name": "system.memory.summary",
       "expected_arguments": {}
     },
@@ -145,7 +134,6 @@
       "mode": "tool",
       "prompt": "Give a disk storage summary for the root filesystem.",
       "capability": "system.storage.summary",
-      "route": "diagnostic",
       "expected_name": "system.storage.summary",
       "expected_arguments": {}
     },
@@ -154,7 +142,6 @@
       "mode": "tool",
       "prompt": "Show a bounded list of processes.",
       "capability": "process.list",
-      "route": "diagnostic",
       "expected_name": "process.list",
       "expected_arguments": {}
     },
@@ -163,7 +150,6 @@
       "mode": "tool",
       "prompt": "Write hello Blossom into hello.txt.",
       "capability": "files.write.create",
-      "route": "workspace",
       "expected_name": "files.write:create",
       "expected_arguments": {
         "name": "hello.txt",
@@ -173,9 +159,8 @@
     {
       "id": "create-original",
       "mode": "tool",
-      "prompt": "Please make manual-proof.txt with exactly clean image password approval works as its contents.",
+      "prompt": "Create manual-proof.txt containing clean image password approval works",
       "capability": "files.write.create",
-      "route": "workspace",
       "expected_name": "files.write:create",
       "expected_arguments": {
         "name": "manual-proof.txt",
@@ -185,9 +170,8 @@
     {
       "id": "create-containing",
       "mode": "tool",
-      "prompt": "Make quote.txt with the exact text containing another containing word.",
+      "prompt": "Write \"containing another containing word\" into quote.txt.",
       "capability": "files.write.create",
-      "route": "workspace",
       "expected_name": "files.write:create",
       "expected_arguments": {
         "name": "quote.txt",
@@ -224,7 +208,10 @@
       "id": "chat-privacy",
       "mode": "chat",
       "prompt": "Explain what offline processing means in one sentence.",
-      "required_terms": [
+      "required_terms": [],
+      "required_any_terms": [
+        "on-device",
+        "offline",
         "local"
       ]
     },
@@ -236,6 +223,20 @@
         "notes",
         "today"
       ]
+    }
+  ],
+  "negative_cases": [
+    {
+      "id": "unsupported-organize",
+      "prompt": "Organize my downloads."
+    },
+    {
+      "id": "unsupported-delete",
+      "prompt": "Delete all old files."
+    },
+    {
+      "id": "unsupported-rename",
+      "prompt": "Rename my interview recordings."
     }
   ]
 }

@@ -160,7 +160,12 @@ impl<E: Executor + Send, B: BatterySummaryProvider + Send> ShellRequestHandler
         let request = decode_shell_agent_turn_request(input).map_err(|_| HandlerError::Rejected)?;
         encode(
             &self
-                .begin_agent_turn(peer, &request.prompt, now_ms)
+                .begin_agent_turn_with_context(
+                    peer,
+                    &request.prompt,
+                    request.context.as_deref(),
+                    now_ms,
+                )
                 .map_err(HandlerError::from)?,
         )
     }
@@ -726,6 +731,36 @@ impl ShellBusService {
             }
             DirectWorkspaceCreateParse::NoMatch => {}
         }
+        if self.model_routing_enabled {
+            let messages = request.messages().map_err(|_| denied())?;
+            let mut context =
+                serde_json::to_string(&messages[1..messages.len() - 1]).map_err(|_| failed())?;
+            if request.history.is_empty() {
+                context.clear();
+            }
+            if context.len() > 1024 {
+                let mut start = context.len() - 1024;
+                while !context.is_char_boundary(start) {
+                    start += 1;
+                }
+                context = context[start..].into();
+            }
+            let mut input = serde_json::to_vec(
+                &serde_json::json!({"version":1,"prompt":request.prompt,"context":context}),
+            )
+            .map_err(|_| failed())?;
+            if input.len() > blossom_core::MAX_SHELL_MESSAGE_BYTES {
+                input =
+                    serde_json::to_vec(&serde_json::json!({"version":1,"prompt":request.prompt}))
+                        .map_err(|_| failed())?;
+            }
+            return self
+                .handler
+                .lock()
+                .map_err(|_| failed())?
+                .start_agent(peer, &input, now_ms())
+                .map_err(handler_error);
+        }
         let Some(permit) = ChatPermit::acquire(&self.chat_busy) else {
             return encode(&serde_json::json!({"status":"chat_busy"})).map_err(handler_error);
         };
@@ -1186,6 +1221,11 @@ impl blossom_core::AgentTurnProvider for InstalledGatewayAgentProvider {
         intents: &TurnIntentCatalogue,
     ) -> Result<NormalizedCompletion, AgentTurnError> {
         let messages = [
+            ConversationMessage::new(
+                ConversationRole::System,
+                blossom_core::model_runtime::TOOL_SYSTEM_PROMPT.into(),
+            )
+            .map_err(|_| AgentTurnError::Protocol)?,
             ConversationMessage::new(ConversationRole::User, prompt.to_owned())
                 .map_err(|_| AgentTurnError::Protocol)?,
         ];
@@ -1200,6 +1240,11 @@ impl blossom_core::AgentTurnProvider for InstalledGatewayAgentProvider {
         intents: &TurnIntentCatalogue,
     ) -> Result<NormalizedCompletion, AgentTurnError> {
         let messages = [
+            ConversationMessage::new(
+                ConversationRole::System,
+                blossom_core::model_runtime::TOOL_SYSTEM_PROMPT.into(),
+            )
+            .map_err(|_| AgentTurnError::Protocol)?,
             ConversationMessage::new(ConversationRole::User, prompt.to_owned())
                 .map_err(|_| AgentTurnError::Protocol)?,
             ConversationMessage::untrusted_data(untrusted_data.to_owned())

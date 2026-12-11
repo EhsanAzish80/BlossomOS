@@ -146,7 +146,7 @@ ApplicationWindow {
             id: replyLayout
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
             spacing: 8
-            Label { text: "Local model · text only"; color: AppStyle.Theme.textSecondary; font.pixelSize: 12 }
+            Label { text: "Local response · text only"; color: AppStyle.Theme.textSecondary; font.pixelSize: 12 }
             ScrollView {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(320, answer.implicitHeight + 24)

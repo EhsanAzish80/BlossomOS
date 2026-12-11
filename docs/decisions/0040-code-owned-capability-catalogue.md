@@ -18,7 +18,7 @@ The registry now supplies:
 3. Model names/descriptions and the shipped workspace-agent catalogue projection.
 4. The closed kind used by the engine's exhaustive executor dispatch.
 
-The model receives definitions for a trusted caller-selected subset, never ownership of the registry. `blossom.unsupported` is a result, not an executable capability. Unknown names and extra command, scope, executor or approval fields are rejected. Existing model/wire aliases are preserved, including `files.write:create` versus `files.write.create`.
+The model receives definitions from the code-owned catalogue, never ownership of the registry. The historical unsupported sentinel was removed by the unified-turn addendum below. Unknown names and extra command, scope, executor or approval fields are rejected. Existing model/wire aliases are preserved, including `files.write:create` versus `files.write.create`.
 
 An adversarial model cannot add an executor through this protocol, assuming the trusted code and its integrity hold. This is not protection against a compromised kernel, root replacing the program, or a person approving the wrong allowed effect.
 
@@ -41,7 +41,7 @@ A specification is not authority. Actual file descriptors, scope containment, po
 | files.write.create | files.write:create | retained workspace authority, create only |
 | services.read.status | services.read:status | selected allowlisted service |
 
-These entries are an inventory of existing core implementations, not a statement that Ask Blossom exposes all of them. The workspace agent still advertises only unsupported and workspace creation; the existing read-only diagnostic intents remain available only to trusted diagnostic callers. The model path remains off by default because correctness gates failed.
+These entries describe existing core implementations. The unified-turn addendum below supersedes the original split exposure. Image defaults still leave model routing off; qualified Daily can opt in explicitly.
 
 ## Boundaries still outside this slice
 
@@ -61,3 +61,11 @@ The benefit is one reviewable core inventory, coupled to existing typed enforcem
 ## Compatibility and validation
 
 No model/schema/profile hash, wire tool alias, policy default, approval token format or installed image is intentionally changed. No new executor or capability is enabled. Local tests must cover unknown/unimplemented actions, authority injection, catalogue-subset rejection, existing approval/policy behavior and target-Linux providers. A refactor can be rolled back without an on-disk migration. Package/image qualification remains a separate gate.
+
+## Unified-turn addendum — 11 December 2026
+
+The original diagnostic/workspace model split is superseded. A single projection offers the 11 implemented Read tools plus workspace create. No auxiliary memory or plan executor is exposed. Fixed reads stay fixed; model file reads use the descriptor-root workspace text reader, rejecting paths, symlinks, hardlinks and changed identities; service requests remain exact status queries with validated `.service` units. `system.uname` still runs only `uname -s`, not an arbitrary uname command or version reader.
+
+Tool choice is automatic, with no `blossom.unsupported` tool. Every tool turn is capped at 128 tokens; an incomplete capped call is discarded and replaced with “I can't do that yet.” Plain text is never interpreted as a tool or command. The existing model-origin click requirement remains, including reads; Tier 1 creation still skips polkit, and all Tier 2, lock and authentication policy is unchanged. Read previews bind the original request and exact selection. Verified read results are bounded plain text; overflow is visibly marked. Existing in-memory chat context is bounded and relayed as untrusted context, never part of the authority.
+
+V1 and the first unified run remain separate evidence. The revised fixed prompts use actual tools, natural create wording and privacy synonyms. A code-exported fixture checks 20 tools, five chat requests and three additional no-tool probes for all three model artifacts. Keep 1.7B unless 4B wins at least three cases; Daily enablement requires at least 18/20 with zero capped turns, no missing cases and no tool call on the no-action probes. The final measured tool scores are 12/20, 19/20 and 20/20 respectively; 1.7B chat is only 3/5. This is bounded tool-selection evidence, not general chat or prompt-injection correctness. Installed-package/click/lock checks remain a separate deployment gate.
