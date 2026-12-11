@@ -22,3 +22,9 @@ Uninstall requests open an installed-app chooser, then a complete root-held remo
 - All five installed Blossom packages report zero altered files.
 
 Evidence is local at `/Volumes/Lacie/Projects/BlossomOS-Daily-2026-12-09/support/daily-actions-2026-12-11/`. Credentialed overlays are discarded after export. This gate does not qualify arbitrary Linux administration, semantic autonomous tool use, bulk removal, recursive cleanup, purge, physical hardware or a clean release image.
+
+## Daily deployment
+
+Installed locally: core 0.9.0-13, shell 0.9.0-24, GNOME integration 0.1.0-16, model runtime b10775-6 and app installer 0.1.0-9. Integrity checks report zero altered files and no stale Blossom executable. The existing password, Workspace and Chromium profile were preserved.
+
+Daily is locked (logind LockedHint=yes), so its active session guard correctly keeps the broker stopped. No unlock bypass was used. Interactive opening on Daily awaits the owner's normal unlock; the full real-GNOME overlay opening/removal gate passed. The exported root audit chain verifies, including the operation=remove success event. The disposable overlay was shut down and discarded after export.
