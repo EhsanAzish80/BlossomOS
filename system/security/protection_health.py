@@ -129,6 +129,13 @@ def verify_installed(root, inventory):
     for original in sorted(paths):
         p = original
         try:
+            # Check the link's containing path as well as its resolved target.
+            for parent in original.parents:
+                if parent == root:
+                    break
+                ps = parent.lstat()
+                if not stat.S_ISDIR(ps.st_mode) or ps.st_uid or ps.st_mode & 0o022:
+                    raise ValueError('unsafe original parent')
             for _ in range(8):
                 s = p.lstat()
                 if not stat.S_ISLNK(s.st_mode):

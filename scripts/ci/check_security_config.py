@@ -23,6 +23,7 @@ for dest in ('/usr/lib/blossom-os/protection-health.py', '/usr/share/blossom-os/
     assert re.search(r'install -Dm0?644 [^\n]+"\$pkgdir'+re.escape(dest)+r'"', core), dest
 assert '--build-manifest "$repo_root"' in core
 for recipe in (ROOT/'distribution/packages').glob('*/PKGBUILD'):
+    assert not re.search(r'\bchown\b[^\n]*\$pkgdir', recipe.read_text()), recipe
     for line in recipe.read_text().splitlines():
         if any(x in line for x in ('polkit-1/', 'dbus-1/', 'model-profiles/', 'sudoers', 'pacman.conf')):
             assert not re.search(r'(?:chmod|install -\w*m)\s*0?[0-7]*[2367][0-7]\b', line), line
@@ -31,6 +32,8 @@ for name in ('build_arm64_development_image.sh', 'build_gnome_arm64_image.sh'):
     builder = (ROOT/'scripts/distribution'/name).read_text()
     assert 'protection-health.py --verify-installed /' in builder
     assert 'protection-health.py --add-hold /etc/pacman.conf' in builder
+    if 'physical-rootfs/.' in builder:
+        assert 'cp -a --no-preserve=ownership' in builder
 assert 'protection-health.py --add-hold /etc/pacman.conf' in (ROOT/'scripts/distribution/build_physical_candidate.sh').read_text()
 for name in ('distribution/archiso/pacman.conf', 'distribution/evidence/pacman-snapshot.conf'):
     text = (ROOT/name).read_text()

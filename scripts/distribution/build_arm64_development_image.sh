@@ -169,7 +169,7 @@ chroot "$work/root" python3 /opt/blossom-source/scripts/package_llama_cpp_runtim
   --verify-installed-root / \
   --gateway-binary /usr/lib/blossom-os/blossom-model-gateway
 
-cp -a "$repo/distribution/physical-rootfs/." "$work/root/"
+cp -a --no-preserve=ownership "$repo/distribution/physical-rootfs/." "$work/root/"
 chroot "$work/root" python3 -I /usr/lib/blossom-os/protection-health.py --add-hold /etc/pacman.conf
 chmod 0440 "$work/root/etc/sudoers.d/10-blossom-wheel"
 rm -rf "$work/root/home/alarm"
