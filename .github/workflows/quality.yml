@@ -48,6 +48,7 @@ jobs:
           python3 scripts/ci/check_desktop_platform.py
           python3 scripts/ci/check_desktop_launcher.py
           python3 scripts/ci/check_image_packages.py
+          python3 scripts/ci/check_security_config.py
           python3 scripts/ci/check_legacy_references.py
 
       - name: Validate privileged helper packaging boundary

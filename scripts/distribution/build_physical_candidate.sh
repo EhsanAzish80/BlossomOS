@@ -85,6 +85,7 @@ fi
 
 cp -a "$repo/distribution/physical-rootfs/." "$rootfs/"
 chmod 0440 "$rootfs/etc/sudoers.d/10-blossom-wheel"
+chroot "$rootfs" python3 -I /usr/lib/blossom-os/protection-health.py --add-hold /etc/pacman.conf
 model_root=${BLOSSOM_LLAMA_CPP_RUNTIME_ROOT:-}
 if [[ -z "$model_root" || ! -d "$model_root" || -L "$model_root" ]]; then
   echo "candidate requires a closed BLOSSOM_LLAMA_CPP_RUNTIME_ROOT package tree" >&2
@@ -210,6 +211,7 @@ cp "$repo/distribution/archiso/profiledef.sh" "$profile/profiledef.sh"
 cp "$repo/distribution/archiso/pacman.conf" "$profile/pacman.conf"
 cp "$repo/distribution/archiso/packages.x86_64" "$profile/packages.x86_64"
 cp -a "$repo/distribution/archiso/airootfs/." "$profile/airootfs/"
+install -Dm0644 "$repo/distribution/archiso/pacman.conf" "$profile/airootfs/etc/pacman.conf"
 install -d -m 0755 "$profile/airootfs/etc/systemd/system/multi-user.target.wants"
 ln -sf /usr/lib/systemd/system/NetworkManager.service \
   "$profile/airootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service"

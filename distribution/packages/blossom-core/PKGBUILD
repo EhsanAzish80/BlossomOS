@@ -1,10 +1,10 @@
 pkgname=blossom-core
 pkgver=0.9.0
-pkgrel=24
+pkgrel=25
 pkgdesc='Blossom OS reviewed service boundaries'
 arch=('x86_64' 'aarch64')
 license=('Apache-2.0')
-depends=('bubblewrap' 'dbus-broker' 'systemd')
+depends=('bubblewrap' 'dbus-broker' 'systemd' 'python' 'python-gobject')
 options=('!strip')
 backup=('etc/blossom-os/model-profiles/features.json')
 source=()
@@ -37,6 +37,13 @@ package() {
   ln -s ../blossom-system-profile.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/blossom-system-profile.service"
   install -Dm0644 "${BLOSSOM_REPO_ROOT:-$startdir/../../..}/system/model-runtime/features.json" "$pkgdir/etc/blossom-os/model-profiles/features.json"
   local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
+  install -Dm0644 "$repo_root/system/security/protection_health.py" "$pkgdir/usr/lib/blossom-os/protection-health.py"
+  install -Dm0644 "$repo_root/system/security/inventory.json" "$pkgdir/usr/share/blossom-os/security/inventory.json"
+  python3 -I "$repo_root/system/security/protection_health.py" --build-manifest "$repo_root" > "$srcdir/security-expected.json"
+  install -Dm0644 "$srcdir/security-expected.json" "$pkgdir/usr/share/blossom-os/security/expected.json"
+  install -Dm0644 "$repo_root/system/security/blossom-protection-health@.service" "$pkgdir/usr/lib/systemd/system/blossom-protection-health@.service"
+  install -d "$pkgdir/usr/lib/systemd/system/user@1000.service.wants"
+  ln -s ../blossom-protection-health@.service "$pkgdir/usr/lib/systemd/system/user@1000.service.wants/blossom-protection-health@1000.service"
   install -Dm0644 "$repo_root/system/model-runtime/registry/tool-prompts.json" "$pkgdir/usr/share/blossom-os/tool-prompts.json"
   install -Dm0644 "$repo_root/system/shell/packaging/blossom-folder-state.conf" "$pkgdir/usr/lib/tmpfiles.d/blossom-folder-state.conf"
   install -Dm0755 "$srcdir/target/release/blossom-shell-service" \

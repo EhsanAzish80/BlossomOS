@@ -123,6 +123,8 @@ chroot "$root" pacman -Q >"$work/packages.txt"
 ! find "$root/etc/polkit-1" "$root/usr/share/polkit-1" -type f -iname '*qualification*' | grep -q .
 ! find "$root/usr/share/gnome-shell/extensions" -name '*missing-agent*' | grep -q .
 chroot "$root" pacman -Qkk blossom-core blossom-shell blossom-gnome-integration >"$work/package-integrity.txt"
+chroot "$root" python3 -I /usr/lib/blossom-os/protection-health.py --add-hold /etc/pacman.conf
+chroot "$root" python3 -I /usr/lib/blossom-os/protection-health.py --verify-installed / >"$work/security-config.txt"
 quiesce_image_keyrings "$root" || true
 for directory in opt/blossom-packages var/cache/pacman/pkg run dev proc sys boot; do unmount_image_tree "$root/$directory"; done
 unmount_image_tree "$root"
