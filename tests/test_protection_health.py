@@ -25,3 +25,5 @@ class ProtectionHealthTests(unittest.TestCase):
             MODULE.compare_manifest({'version': 1, 'files': {path: 'invalid'}})
         with self.assertRaises(ValueError):
             MODULE.compare_manifest({'version': 1, 'files': {'/': '0'*64}})
+        self.assertEqual(MODULE.public_failures(['password=private-text']),
+                         ['security configuration ownership or integrity failed'])

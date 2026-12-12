@@ -234,7 +234,41 @@ def health(inventory):
     return failures
 
 
+def public_failures(failures):
+    # Only code-owned labels cross the journal/notification boundary. Even a
+    # damaged administrator file must not turn its text into an audit payload.
+    messages = {
+        'broker inactive': 'broker inactive',
+        'security inventory missing or unsafe': 'security inventory missing or unsafe',
+        'security manifest missing or unsafe': 'security manifest missing or unsafe',
+        'health check command failed or timed out': 'health check command failed or timed out',
+        'pacman HoldPkg incomplete': 'pacman HoldPkg incomplete',
+        'unsafe or missing pacman include': 'Pacman security include invalid',
+        'unsafe sudoers include': 'sudoers include invalid',
+        'invalid receipt or pacman config': 'security receipt or Pacman config invalid',
+        'too many pacman includes': 'Pacman include limit exceeded',
+    }
+    for path, label in (
+        ('/usr/share/dbus-1/system.d/org.blossomos.Privileged1.conf', 'broker D-Bus policy'),
+        ('/usr/share/dbus-1/system.d/org.blossomos.AppInstall1.conf', 'installer D-Bus policy'),
+        ('/usr/share/polkit-1/actions/org.blossomos.shell.policy', 'broker approval action'),
+        ('/usr/share/polkit-1/actions/org.blossomos.privileged1.policy', 'helper authorization action'),
+        ('/usr/share/polkit-1/actions/org.blossomos.app-install.policy', 'installer authorization action'),
+        ('/usr/lib/systemd/system/blossom-shell-broker@.service', 'broker unit'),
+        ('/usr/lib/systemd/system/blossom-shell-broker@1000.service.d/60-gnome-guard.conf', 'GNOME guard drop-in'),
+    ):
+        messages['changed ' + path] = label + ' changed'
+        messages['missing or unsafe ' + path] = label + ' missing or unsafe'
+    result = []
+    for failure in failures:
+        message = messages.get(failure, 'security configuration ownership or integrity failed')
+        if message not in result:
+            result.append(message)
+    return result
+
+
 def report(failures):
+    failures = public_failures(failures)
     # A separate structured journal audit event, available even if the broker
     # or its own chained audit is unavailable. No user content is recorded.
     print(json.dumps({'event': 'protection_health', 'healthy': not failures,
@@ -275,7 +309,7 @@ def main():
     except subprocess.SubprocessError:
         failures = ['health check command failed or timed out']
     if args.verify_installed:
-        print(json.dumps({'security_config_failures': failures}, sort_keys=True))
+        print(json.dumps({'security_config_failures': public_failures(failures)}, sort_keys=True))
     else:
         report(failures)
     raise SystemExit(bool(failures))

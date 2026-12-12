@@ -51,7 +51,7 @@ def main():
         policy.rename(backup)
         code, broken = check()
         assert code != 0 and not broken['healthy'], broken
-        assert any(str(policy) in s for s in broken['reasons']), broken
+        assert 'broker D-Bus policy missing or unsafe' in broken['reasons'], broken
         result['broken'] = broken
         (args.output/'phase').write_text('broken-notification-visible\n')
         # Allow a screenshot of the real GNOME critical/resident notification.

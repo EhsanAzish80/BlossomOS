@@ -42,7 +42,7 @@ class TrustedApprovalQualificationTests(unittest.TestCase):
         physical_gdm = (
             ROOT / "distribution/physical-rootfs/etc/gdm/custom.conf"
         ).read_text(encoding="utf-8")
-        self.assertIn('cp -a "$repo/distribution/physical-rootfs/."', arm_builder)
+        self.assertIn('cp -a --no-preserve=ownership "$repo/distribution/physical-rootfs/."', arm_builder)
         self.assertNotIn("[initial_session]", physical_builder)
         self.assertIn("AutomaticLoginEnable=False", physical_gdm)
 
