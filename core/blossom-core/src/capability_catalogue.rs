@@ -134,7 +134,7 @@ catalogue! {
     ProcessSelf => ("process.self", ProcessReadSelf, Read, Empty, OwnProcess, TypedReadOnlyProvider, Some(ModelIntentKind::ProcessSelf), Some("process.self"), Some("Read the current Blossom process identity."), UnifiedTurn),
     ProcessList => ("process.list", ProcessReadList, Read, Empty, BoundedProcessList, TypedReadOnlyProvider, Some(ModelIntentKind::ProcessList), Some("process.list"), Some("Propose reading a bounded process list."), UnifiedTurn),
     FilesReadContent => ("files.read.content", FilesReadContent, Read, SelectedFile, HeldSelectedFile, DescriptorFileRead, Some(ModelIntentKind::FilesReadContent), Some("files.read.content"), Some("Read one root-level .txt or .md file in the workspace, using its relative_path."), ExplicitOnly),
-    FilesWriteCreate => ("files.write.create", FilesWriteCreate, Reversible, WorkspaceCreate, HeldWorkspaceCreateOnly, DescriptorWorkspaceCreate, Some(ModelIntentKind::FilesWriteCreate), Some("files.write:create"), Some("Propose creating one bounded workspace file."), UnifiedTurn),
+    FilesWriteCreate => ("files.write.create", FilesWriteCreate, Reversible, WorkspaceCreate, AllowedUserRoots, DescriptorWorkspaceCreate, Some(ModelIntentKind::FilesWriteCreate), Some("files.write:create"), Some("Propose creating one bounded workspace file."), UnifiedTurn),
     ServicesReadStatus => ("services.read.status", ServicesReadStatus, Read, SelectedService, AllowlistedService, FixedServiceQuery, Some(ModelIntentKind::ServicesReadStatus), Some("services.read.status"), Some("Read the state of one exact systemd service unit; never change it."), UnifiedTurn),
 }
 

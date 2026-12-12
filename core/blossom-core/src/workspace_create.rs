@@ -111,8 +111,62 @@ pub fn parse_obvious_workspace_create(prompt: &str) -> DirectWorkspaceCreatePars
     }
 }
 
-/// Original user text, never model output, owns an explicitly supplied payload.
-/// Ambiguous quotes fail closed rather than choosing a different payload.
+/// Positive, explicit create syntax. Returns only a reviewed root name and a
+/// basename proposal; the root is never supplied to the executor by IPC.
+pub fn parse_direct_folder_create(
+    prompt: &str,
+) -> Result<Option<(String, ModelWorkspaceCreateProposal)>, &'static str> {
+    let text = prompt.trim();
+    let lower = text.to_ascii_lowercase();
+    let Some(prefix) = ["create ", "please create ", "can you create "]
+        .into_iter()
+        .find(|p| lower.starts_with(p))
+    else {
+        return Ok(None);
+    };
+    let body = &text[prefix.len()..];
+    let Some(separator) = body.to_ascii_lowercase().find(" containing ") else {
+        return Ok(None);
+    };
+    let mut name = body[..separator].trim().trim_matches('`');
+    for prefix in [
+        "a text file called ",
+        "a text file named ",
+        "a file called ",
+        "a file named ",
+        "a file ",
+        "file ",
+    ] {
+        if name.to_ascii_lowercase().starts_with(prefix) {
+            name = name[prefix.len()..].trim();
+            break;
+        }
+    }
+    let (root, filename) = if name.contains('/') {
+        let path = crate::folder_tools::parse_model_path(name).map_err(|_| "Use a destination in Workspace, Documents, Downloads, Desktop, Pictures, Music or Videos. Nothing was done.")?;
+        let (root, filename) = path
+            .split_once('/')
+            .ok_or("Please include a filename, such as Desktop/hello.txt. Nothing was done.")?;
+        if filename.contains('/') {
+            return Err(
+                "Create a file directly in one of the seven permitted folders for now; nested-folder creation is not supported. Nothing was done.",
+            );
+        }
+        (root.to_owned(), filename.to_owned())
+    } else {
+        ("Workspace".into(), name.to_owned())
+    };
+    let proposal = ModelWorkspaceCreateProposal {
+        name: filename,
+        content: body[separator + " containing ".len()..].trim().into(),
+    };
+    validate_model_workspace_proposal(&proposal).map_err(|_| "Please give a filename (1–64 lowercase letters, digits, dots, underscores or hyphens), for example: create Desktop/hello.txt containing hello world. Nothing was done.")?;
+    let proposal = apply_explicit_create_content(prompt, proposal)
+        .map_err(|_| "The file content is empty, ambiguous or too long. Nothing was done.")?;
+    Ok(Some((root, proposal)))
+}
+
+/// Original user text owns an explicitly supplied payload; ambiguous quotes fail closed.
 pub fn apply_explicit_create_content(
     prompt: &str,
     mut proposal: ModelWorkspaceCreateProposal,
@@ -1200,5 +1254,39 @@ mod tests {
             );
             assert!(!root.0.join("parent/new.txt").exists());
         }
+    }
+}
+
+#[cfg(test)]
+mod direct_folder_create_tests {
+    use super::*;
+    #[test]
+    fn explicit_root_create_keeps_name_and_content_and_refuses_escapes() {
+        for root in crate::folder_tools::ROOT_NAMES {
+            let prompt = format!("Create {root}/hello.txt containing hello world");
+            let (selected, p) = parse_direct_folder_create(&prompt).unwrap().unwrap();
+            assert_eq!(selected, root);
+            assert_eq!(p.name, "hello.txt");
+            assert_eq!(p.content, "hello world");
+        }
+        let (root, p) = parse_direct_folder_create(
+            "can you create Desktop/hello.txt containing \"hello world\"",
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(root, "Desktop");
+        assert_eq!(p.content, "hello world");
+        for bad in [
+            "create /etc/hello.txt containing x",
+            "create Desktop/../hello.txt containing x",
+            "create Desktop/sub/hello.txt containing x",
+            "can you create a txt file on desktop containing \"hello world\"",
+        ] {
+            assert!(parse_direct_folder_create(bad).is_err(), "{bad}");
+        }
+        assert_eq!(
+            parse_direct_folder_create("how much free space?").unwrap(),
+            None
+        );
     }
 }
