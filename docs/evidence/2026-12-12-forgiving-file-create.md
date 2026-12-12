@@ -77,3 +77,19 @@ was marked deleted. The finished disposable build VM was shut down.
 Visible smoke tests remain pending. UTM dropped characters from injected
 typing, so that attempt is not counted as a parser test; the owner is entering
 the exact request through the normal UI. Production model schema is unchanged.
+
+
+### Daily visible smoke results
+
+The owner entered the exact typo request. The card visibly showed Parsed
+directly, txt.md, /home/blossom/Desktop and hello world (11 bytes). The owner
+confirmed creation and Undo. For Shopping List, the owner completed approval
+before inspection; the editor visibly showed Shopping List.txt in ~/Desktop
+with exactly milk, eggs. The owner then confirmed Undo. These are UI and
+owner-confirmed results; subsequent UTM exec filesystem probes returned empty
+output and are not counted as independent on-disk hash verification.
+
+Observed display limitation: GnomeApprovalCard.qml:35 still says in Workspace
+while the explicit destination path correctly says Desktop. No policy or
+model-schema change was made during the smoke. The plain model fallback
+check is pending.
