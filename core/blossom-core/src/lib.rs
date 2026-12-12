@@ -30,6 +30,7 @@ pub mod shell_ipc;
 pub mod shell_service;
 pub mod shell_session;
 pub mod storage_summary;
+pub mod system_profile;
 pub mod uptime;
 pub mod verification;
 pub mod workspace_create;

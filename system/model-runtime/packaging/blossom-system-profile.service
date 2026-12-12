@@ -1,0 +1,19 @@
+[Unit]
+Description=Blossom installation hardware and OS snapshot
+After=local-fs.target
+Before=blossom-model-gateway.service blossom-shell-broker@1000.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/blossom-os/blossom-system-profile
+User=root
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/blossom
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

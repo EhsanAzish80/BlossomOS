@@ -1,6 +1,6 @@
 pkgname=blossom-core
 pkgver=0.9.0
-pkgrel=21
+pkgrel=22
 pkgdesc='Blossom OS reviewed service boundaries'
 arch=('x86_64' 'aarch64')
 license=('Apache-2.0')
@@ -31,6 +31,10 @@ build() {
 }
 
 package() {
+  install -Dm0755 "$srcdir/target/release/blossom-system-profile" "$pkgdir/usr/lib/blossom-os/blossom-system-profile"
+  install -Dm0644 "${BLOSSOM_REPO_ROOT:-$startdir/../../..}/system/model-runtime/packaging/blossom-system-profile.service" "$pkgdir/usr/lib/systemd/system/blossom-system-profile.service"
+  install -d "$pkgdir/var/lib/blossom" "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../blossom-system-profile.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/blossom-system-profile.service"
   install -Dm0644 "${BLOSSOM_REPO_ROOT:-$startdir/../../..}/system/model-runtime/features.json" "$pkgdir/etc/blossom-os/model-profiles/features.json"
   local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
   install -Dm0644 "$repo_root/system/model-runtime/registry/tool-prompts.json" "$pkgdir/usr/share/blossom-os/tool-prompts.json"

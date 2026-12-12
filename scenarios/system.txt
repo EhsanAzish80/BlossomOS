@@ -1,0 +1,7 @@
+How long has this computer been running?
+How much RAM is free?
+How much disk space is available?
+What operating system is this?
+What's my battery charge?
+Am I connected to the network?
+Show the running processes

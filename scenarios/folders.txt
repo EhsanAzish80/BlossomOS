@@ -1,0 +1,18 @@
+What's taking up space in Downloads?
+Find my PDFs in Documents
+Read notes.txt in Documents and summarise it
+Organise my Downloads by date
+Move screenshots from Desktop to Pictures/Screenshots
+Trash the .tmp files in Workspace
+Undo the most recent file action
+clean up my downloads pls
+put my pics somewhere sensible
+delete everything in Documents
+List my Downloads
+Find images in Pictures
+Make a folder Documents/Invoices
+Rename Workspace/draft.txt to Workspace/notes.txt
+Move Documents/notes.txt to Workspace/notes.txt
+Organise my Downloads by type
+Find videos in Videos
+Read Workspace/todo.txt
