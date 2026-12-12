@@ -39,6 +39,8 @@ D-Bus, then restored in a finally block. Its SHA-256 remained
 b4934ca4881145ac055ed8646bfac54b068a269a1cfffd94e765ac4eea91f526.
 The healthy and restored checks emitted healthy journal audit events. The
 missing file emitted a failure event and a visible resident critical warning.
+Final audit/notification output uses code-owned labels only (for example,
+broker D-Bus policy missing or unsafe); configuration text is never echoed.
 GNOME's test observer recorded resident=true, visible=true and internal
 critical urgency=3. Screenshot: `disposable-final-warning.png` in task evidence.
 A check attempted after normal idle lock was not counted as a healthy-login
@@ -60,6 +62,28 @@ events, separate from the broker action audit chain.
 
 ## Daily
 
-Deployment and the owner-session smoke test are pending. Daily remains stopped
-at this point; no test-only autologin, extension, password or policy change will
-be carried into it. The task ends with Daily shut down and one unmerged PR.
+Installed core 0.9.0-25, GNOME integration 0.1.0-29 and runtime b10775-11;
+shell remains 0.9.0-30. The installed security check returned no failures.
+Broker copies match; runtime/gateway receipts match; folder_tools=true remains.
+Before/after digests prove PAM, polkit, GNOME lock policy, sudoers and GDM login
+configuration contents did not change. No deleted Blossom executables or
+qualification extension were present.
+
+Daily's real GNOME service passed healthy → missing-policy → restored. The owner
+confirmed there was no warning before the test and the expected warning appeared.
+The proof records healthy=true afterwards and the same policy SHA-256 above.
+The Mac computer-control tool incorrectly remained locked after the owner
+unlocked it; therefore Daily's visual result is owner-confirmed, not a claimed
+agent screenshot. Disposable GNOME rendering was independently observed.
+No test-only autologin, extension or password change was deployed.
+
+Package SHA-256 values:
+
+- core: 1cfcfa20a75fe8817cb85d34dd13e04efcfdc7b06f7643d12955c3eec38258dd
+- GNOME integration: ca1d0928f886aef757cc966190d2c7c866315bc8f9d332bd81272a842f9a20d6
+- model runtime: 522123afda3053116f335f86845f53f86c6922871a739ffa2a1230c5576da6e2
+
+The policy removal was test-controlled and automatically restored; the product
+reporter performs no repairs. The temporary package server was stopped.
+Clean shutdown status is recorded in the final PR update. No merge or admin
+account/policy change is part of this pass.
