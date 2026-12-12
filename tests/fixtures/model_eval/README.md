@@ -59,4 +59,4 @@ measured result remains 26/30 in results-aarch64.json. The separate
 results-offline-replay.json pins original requests/results and current parser.
 The future create-containing case now says `Make quote.txt with the text "another containing word"`;
 it has not been freshly generated. Daily alone enables folder_tools; packaged
-default remains off. Visible organise/click/Undo smoke is pending.
+default remains off. Visible organise/click/Undo passed with independent identity/hash checks; Daily was shut down cleanly.

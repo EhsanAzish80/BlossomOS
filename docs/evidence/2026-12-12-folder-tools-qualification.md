@@ -1,6 +1,6 @@
 # Folder tools qualification — 2026-12-12
 
-Status: owner accepted the offline replay follow-up below. Draft PR; Daily-only flag enabled. Visible organise/click/Undo smoke still pending. No image build.
+Status: owner accepted the offline replay follow-up below. Draft PR; Daily-only flag enabled. Visible organise/click/Undo smoke passed. Daily shut down cleanly. No image build.
 
 ## Model surface and authority
 
@@ -134,6 +134,17 @@ Daily disks passed `qemu-img check` before the fresh boot. Normal owner login
 was used; no password or login policy changed.
 
 Two unique test files were seeded in otherwise empty Downloads; their identities
-and hashes were captured. The visible smoke is pending: UTM displayed the native
-bar, but injected keyboard input did not arrive. The owner was asked to enter
-the request; no plan has been approved and no effect is claimed.
+and hashes were captured. The owner entered `organise my Downloads by type`, clicked Approve, then
+clicked Undo because UTM ignored automated input. The visible card showed all
+four concrete steps and the plan digest. The UI reported four of four completed
+and verified. Independent checks confirmed both files moved into PDF/TXT with
+unchanged inode/SHA-256, then Undo restored both original files and removed both
+created folders. The before/after folder listing matched. Only the two guarded
+test fixtures were cleaned up. JSON proofs are retained on LaCie in the task's
+`daily-evidence/` directory and in the guest qualification directory.
+
+Daily was powered off with guest systemctl; UTM confirmed stopped. The draft
+remains unmerged. No image build or new evaluation ran. Two presentation defects
+remain recorded for review: the expanded plan card still has a stale “One new
+file” summary below its correct complete four-step list; after successful Undo,
+the result header says “Verified local read.” Neither is treated as fixed here.

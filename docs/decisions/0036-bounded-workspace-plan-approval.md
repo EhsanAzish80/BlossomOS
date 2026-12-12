@@ -321,5 +321,5 @@ of the stored real run (29/30, baseline 19/20, negatives 3/3, no caps); no new
 inference was run. Historical failures above remain historical. The root-owned
 `model-profiles/features.json` folder_tools flag defaults off in packages and is
 on only in Daily for owner testing. The unchanged v2 prompt is selected only
-with that flag. Visible installed-package smoke remains pending. See the
+with that flag. Visible installed-package organise/click/Undo passed with independent inode/hash checks; Daily was shut down cleanly. See the
 2026-12-12 folder-tools evidence report.
