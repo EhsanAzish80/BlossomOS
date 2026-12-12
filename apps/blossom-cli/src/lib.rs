@@ -1319,5 +1319,17 @@ fn describe_event(event: &AuditEvent) -> String {
             format_args!("{:?}", verification.reason)
         ),
         AuditEvent::Denied { request_id } => format!("request {request_id} denied by policy"),
+        AuditEvent::FolderOperation {
+            request_id,
+            capability,
+            phase,
+            count,
+            reason,
+            uncertain_step,
+            ..
+        } => format!(
+            "request {request_id} {} phase={phase} count={count} reason={reason:?} uncertain={uncertain_step:?}",
+            capability.as_str()
+        ),
     }
 }

@@ -59,9 +59,15 @@ impl ChatRequest {
         Ok(r)
     }
     pub fn messages(&self) -> Result<Vec<ConversationMessage>, ()> {
-        let mut out = vec![
-            ConversationMessage::new(ConversationRole::System, SYSTEM.into()).map_err(|_| ())?,
-        ];
+        let mut system = SYSTEM.to_owned();
+        if let Ok(profile) = blossom_core::system_profile::read(std::path::Path::new(
+            blossom_core::system_profile::PROFILE_PATH,
+        )) {
+            system.push('\n');
+            system.push_str(&profile.chat_summary());
+        }
+        let mut out =
+            vec![ConversationMessage::new(ConversationRole::System, system).map_err(|_| ())?];
         for m in &self.history {
             let role = match m.role {
                 ChatRole::User => ConversationRole::User,

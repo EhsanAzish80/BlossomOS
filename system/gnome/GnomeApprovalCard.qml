@@ -9,9 +9,11 @@ Rectangle {
     required property var broker
     signal approveRequested()
     property bool details: false
+    readonly property bool isPlan: broker.preview.operation === "files.plan:apply"
     readonly property string destination: String(broker.preview.destination ?? "")
     readonly property string name: destination.slice(destination.lastIndexOf("/") + 1)
-    readonly property string folder: destination.slice(0, destination.lastIndexOf("/"))
+    readonly property string folder: isPlan ? "Every source and destination is listed below" : destination.slice(0, destination.lastIndexOf("/"))
+    onIsPlanChanged: if (isPlan) details = true
     implicitHeight: body.implicitHeight + 32
     color: "#171d27"
     border.color: "#526174"
@@ -30,7 +32,7 @@ Rectangle {
         }
         Label {
             Layout.fillWidth: true
-            text: "Create “" + card.name + "” in Workspace?"
+            text: card.isPlan ? "Apply this file plan?" : "Create “" + card.name + "” in Workspace?"
             textFormat: Text.PlainText
             wrapMode: Text.WrapAnywhere
             color: "#f4f7fb"
@@ -50,7 +52,7 @@ Rectangle {
         }
         ScrollView {
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(128, Math.max(40, contentText.contentHeight + 20))
+            Layout.preferredHeight: Math.min(card.isPlan ? 300 : 128, Math.max(40, contentText.contentHeight + 20))
             clip: true
             TextArea {
                 id: contentText
@@ -135,7 +137,7 @@ Rectangle {
                 text: "Approve"
                 enabled: card.broker.state === "waiting"
                 onClicked: card.approveRequested()
-                Accessible.description: "Authenticate to approve this exact file once."
+                Accessible.description: card.isPlan ? "Approve this complete file plan once." : "Approve this exact file once."
             }
         }
     }

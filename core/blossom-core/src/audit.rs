@@ -55,6 +55,15 @@ pub enum ApprovalAuthenticationOutcome {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AuditEvent {
+    FolderOperation {
+        request_id: String,
+        capability: Capability,
+        phase: String,
+        count: usize,
+        uncertain_step: Option<usize>,
+        digest: String,
+        reason: Option<crate::folder_tools::FolderError>,
+    },
     PlanAccepted {
         plan_id: String,
         correlation_id: String,

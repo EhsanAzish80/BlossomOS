@@ -150,6 +150,7 @@ def main() -> None:
     expected = {
         "README.md",
         "chat-runtime.conf",
+        "blossom-system-profile.service",
         "blossom-model-runtime.sysusers",
         NAMESPACE_UNIT,
         GATEWAY_TEMPLATE,

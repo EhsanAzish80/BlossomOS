@@ -31,8 +31,13 @@ def check_unit() -> None:
         require(value in text, f"missing shell unit boundary: {value.strip()}")
     exposure = [line.strip() for line in text.splitlines()
                 if line.strip().startswith(("BindPaths=", "BindReadOnlyPaths=", "ReadWritePaths=", "ReadOnlyPaths=", "ProtectHome="))]
-    require(exposure == ["ProtectHome=tmpfs", "BindReadOnlyPaths=/run/user/%i/bus", "BindPaths=/home/blossom/Workspace"],
-            "shell may expose only the session bus and bounded workspace through hidden homes")
+    import re
+    source = (ROOT / "core/blossom-core/src/folder_tools.rs").read_text()
+    constant = re.search(r"pub const ROOT_NAMES:.*?= \[(.*?)\];", source, re.S)
+    require(constant is not None, "one canonical folder-root list is required")
+    roots = re.findall(r'"([A-Za-z]+)"', constant.group(1))
+    expected = ["ProtectHome=tmpfs", "BindReadOnlyPaths=/run/user/%i/bus"] + [f"BindPaths=-/home/blossom/{root}" for root in roots] + ["BindPaths=/home/blossom/.local/share/Trash", "BindPaths=/home/blossom/.local/state/blossom-plan-journal"]
+    require(exposure == expected, "broker must expose exactly the seven root binds and code-owned Trash/journal, never the whole home")
     reader = (PACKAGE / "blossom-application-reader@.service").read_text()
     socket = (PACKAGE / "blossom-application-reader.socket").read_text()
     for setting in ("User=blossom", "ProtectHome=read-only", "ProtectSystem=strict",

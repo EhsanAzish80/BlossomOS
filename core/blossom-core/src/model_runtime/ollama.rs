@@ -385,7 +385,14 @@ fn encode_request(request: &InferenceRequest) -> Result<Vec<u8>, OllamaAdapterEr
             .iter()
             .map(|intent| OllamaTool {
                 tool_type: "function",
-                function: intent.definition(),
+                function: if request
+                    .intents()
+                    .contains(super::ModelIntentKind::FilesRead)
+                {
+                    intent.folder_definition()
+                } else {
+                    intent.definition()
+                },
             })
             .collect()
     } else {

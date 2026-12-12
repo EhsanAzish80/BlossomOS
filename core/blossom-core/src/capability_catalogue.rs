@@ -21,6 +21,8 @@ impl ApprovalTier {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum ArgumentContract {
+    FolderQuery,
+    FolderMutation,
     Empty,
     SelectedFile,
     WorkspaceCreate,
@@ -29,6 +31,7 @@ pub enum ArgumentContract {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum ScopeContract {
+    AllowedUserRoots,
     FixedSystemObservation,
     FixedDisplayBattery,
     FixedNetworkState,
@@ -41,6 +44,8 @@ pub enum ScopeContract {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum ExecutorBoundary {
+    DescriptorFolderRead,
+    DescriptorFolderPlan,
     FixedSandboxCommand,
     TypedReadOnlyProvider,
     DescriptorFileRead,
@@ -108,6 +113,17 @@ macro_rules! catalogue {
 }
 
 catalogue! {
+    FilesOrganize => ("files.organize", FilesMove, Reversible, FolderMutation, AllowedUserRoots, DescriptorFolderPlan, Some(ModelIntentKind::FilesOrganize), Some("files.organize"), Some("Propose organizing all immediate regular files in folder by type (extension) or date (month). Code discovers files and builds the complete mkdir/move plan for one click."), UnifiedTurn),
+    FilesMoveMatching => ("files.move_matching", FilesMove, Reversible, FolderMutation, AllowedUserRoots, DescriptorFolderPlan, Some(ModelIntentKind::FilesMoveMatching), Some("files.move_matching"), Some("Propose moving matching regular files from a folder to a destination folder. Pattern is a glob or screenshots/images/pdfs/videos; code discovers names and adds filenames to destinations. One approval."), UnifiedTurn),
+    FilesTrashMatching => ("files.trash_matching", FilesTrash, Reversible, FolderMutation, AllowedUserRoots, DescriptorFolderPlan, Some(ModelIntentKind::FilesTrashMatching), Some("files.trash_matching"), Some("Propose sending matching regular files in folder to freedesktop Trash. Pattern is a glob or screenshots/images/pdfs/videos. Not permanent deletion."), UnifiedTurn),
+    FilesList => ("files.list", FilesList, Read, FolderQuery, AllowedUserRoots, DescriptorFolderRead, Some(ModelIntentKind::FilesList), Some("files.list"), Some("List a folder in the seven permitted roots; at most 200 entries. Read only. For organizing groups use files.organize."), UnifiedTurn),
+    FilesSearch => ("files.search", FilesSearch, Read, FolderQuery, AllowedUserRoots, DescriptorFolderRead, Some(ModelIntentKind::FilesSearch), Some("files.search"), Some("Find files by name_glob OR extension below root; depth 5, at most 5000 scanned and 100 returned. Read only."), UnifiedTurn),
+    FilesRead => ("files.read", FilesRead, Read, FolderQuery, AllowedUserRoots, DescriptorFolderRead, Some(ModelIntentKind::FilesRead), Some("files.read"), Some("Read UTF-8 text from an allowed root, up to 64 KiB. Refuse binary files."), UnifiedTurn),
+    FilesUsage => ("files.usage", FilesUsage, Read, FolderQuery, AllowedUserRoots, DescriptorFolderRead, Some(ModelIntentKind::FilesUsage), Some("files.usage"), Some("Read the twenty biggest items under an allowed folder."), UnifiedTurn),
+    FilesMove => ("files.move", FilesMove, Reversible, FolderMutation, AllowedUserRoots, DescriptorFolderPlan, Some(ModelIntentKind::FilesMove), Some("files.move"), Some("Propose moving ONE existing regular file, never a folder or pattern. If file names are unknown, use files.list or files.search first. Destination includes the file name. Collected into one click-only plan."), ExplicitOnly),
+    FilesRename => ("files.rename", FilesRename, Reversible, FolderMutation, AllowedUserRoots, DescriptorFolderPlan, Some(ModelIntentKind::FilesRename), Some("files.rename"), Some("Propose renaming ONE existing regular file. Source is its exact full path; destination is the new basename in the same folder or an exact full destination path."), UnifiedTurn),
+    FilesMkdir => ("files.mkdir", FilesMkdir, Reversible, FolderMutation, AllowedUserRoots, DescriptorFolderPlan, Some(ModelIntentKind::FilesMkdir), Some("files.mkdir"), Some("Propose creating a folder. Include parent mkdir proposals first if needed."), UnifiedTurn),
+    FilesTrash => ("files.trash", FilesTrash, Reversible, FolderMutation, AllowedUserRoots, DescriptorFolderPlan, Some(ModelIntentKind::FilesTrash), Some("files.trash"), Some("Propose sending ONE exact regular file to freedesktop Trash. Never a directory, root or pattern, never permanent deletion. For groups use files.trash_matching."), ExplicitOnly),
     SystemUname => ("system.uname", SystemReadKernelIdentity, Read, Empty, FixedSystemObservation, FixedSandboxCommand, Some(ModelIntentKind::SystemUname), Some("system.uname"), Some("Read the kernel operating-system name with uname -s, not distribution identity or a version."), UnifiedTurn),
     SystemOsIdentity => ("system.os.identity", SystemReadOsIdentity, Read, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemOsIdentity), Some("system.os.identity"), Some("Read the operating-system identity."), UnifiedTurn),
     SystemUptime => ("system.uptime", SystemReadUptime, Read, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemUptime), Some("system.uptime"), Some("Read the system uptime."), UnifiedTurn),
@@ -117,7 +133,7 @@ catalogue! {
     SystemNetworkConnectivity => ("system.network.connectivity", SystemReadNetworkConnectivity, Read, Empty, FixedNetworkState, TypedReadOnlyProvider, Some(ModelIntentKind::SystemNetworkConnectivity), Some("system.network.connectivity"), Some("Read network connectivity state."), UnifiedTurn),
     ProcessSelf => ("process.self", ProcessReadSelf, Read, Empty, OwnProcess, TypedReadOnlyProvider, Some(ModelIntentKind::ProcessSelf), Some("process.self"), Some("Read the current Blossom process identity."), UnifiedTurn),
     ProcessList => ("process.list", ProcessReadList, Read, Empty, BoundedProcessList, TypedReadOnlyProvider, Some(ModelIntentKind::ProcessList), Some("process.list"), Some("Propose reading a bounded process list."), UnifiedTurn),
-    FilesReadContent => ("files.read.content", FilesReadContent, Read, SelectedFile, HeldSelectedFile, DescriptorFileRead, Some(ModelIntentKind::FilesReadContent), Some("files.read.content"), Some("Read one root-level .txt or .md file in the workspace, using its relative_path."), UnifiedTurn),
+    FilesReadContent => ("files.read.content", FilesReadContent, Read, SelectedFile, HeldSelectedFile, DescriptorFileRead, Some(ModelIntentKind::FilesReadContent), Some("files.read.content"), Some("Read one root-level .txt or .md file in the workspace, using its relative_path."), ExplicitOnly),
     FilesWriteCreate => ("files.write.create", FilesWriteCreate, Reversible, WorkspaceCreate, HeldWorkspaceCreateOnly, DescriptorWorkspaceCreate, Some(ModelIntentKind::FilesWriteCreate), Some("files.write:create"), Some("Propose creating one bounded workspace file."), UnifiedTurn),
     ServicesReadStatus => ("services.read.status", ServicesReadStatus, Read, SelectedService, AllowlistedService, FixedServiceQuery, Some(ModelIntentKind::ServicesReadStatus), Some("services.read.status"), Some("Read the state of one exact systemd service unit; never change it."), UnifiedTurn),
 }
@@ -134,6 +150,7 @@ pub const AUXILIARY_TIERS: &[(&str, ApprovalTier)] = &[
     ("memory.durable:disable", ApprovalTier::Authenticated),
     ("memory.durable:set_retention", ApprovalTier::Authenticated),
     ("memory.durable:enable", ApprovalTier::Authenticated),
+    ("files.plan:apply", ApprovalTier::Reversible),
     ("workspace.plan:move", ApprovalTier::Reversible),
     ("workspace.plan:rename", ApprovalTier::Reversible),
     ("workspace.plan:mkdir", ApprovalTier::Reversible),
@@ -173,7 +190,8 @@ pub fn model_intent_by_name(name: &str) -> Option<ModelIntentKind> {
 pub fn workspace_agent_intents() -> impl Iterator<Item = ModelIntentKind> {
     TOOL_CATALOGUE
         .iter()
-        .filter(|spec| spec.tier == ApprovalTier::Read || spec.kind == ToolKind::FilesWriteCreate)
+        .filter(|spec| matches!(spec.tier, ApprovalTier::Read | ApprovalTier::Reversible))
+        .filter(|spec| spec.model_exposure == ModelExposure::UnifiedTurn)
         .filter_map(|spec| spec.model_intent)
 }
 
@@ -242,11 +260,17 @@ mod tests {
     #[test]
     fn registry_names_capabilities_and_model_aliases_are_unique() {
         let mut names = HashSet::new();
-        let mut capabilities = HashSet::new();
+        let mut capabilities = std::collections::HashMap::new();
         let mut models = HashSet::new();
         for spec in TOOL_CATALOGUE {
             assert!(names.insert(spec.tool_name));
-            assert!(capabilities.insert(spec.capability));
+            let binding = (spec.tier, spec.scope, spec.executor, spec.arguments);
+            if let Some(previous) = capabilities.insert(spec.capability, binding) {
+                assert_eq!(
+                    previous, binding,
+                    "capability aliases must preserve every security contract"
+                );
+            }
             assert_eq!(tool_by_name(spec.tool_name), Some(spec));
             assert_eq!(spec.kind.spec(), spec);
             if let Some(intent) = spec.model_intent {
@@ -266,7 +290,16 @@ mod tests {
     #[test]
     fn every_registered_wire_uses_its_closed_argument_contract() {
         for spec in TOOL_CATALOGUE {
+            if matches!(
+                spec.arguments,
+                ArgumentContract::FolderQuery | ArgumentContract::FolderMutation
+            ) {
+                // Folder calls are parsed by the bounded session loop, never the legacy fixed-tool wire.
+                assert!(ToolRequestWire::parse_json(&serde_json::json!({"request_id":"catalogue-test","tool":spec.tool_name,"arguments":{}}).to_string()).is_err());
+                continue;
+            }
             let arguments = match spec.arguments {
+                ArgumentContract::FolderQuery | ArgumentContract::FolderMutation => unreachable!(),
                 ArgumentContract::Empty => serde_json::json!({}),
                 ArgumentContract::SelectedFile => {
                     serde_json::json!({"absolute_path":"/home/blossom/Workspace/note.txt"})
@@ -302,7 +335,6 @@ mod tests {
             "shell.exec",
             "terminal.run",
             "packages.install",
-            "files.move",
             "files.delete",
             "workspace.plan.execute",
         ] {
@@ -325,29 +357,71 @@ mod tests {
             "../../../tests/fixtures/model_eval/provider.json"
         ))
         .unwrap();
-        let tools: Vec<_> = TurnIntentCatalogue::workspace_agent()
+        let tools: Vec<_> = TurnIntentCatalogue::folder_agent_for_qualification()
             .unwrap()
             .iter()
-            .map(|intent| serde_json::json!({"type":"function","function":intent.definition()}))
+            .map(|intent| serde_json::json!({"type":"function","function":intent.folder_definition()}))
             .collect();
         assert_eq!(fixture["tools"], serde_json::json!(tools));
         assert_eq!(
             fixture["tool_system"],
-            crate::model_runtime::TOOL_SYSTEM_PROMPT
+            crate::model_runtime::TOOL_SYSTEM_PROMPT_V2
         );
     }
 
     #[test]
-    fn unified_projection_contains_only_implemented_reads_and_create() {
-        let catalogue = TurnIntentCatalogue::workspace_agent().unwrap();
-        assert_eq!(catalogue.iter().count(), TOOL_CATALOGUE.len());
+    fn unified_projection_contains_only_implemented_reads_and_reversible_tools() {
+        let catalogue = TurnIntentCatalogue::folder_agent_for_qualification().unwrap();
+        assert_eq!(
+            catalogue.iter().count(),
+            TOOL_CATALOGUE
+                .iter()
+                .filter(|s| s.model_exposure == ModelExposure::UnifiedTurn)
+                .count()
+        );
         for spec in TOOL_CATALOGUE {
-            assert!(spec.tier == ApprovalTier::Read || spec.kind == ToolKind::FilesWriteCreate);
-            assert!(catalogue.contains(spec.model_intent.unwrap()));
+            assert!(matches!(
+                spec.tier,
+                ApprovalTier::Read | ApprovalTier::Reversible
+            ));
+            assert_eq!(
+                catalogue.contains(spec.model_intent.unwrap()),
+                spec.model_exposure == ModelExposure::UnifiedTurn
+            );
         }
         assert_eq!(model_intent_by_name("blossom.unsupported"), None);
+        assert_eq!(
+            approval_tier(Capability::FilesPlanApply.as_str()),
+            ApprovalTier::Reversible
+        );
     }
 
+    #[test]
+    fn failed_folder_tools_are_not_exposed_to_the_desktop_model() {
+        let shipped = TurnIntentCatalogue::workspace_agent().unwrap();
+        assert_eq!(shipped.iter().count(), 12);
+        assert!(shipped.iter().all(|intent| !intent.is_folder()));
+        assert!(shipped.contains(ModelIntentKind::FilesReadContent));
+        assert_eq!(
+            crate::model_runtime::TOOL_SYSTEM_PROMPT,
+            crate::model_runtime::TOOL_SYSTEM_PROMPT_V1
+        );
+        for name in [
+            "files.list",
+            "files.search",
+            "files.read",
+            "files.organize",
+            "files.move_matching",
+            "files.trash_matching",
+        ] {
+            let value =
+                serde_json::json!({"kind":"tool_intents","intents":[{"name":name,"arguments":{}}]});
+            assert!(
+                validate_provider_completion(&serde_json::to_vec(&value).unwrap(), &shipped)
+                    .is_err()
+            );
+        }
+    }
     #[test]
     fn model_cannot_supply_scope_or_authority_instead_of_file_data() {
         let catalogue = TurnIntentCatalogue::workspace_agent().unwrap();

@@ -197,7 +197,18 @@ impl ValidatedPlan {
                 }
                 ModelIntentKind::ProcessSelf => ToolRequest::ProcessSelf { request_id },
                 ModelIntentKind::ProcessList => ToolRequest::ProcessList { request_id },
-                ModelIntentKind::FilesWriteCreate => return Err(PlanError::IntentNotEligible),
+                ModelIntentKind::FilesWriteCreate
+                | ModelIntentKind::FilesList
+                | ModelIntentKind::FilesSearch
+                | ModelIntentKind::FilesRead
+                | ModelIntentKind::FilesUsage
+                | ModelIntentKind::FilesMove
+                | ModelIntentKind::FilesRename
+                | ModelIntentKind::FilesMkdir
+                | ModelIntentKind::FilesTrash
+                | ModelIntentKind::FilesOrganize
+                | ModelIntentKind::FilesMoveMatching
+                | ModelIntentKind::FilesTrashMatching => return Err(PlanError::IntentNotEligible),
             };
             let step_id = StepId::parse(format!("step-{:03}", index + 1))?;
             let depends_on = proposed

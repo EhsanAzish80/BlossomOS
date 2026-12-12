@@ -801,7 +801,7 @@ void BlossomBroker::askBlossom(const QString &prompt) {
     m_chatReplyVerified = false; m_chatReply.clear(); emit chatReplyChanged();
     clearFailureReason();
     auto interface = fixedInterface();
-    interface.setTimeout(125000);
+    interface.setTimeout(185000);
     auto *watcher = new QDBusPendingCallWatcher(interface.asyncCall(QStringLiteral("AskBlossom1"), bytes), this);
     setState(QStringLiteral("requesting"));
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, generation, epoch, prompt] {
@@ -924,6 +924,7 @@ void BlossomBroker::undoLatestCreate() {
     m_canUndo = false;
     const quint64 generation = m_serviceGeneration;
     auto interface = fixedInterface();
+    interface.setTimeout(600000);
     auto *watcher = new QDBusPendingCallWatcher(interface.asyncCall(QStringLiteral("UndoLatestCreate1"), QVariant::fromValue(ProtocolVersion)), this);
     setState(QStringLiteral("submitting"));
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, generation] {
@@ -953,6 +954,7 @@ void BlossomBroker::submitDecision(const QString &decision) {
                               {QStringLiteral("decision"), decision}};
     const quint64 generation = m_serviceGeneration;
     auto interface = fixedInterface();
+    if (m_preview.value(QStringLiteral("operation")).toString() == QStringLiteral("files.plan:apply")) interface.setTimeout(600000);
     auto *watcher = new QDBusPendingCallWatcher(
         interface.asyncCall(QStringLiteral("SubmitDecision1"), QJsonDocument(request).toJson(QJsonDocument::Compact)), this);
     clearFailureReason();
@@ -1134,6 +1136,19 @@ void BlossomBroker::handleOutcome(const QByteArray &bytes) {
         if (content.trimmed().isEmpty() || content.toUtf8().size() > 8192 || content.contains(QChar::Null)) { failClosed(); return; }
         m_preview.clear(); emit previewChanged(); clearFailureReason();
         m_chatReplyVerified = status == QStringLiteral("read_reply"); m_chatReply = content; emit chatReplyChanged(); setState(QStringLiteral("chat_complete")); refreshActivity(); return;
+    }
+    if (status == QStringLiteral("folder_plan") && object.value(QStringLiteral("preview")).isObject()) {
+        const auto result = object.value(QStringLiteral("preview")).toObject();
+        const int done = result.value(QStringLiteral("completed")).toInt(-1);
+        const int total = result.value(QStringLiteral("total")).toInt(-1);
+        if (total < 1 || total > 50 || done < 0 || done > total || !result.value(QStringLiteral("undo_available")).isBool()) { failClosed(); return; }
+        m_canUndo = result.value(QStringLiteral("undo_available")).toBool();
+        const bool complete = done == total && result.value(QStringLiteral("reason")).isNull();
+        m_chatReplyVerified = true;
+        m_chatReply = complete ? QStringLiteral("%1 of %2 file-plan steps completed and verified.").arg(done).arg(total)
+                              : QStringLiteral("%1 of %2 steps completed. Stopped at step %3: %4. Only completed steps are available to Undo.").arg(done).arg(total).arg(result.value(QStringLiteral("stopped")).toInt()).arg(result.value(QStringLiteral("reason")).toString());
+        if (result.value(QStringLiteral("uncertain_step")).isDouble()) m_chatReply += QStringLiteral(" Step %1 may have changed files without verified completion; recovery is required.").arg(result.value(QStringLiteral("uncertain_step")).toInt());
+        m_preview.clear(); emit previewChanged(); emit chatReplyChanged(); clearFailureReason(); setState(QStringLiteral("plan_complete")); refreshActivity(); return;
     }
     if (status == QStringLiteral("awaiting_approval") && object.value(QStringLiteral("preview")).isObject()) {
         clearFailureReason();

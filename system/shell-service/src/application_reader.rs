@@ -1,4 +1,4 @@
-//! Fixed, read-only transport for per-user desktop entries. The broker hides
+//! Fixed, read-only transport for per-user desktop entries and root identities. The broker hides
 //! home directories. The separate reader sends bytes, never paths to open or
 //! file descriptors, across this boundary.
 use blossom_core::command_bar::resolve_executable;
@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 const SOCKET: &str = "/run/blossom-applications/reader.sock";
 const WATCH: u8 = 1;
 const READ: u8 = 2;
+const ROOTS: u8 = 3;
 
 fn invalid() -> io::Error {
     io::Error::new(
@@ -224,15 +225,38 @@ pub fn serve() -> io::Result<()> {
     let path = account.dir.join(".local/share/applications");
     let mut input = stdin.lock();
     let mut output = io::BufWriter::new(stdout.lock());
-    serve_request(&path, &mut input, &mut output)
+    serve_request(&path, &account.dir, &mut input, &mut output)
 }
 
-fn serve_request(path: &Path, mut input: impl Read, output: &mut impl Write) -> io::Result<()> {
+fn serve_request(
+    path: &Path,
+    home: &Path,
+    mut input: impl Read,
+    output: &mut impl Write,
+) -> io::Result<()> {
     let mut op = [0];
     if input.read(&mut op)? == 0 {
         return Ok(());
     }
     match op[0] {
+        ROOTS => {
+            output.write_all(&[blossom_core::folder_tools::AUTHORITY_ROOT_COUNT as u8])?;
+            for relative in blossom_core::folder_tools::authority_roots() {
+                match open_directory(&home.join(relative))
+                    .and_then(|directory| identity(&directory))
+                {
+                    Ok(value) => {
+                        output.write_all(&[1])?;
+                        write_identity(output, value)?;
+                    }
+                    Err(_) => {
+                        output.write_all(&[0])?;
+                        write_identity(output, (0, 0))?;
+                    }
+                }
+            }
+            output.flush()
+        }
         WATCH => match watch(path, output) {
             // The subscriber owns this stream's lifetime. Its normal exit,
             // e.g. a broker restart, ends an otherwise successful watch.
@@ -277,6 +301,35 @@ fn connect(timeout: Duration) -> io::Result<UnixStream> {
     socket.set_write_timeout(Some(Duration::from_secs(2)))?;
     Ok(socket)
 }
+/// Metadata only, from the existing root-owned socket and the reader's
+/// unmasked, read-only home. No caller-supplied path or file bytes cross here.
+pub fn folder_roots() -> io::Result<blossom_core::folder_tools::RootSnapshot> {
+    let mut socket = connect(Duration::from_secs(2))?;
+    socket.write_all(&[ROOTS])?;
+    decode_folder_roots(&mut io::BufReader::new(socket))
+}
+fn decode_folder_roots(
+    input: &mut impl Read,
+) -> io::Result<blossom_core::folder_tools::RootSnapshot> {
+    let mut count = [0u8];
+    input.read_exact(&mut count)?;
+    if count[0] as usize != blossom_core::folder_tools::AUTHORITY_ROOT_COUNT {
+        return Err(invalid());
+    }
+    let mut roots = [None; blossom_core::folder_tools::AUTHORITY_ROOT_COUNT];
+    for root in &mut roots {
+        let mut status = [0u8];
+        input.read_exact(&mut status)?;
+        let id = read_identity(input)?;
+        *root = match status[0] {
+            0 if id == (0, 0) => None,
+            1 if id.1 != 0 => Some(id),
+            _ => return Err(invalid()),
+        };
+    }
+    Ok(roots)
+}
+
 pub fn reread(name: &str, approved_directory: (u64, u64)) -> io::Result<Vec<u8>> {
     let mut socket = connect(Duration::from_secs(2))?;
     socket.write_all(&[READ])?;
@@ -334,6 +387,34 @@ fn watch_snapshots(
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn root_snapshot_is_fixed_metadata_and_refuses_symlink_roots() {
+        let home =
+            std::env::temp_dir().join(format!("blossom-reader-roots-{}", std::process::id()));
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        std::fs::create_dir_all(home.join("outside")).unwrap();
+        symlink(home.join("outside"), home.join("Downloads")).unwrap();
+        let mut bytes = Vec::new();
+        serve_request(
+            &home.join(".local/share/applications"),
+            &home,
+            &[ROOTS][..],
+            &mut bytes,
+        )
+        .unwrap();
+        assert_eq!(
+            bytes.len(),
+            1 + 17 * blossom_core::folder_tools::AUTHORITY_ROOT_COUNT
+        );
+        let snapshot = decode_folder_roots(&mut bytes.as_slice()).unwrap();
+        assert!(snapshot[1].is_some());
+        assert_eq!(snapshot[2], None);
+        assert!(decode_folder_roots(&mut [0u8].as_slice()).is_err());
+        bytes[1] = 2;
+        assert!(decode_folder_roots(&mut bytes.as_slice()).is_err());
+        std::fs::remove_dir_all(home).unwrap();
+    }
 
     #[test]
     fn user_reader_confines_paths_bounds_reads_and_observes_directory_replacement() {
@@ -413,10 +494,10 @@ mod tests {
         let unavailable = Path::new("/nonexistent/blossom-application-reader-test");
         let (mut writer, peer) = UnixStream::pair().unwrap();
         drop(peer);
-        serve_request(unavailable, &[WATCH][..], &mut writer).unwrap();
-        serve_request(unavailable, io::empty(), &mut writer).unwrap();
+        serve_request(unavailable, unavailable, &[WATCH][..], &mut writer).unwrap();
+        serve_request(unavailable, unavailable, io::empty(), &mut writer).unwrap();
         for invalid in [&[0][..], &[READ], &[READ, 0, 4, b'a']] {
-            assert!(serve_request(unavailable, invalid, &mut io::sink()).is_err());
+            assert!(serve_request(unavailable, unavailable, invalid, &mut io::sink()).is_err());
         }
         struct FailedOutput;
         impl Write for FailedOutput {
@@ -427,7 +508,8 @@ mod tests {
                 Ok(())
             }
         }
-        let error = serve_request(unavailable, &[WATCH][..], &mut FailedOutput).unwrap_err();
+        let error =
+            serve_request(unavailable, unavailable, &[WATCH][..], &mut FailedOutput).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
     }
 

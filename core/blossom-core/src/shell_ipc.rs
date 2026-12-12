@@ -435,7 +435,7 @@ impl ShellApprovalPreview {
         self.preview_sha256 == self.compute_digest()
     }
 
-    fn compute_digest(&self) -> String {
+    pub(crate) fn compute_digest(&self) -> String {
         let mut hasher = Sha256::new();
         for field in [
             self.version.to_string(),

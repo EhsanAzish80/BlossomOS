@@ -557,6 +557,41 @@ pub enum ProviderProfileError {
     UnexpectedManifest,
 }
 
+/// Separate mutable feature profile; never changes the attested inference manifest.
+pub const MODEL_FEATURES_PATH: &str = "/etc/blossom-os/model-profiles/features.json";
+pub fn installed_folder_tools_enabled() -> bool {
+    load_folder_tools_flag(Path::new(MODEL_FEATURES_PATH), 0).unwrap_or(false)
+}
+fn load_folder_tools_flag(path: &Path, uid: u32) -> Result<bool, ProviderProfileError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Features {
+        folder_tools: bool,
+    }
+    let mut file = open_manifest(path)?;
+    let before = file
+        .metadata()
+        .map_err(|_| ProviderProfileError::MetadataFailed)?;
+    validate_metadata(&before, uid)?;
+    if before.len() > 1024 {
+        return Err(ProviderProfileError::ManifestTooLarge);
+    }
+    let mut bytes = Vec::new();
+    file.by_ref()
+        .take(1025)
+        .read_to_end(&mut bytes)
+        .map_err(|_| ProviderProfileError::ReadFailed)?;
+    let after = file
+        .metadata()
+        .map_err(|_| ProviderProfileError::MetadataFailed)?;
+    if !same_file_state(&before, &after) || bytes.len() as u64 != after.len() {
+        return Err(ProviderProfileError::SourceChanged);
+    }
+    let value: Features =
+        serde_json::from_slice(&bytes).map_err(|_| ProviderProfileError::InvalidManifest)?;
+    Ok(value.folder_tools)
+}
+
 /// Load a packaged manifest that must be owned by root and match a code-owned
 /// canonical specification byte for byte.
 pub fn load_installed_provider_profile(
@@ -1171,6 +1206,25 @@ mod tests {
         (path, spec, uid)
     }
 
+    #[test]
+    fn folder_feature_profile_is_closed_and_fails_off() {
+        let dir = TestDirectory::new();
+        for (bytes, expected) in [
+            (br#"{"folder_tools":false}"#.as_slice(), Some(false)),
+            (br#"{"folder_tools":true}"#.as_slice(), Some(true)),
+            (br#"{"folder_tools":true,"command":"sh"}"#.as_slice(), None),
+            (b"broken".as_slice(), None),
+        ] {
+            let (path, _, uid) = write_fixture(&dir, bytes);
+            assert_eq!(load_folder_tools_flag(&path, uid).ok(), expected);
+            #[cfg(unix)]
+            {
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o666)).unwrap();
+                assert!(load_folder_tools_flag(&path, uid).is_err());
+            }
+        }
+        assert!(load_folder_tools_flag(&dir.path().join("missing"), 0).is_err());
+    }
     #[test]
     fn canonical_descriptor_read_binds_schema_digest_and_identity() {
         let directory = TestDirectory::new();

@@ -505,7 +505,11 @@ impl<
         // A model may propose a request but can never authorize it. Keep this
         // invariant at the final policy boundary so an allow rule cannot turn
         // a model proposal into automatic execution.
-        let decision = effective_policy_decision(prepared.origin(), self.policy.evaluate(request));
+        let decision = effective_policy_decision(
+            prepared.origin(),
+            self.policy.evaluate(request),
+            crate::capability_catalogue::approval_tier(capability.as_str()),
+        );
         self.audit.append(AuditEvent::PolicyEvaluated {
             request_id: request.request_id().as_str().into(),
             capability,
@@ -635,6 +639,11 @@ impl<
         Ok(())
     }
 
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    pub(crate) fn record_folder_event(&mut self, event: AuditEvent) {
+        self.audit.append(event);
+    }
+
     pub fn audit(&self) -> &AuditLog {
         &self.audit
     }
@@ -683,6 +692,19 @@ impl<
     ) -> Result<CompletionOutcome, EngineError> {
         let (request, _origin, authority) = prepared.into_parts();
         match request.tool_kind() {
+            crate::capability_catalogue::ToolKind::FilesList
+            | crate::capability_catalogue::ToolKind::FilesSearch
+            | crate::capability_catalogue::ToolKind::FilesRead
+            | crate::capability_catalogue::ToolKind::FilesUsage
+            | crate::capability_catalogue::ToolKind::FilesMove
+            | crate::capability_catalogue::ToolKind::FilesRename
+            | crate::capability_catalogue::ToolKind::FilesMkdir
+            | crate::capability_catalogue::ToolKind::FilesTrash
+            | crate::capability_catalogue::ToolKind::FilesOrganize
+            | crate::capability_catalogue::ToolKind::FilesMoveMatching
+            | crate::capability_catalogue::ToolKind::FilesTrashMatching => {
+                unreachable!("folder calls cannot manufacture legacy prepared authority")
+            }
             crate::capability_catalogue::ToolKind::SystemUname => self.execute_command(request),
             crate::capability_catalogue::ToolKind::SystemOsIdentity => {
                 self.execute_os_identity(request)
@@ -1151,7 +1173,14 @@ impl<
 fn effective_policy_decision(
     origin: crate::RequestOrigin,
     configured: PolicyDecision,
+    tier: crate::capability_catalogue::ApprovalTier,
 ) -> PolicyDecision {
+    if origin == crate::RequestOrigin::ModelProposed
+        && tier == crate::capability_catalogue::ApprovalTier::Read
+        && configured != PolicyDecision::Deny
+    {
+        return PolicyDecision::Allow;
+    }
     if matches!(
         origin,
         crate::RequestOrigin::ModelProposed | crate::RequestOrigin::UserPromptResolved
@@ -1341,11 +1370,19 @@ mod tests {
     #[test]
     fn model_origin_can_never_inherit_automatic_allow() {
         assert_eq!(
-            effective_policy_decision(crate::RequestOrigin::ModelProposed, PolicyDecision::Allow),
+            effective_policy_decision(
+                crate::RequestOrigin::ModelProposed,
+                PolicyDecision::Allow,
+                crate::capability_catalogue::ApprovalTier::Reversible
+            ),
             PolicyDecision::Ask
         );
         assert_eq!(
-            effective_policy_decision(crate::RequestOrigin::UserCli, PolicyDecision::Allow),
+            effective_policy_decision(
+                crate::RequestOrigin::UserCli,
+                PolicyDecision::Allow,
+                crate::capability_catalogue::ApprovalTier::Reversible
+            ),
             PolicyDecision::Allow
         );
     }

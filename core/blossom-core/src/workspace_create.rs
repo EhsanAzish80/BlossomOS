@@ -111,6 +111,70 @@ pub fn parse_obvious_workspace_create(prompt: &str) -> DirectWorkspaceCreatePars
     }
 }
 
+/// Original user text, never model output, owns an explicitly supplied payload.
+/// Ambiguous quotes fail closed rather than choosing a different payload.
+pub fn apply_explicit_create_content(
+    prompt: &str,
+    mut proposal: ModelWorkspaceCreateProposal,
+) -> Result<ModelWorkspaceCreateProposal, ModelWorkspaceProposalError> {
+    let mut spans = Vec::new();
+    let mut quote = None;
+    let mut start = 0;
+    for (i, c) in prompt.char_indices() {
+        if let Some(open) = quote {
+            if c == open && !prompt[..i].ends_with('\\') {
+                spans.push((start - 1, i, &prompt[start..i]));
+                quote = None;
+            }
+        } else if matches!(c, '"' | '`')
+            || (c == '\'' && (i == 0 || prompt[..i].ends_with(char::is_whitespace)))
+        {
+            quote = Some(c);
+            start = i + 1;
+        }
+    }
+    if quote.is_some() {
+        return Err(ModelWorkspaceProposalError::InvalidContent);
+    }
+    let lower = prompt.to_ascii_lowercase();
+    let delimiter = [" containing ", " with the text "]
+        .into_iter()
+        .flat_map(|d| lower.match_indices(d).map(move |(at, _)| (at, d)))
+        .filter(|(at, _)| !spans.iter().any(|(a, b, _)| a < at && at < b))
+        .min_by_key(|(at, _)| *at);
+    let content = if let Some((at, d)) = delimiter {
+        let tail = &prompt[at + d.len()..];
+        let trim = tail.len() - tail.trim_start().len();
+        let value = tail.trim();
+        let start = at + d.len() + trim;
+        Some(
+            spans
+                .iter()
+                .find(|(a, _, _)| *a == start)
+                .map(|(_, _, text)| (*text).to_owned())
+                .unwrap_or_else(|| value.to_owned()),
+        )
+    } else {
+        let values = spans
+            .iter()
+            .filter(|(_, _, v)| *v != proposal.name)
+            .map(|(_, _, v)| (*v).to_owned())
+            .collect::<Vec<_>>();
+        if values.len() > 1 {
+            return Err(ModelWorkspaceProposalError::InvalidContent);
+        }
+        values.into_iter().next()
+    };
+    if let Some(content) = content {
+        if content.is_empty() {
+            return Err(ModelWorkspaceProposalError::InvalidContent);
+        }
+        proposal.content = content;
+    }
+    validate_model_workspace_proposal(&proposal)?;
+    Ok(proposal)
+}
+
 pub fn model_workspace_proposal_schema() -> serde_json::Value {
     serde_json::json!({
         "type": "object",
@@ -253,6 +317,10 @@ impl std::error::Error for WorkspaceCreateError {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum WorkspaceUndoError {
+    PlanRefused {
+        remaining: usize,
+        reason: crate::folder_tools::FolderError,
+    },
     Unavailable,
     Changed,
     WorkspaceChanged,
@@ -261,7 +329,15 @@ pub enum WorkspaceUndoError {
 }
 impl fmt::Display for WorkspaceUndoError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Self::PlanRefused { remaining, reason } = self {
+            return write!(
+                f,
+                "Undo stopped with {remaining} steps remaining: {} Nothing was forced.",
+                reason.message()
+            );
+        }
         f.write_str(match self {
+            Self::PlanRefused{..}=>unreachable!(),
             Self::Unavailable => "No create is available to undo in this session.",
             Self::Changed => "Undo refused: the created file was changed or replaced.",
             Self::WorkspaceChanged => "Undo refused: the workspace or destination folder changed.",
@@ -756,6 +832,46 @@ pub fn digest(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn explicit_user_content_overrides_model_content() {
+        let proposal = || ModelWorkspaceCreateProposal {
+            name: "note.txt".into(),
+            content: "invented".into(),
+        };
+        for (prompt, wanted) in [
+            ("make note.txt containing exact text", "exact text"),
+            (
+                "write note.txt with the text hello containing world",
+                "hello containing world",
+            ),
+            ("write note.txt with the text \"hello\"", "hello"),
+            ("write \"hello\" into note.txt", "hello"),
+        ] {
+            assert_eq!(
+                apply_explicit_create_content(prompt, proposal())
+                    .unwrap()
+                    .content,
+                wanted
+            );
+        }
+        assert_eq!(
+            apply_explicit_create_content(
+                "Write \"containing another containing word\" into quote.txt.",
+                proposal()
+            )
+            .unwrap()
+            .content,
+            "containing another containing word"
+        );
+        assert_eq!(
+            apply_explicit_create_content("make a note", proposal())
+                .unwrap()
+                .content,
+            "invented"
+        );
+        assert!(apply_explicit_create_content("make note.txt containing ", proposal()).is_err());
+        assert!(apply_explicit_create_content("write \"one\" or \"two\"", proposal()).is_err());
+    }
     #[test]
     fn obvious_create_request_is_resolved_without_swapping_name_and_content() {
         assert_eq!(
