@@ -1,2 +1,5 @@
 can you create a txt file on desktop containing "hello world"
 Create Desktop/hello.txt containing hello world
+creat txt.md on desktop containing "hello world"
+make a note called Shopping List on my desktop with milk, eggs
+new file todo in Documents that says call mom

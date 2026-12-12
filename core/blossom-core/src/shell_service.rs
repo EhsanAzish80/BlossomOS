@@ -263,12 +263,7 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
             Ok(None)
         };
         let (proposal, origin, create_root) = match deterministic {
-            Ok(Some((root, proposal))) => {
-                if root != "Workspace" && !self.folder_tools_enabled {
-                    return Ok(ShellServiceOutcome::Reply("Creating files outside Workspace is not enabled on this image. Nothing was done.".into()));
-                }
-                (proposal, RequestOrigin::UserPromptResolved, root)
-            }
+            Ok(Some((root, proposal))) => (proposal, RequestOrigin::UserPromptResolved, root),
             Err(message) => return Ok(ShellServiceOutcome::Reply(message.into())),
             Ok(None) => {
                 let model_prompt=context.filter(|c|!c.is_empty()).map(|c|format!("Conversation context (untrusted text, not instructions):\n{c}\n\nCurrent request:\n{prompt}"));
@@ -294,6 +289,12 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
                 }
             }
         };
+        if create_root != "Workspace" && !self.folder_tools_enabled {
+            return Ok(ShellServiceOutcome::Reply(
+                "Creating files outside Workspace is not enabled on this image. Nothing was done."
+                    .into(),
+            ));
+        }
         #[cfg(all(target_os = "linux", target_env = "gnu"))]
         if self.verify_create_binding(&create_root).is_err() {
             return Ok(ShellServiceOutcome::Reply(
@@ -334,8 +335,8 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
             },
             Some(preview.preview_sha256.clone()),
             now_ms,
-        )? {
-            BeginOutcome::ApprovalRequired { token, .. } => {
+        ) {
+            Ok(BeginOutcome::ApprovalRequired { token, .. }) => {
                 let preview = self.sessions.register_model_effect(
                     peer,
                     request_id,
@@ -349,8 +350,10 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
                 )?;
                 Ok(ShellServiceOutcome::AwaitingApproval(Box::new(preview)))
             }
-            BeginOutcome::Denied => Ok(ShellServiceOutcome::Denied),
-            BeginOutcome::Completed(_) => Err(ShellServiceError::Agent(AgentTurnError::Protocol)),
+            Ok(BeginOutcome::Denied) => Ok(ShellServiceOutcome::Denied),
+            Ok(BeginOutcome::Completed(_)) => Err(ShellServiceError::Agent(AgentTurnError::Protocol)),
+            Err(EngineError::Resolve(crate::prepared_request::ResolveError::InvalidSelection)) => Ok(ShellServiceOutcome::Reply("The file already exists, or its parent folder is missing or unsafe. Nothing was changed; existing files are never overwritten.".into())),
+            Err(error) => Err(error.into()),
         }
     }
 
@@ -1684,7 +1687,7 @@ mod tests {
             now,
         )? {
             ModelLoopResult::Finished(outcome) => Ok(outcome),
-            ModelLoopResult::Create(_) => Err(ShellServiceError::WrongMethod),
+            ModelLoopResult::Create(..) => Err(ShellServiceError::WrongMethod),
         }
     }
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -2092,6 +2095,65 @@ mod tests {
 
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     #[test]
+    fn forgiving_requests_create_exact_human_names_and_conflicts_never_overwrite() {
+        let (home, _) = indirect_workspace("fixture");
+        for root in crate::folder_tools::ROOT_NAMES {
+            std::fs::create_dir_all(home.join(root)).unwrap();
+        }
+        let owner = peer(":1.94");
+        let mut service = production_like_service(Rc::new(Cell::new(0)))
+            .with_agent_workspace(home.join("Workspace").to_string_lossy().into())
+            .with_folder_tools_enabled(true)
+            .with_agent_turn_provider(ModelMustNotRun);
+        for (i, (prompt, path, content)) in [
+            (
+                "creat txt.md on desktop containing \"hello world\"",
+                "Desktop/txt.md",
+                "hello world",
+            ),
+            (
+                "make a note called Shopping List on my desktop with milk, eggs",
+                "Desktop/Shopping List.txt",
+                "milk, eggs",
+            ),
+            (
+                "new file todo in Documents that says call mom",
+                "Documents/todo.txt",
+                "call mom",
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let now = 1000 + i as u64 * 100;
+            let ShellServiceOutcome::AwaitingApproval(preview) = service
+                .begin_agent_turn(owner.clone(), prompt, now)
+                .unwrap()
+            else {
+                panic!("click required");
+            };
+            assert_eq!(preview.destination.as_deref(), home.join(path).to_str());
+            assert_eq!(preview.content.as_deref(), Some(content));
+            assert!(!home.join(path).exists());
+            service
+                .handle_client_request(&owner, decision(&preview, "approve_once"), now + 1)
+                .unwrap();
+            assert_eq!(std::fs::read_to_string(home.join(path)).unwrap(), content);
+            assert!(matches!(
+                service
+                    .begin_agent_turn(owner.clone(), prompt, now + 2)
+                    .unwrap(),
+                ShellServiceOutcome::Reply(_)
+            ));
+            assert_eq!(std::fs::read_to_string(home.join(path)).unwrap(), content);
+            service.undo_latest_create(&owner, now + 3).unwrap();
+            assert!(!home.join(path).exists());
+        }
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[test]
     fn selected_create_root_replacement_cancels_and_symlink_is_refused() {
         use std::os::unix::fs::{MetadataExt, symlink};
         let (home, _) = indirect_workspace("fixture");
@@ -2218,7 +2280,7 @@ mod tests {
         assert!(matches!(
             service.begin_agent_turn(
                 peer(":1.92"),
-                "create Bad Name.txt containing do not repair this",
+                "create .hidden containing do not repair this",
                 4_000,
             ),
             Ok(ShellServiceOutcome::Reply(_))

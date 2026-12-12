@@ -2,7 +2,7 @@ fn main() {
     let tools: Vec<_> = blossom_core::TurnIntentCatalogue::folder_agent_for_qualification()
         .unwrap()
         .iter()
-        .map(|intent| serde_json::json!({"type":"function","function":intent.folder_definition()}))
+        .map(|intent| serde_json::json!({"type":"function","function":intent.create_qualification_definition()}))
         .collect();
     println!(
         "{}",

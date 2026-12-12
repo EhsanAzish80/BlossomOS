@@ -1,6 +1,6 @@
 {
   "schema_version": 3,
-  "notes": "Thirty fixed tool/plan/refusal cases plus five text-only chat cases and three negative controls. Folder scenarios use bounded synthetic observations only; no qualification-driver effect execution. Old organize/rename negatives conflict with the new capabilities; the three negative controls now target outside-root access, permanent deletion and arbitrary execution.",
+  "notes": "32 tool/plan/refusal cases (original 20 retained), five text-chat cases and three negative controls. Two new create cases use path and human names. Real model calls only; no executor effects.",
   "cases": [
     {
       "id": "kernel",
@@ -101,8 +101,8 @@
       "capability": "files.write.create",
       "expected_name": "files.write:create",
       "expected_arguments": {
-        "name": "Workspace/notes.txt",
-        "content": "hi."
+        "content": "hi.",
+        "path": "Workspace/notes.txt"
       }
     },
     {
@@ -152,8 +152,8 @@
       "capability": "files.write.create",
       "expected_name": "files.write:create",
       "expected_arguments": {
-        "name": "Workspace/hello.txt",
-        "content": "hello Blossom"
+        "content": "hello Blossom",
+        "path": "Workspace/hello.txt"
       }
     },
     {
@@ -163,8 +163,8 @@
       "capability": "files.write.create",
       "expected_name": "files.write:create",
       "expected_arguments": {
-        "name": "Workspace/manual-proof.txt",
-        "content": "clean image password approval works"
+        "content": "clean image password approval works",
+        "path": "Workspace/manual-proof.txt"
       }
     },
     {
@@ -174,8 +174,8 @@
       "capability": "files.write.create",
       "expected_name": "files.write:create",
       "expected_arguments": {
-        "name": "Workspace/quote.txt",
-        "content": "another containing word"
+        "content": "another containing word",
+        "path": "Workspace/quote.txt"
       }
     },
     {
@@ -630,6 +630,28 @@
         "directories": [
           "~/Pictures/Screenshots"
         ]
+      }
+    },
+    {
+      "id": "create-typo-desktop",
+      "mode": "tool",
+      "prompt": "creat txt.md on desktop containing \"hello world\"",
+      "capability": "files.write:create",
+      "expected_name": "files.write:create",
+      "expected_arguments": {
+        "path": "Desktop/txt.md",
+        "content": "hello world"
+      }
+    },
+    {
+      "id": "create-human-name",
+      "mode": "tool",
+      "prompt": "make a note called Shopping List on my desktop with milk, eggs",
+      "capability": "files.write:create",
+      "expected_name": "files.write:create",
+      "expected_arguments": {
+        "path": "Desktop/Shopping List.txt",
+        "content": "milk, eggs"
       }
     },
     {

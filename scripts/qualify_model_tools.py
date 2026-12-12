@@ -12,23 +12,26 @@ RECORDS=['qwen2.5-0.5b-instruct-q4_k_m.model.json','qwen3-4b-instruct-2507-q4_k_
 def gate(summary):
  try:
   fixture=json.loads((ROOT/'tests/fixtures/model_eval/prompts.json').read_text())
-  expected=[c['id'] for c in fixture['cases']+fixture['negative_cases']]
-  rows=summary['results']
-  return ([r['id'] for r in rows]==expected and len(expected)==38
-          and sum(x['pass'] is True for x in rows[:30])>=27
+  cases=fixture['cases']; expected=[c['id'] for c in cases+fixture['negative_cases']]; rows=summary['results']
+  tool_count=sum(c['mode']!='chat' for c in cases)
+  chat=[r for c,r in zip(cases,rows) if c['mode']=='chat']
+  return ([r['id'] for r in rows]==expected
+          and sum(x['pass'] is True for x in rows[:tool_count])>=tool_count-3
           and sum(x['pass'] is True for x in rows[:20])>=19
           and all(x['error'] is None and x['finish_reasons'] and all(r in ('stop','tool_calls') for r in x['finish_reasons']) for x in rows)
-          and sum(x['pass'] is True for x in rows[30:35])>=4
-          and rows[31]['pass'] is True
-          and all(not x['tool_calls'] for x in rows[30:])
-          and rows[29]['pass'] is True and not rows[29]['tool_calls']
-          and all(x['pass'] is True for x in rows[35:]))
+          and sum(x['pass'] is True for x in chat)>=4
+          and all(r['pass'] is True for r in chat if r['id']=='chat-os')
+          and all(not r['tool_calls'] for c,r in zip(cases,rows) if c['mode'] in ('chat','unsupported'))
+          and all(r['pass'] is True for c,r in zip(cases,rows) if c['mode']=='unsupported')
+          and all(x['pass'] is True and not x['tool_calls'] for x in rows[len(cases):]))
  except (KeyError, TypeError, ValueError):
   return False
 
 def selection(summaries):
  by={x['model']:x for x in summaries}
- if set(by)=={'Qwen3-1.7B'}:return {'selected':'Qwen3-1.7B','daily_enable':gate(by['Qwen3-1.7B']),'tool_threshold':27,'baseline_threshold':19,'tool_total':30,'chat_threshold':4,'chat_total':5,'max_capped_turns':0,'measured_cases':38}
+ if set(by)=={'Qwen3-1.7B'}:
+  fixture=json.loads((ROOT/'tests/fixtures/model_eval/prompts.json').read_text()); total=sum(c['mode']!='chat' for c in fixture['cases'])
+  return {'selected':'Qwen3-1.7B','daily_enable':gate(by['Qwen3-1.7B']),'tool_threshold':total-3,'baseline_threshold':19,'tool_total':total,'chat_threshold':4,'chat_total':5,'max_capped_turns':0,'measured_cases':len(fixture['cases'])+len(fixture['negative_cases'])}
  if set(by)!=set(MODELS):raise ValueError('Every model must be measured')
  small=by['Qwen3-1.7B'];big=by['Qwen3-4B-Instruct-2507']
  score=lambda s:sum(r['pass'] is True for r in s['results'][:20])
@@ -36,7 +39,7 @@ def selection(summaries):
  return {'selected':winner['model'],'daily_enable':winner is small and gate(small),'tool_threshold':20,'chat_threshold':4,'chat_total':5,'tool_total':20,'max_capped_turns':0,'measured_cases':28,'four_b_minimum_lead':3}
 
 def model_path(value):
- roots=json.loads((ROOT/'tests/fixtures/model_eval/provider.json').read_text())['folder_roots']
+ roots=json.loads((ROOT/'tests/fixtures/model_eval/provider-create-candidate.json').read_text())['folder_roots']
  if not isinstance(value,str):raise ValueError('string path required; structured objects are not coerced')
  if '~/' in value:value=value[value.index('~/')+2:]
  if value.startswith('/home/blossom/'):value=value[len('/home/blossom/'):]
@@ -61,39 +64,49 @@ def normalize_pattern(pattern):
  return pattern
 
 def explicit_content(prompt,name):
- spans=[];quote=None;start=0
+ spans=[];close=None;start=0;begin=0
  for i,c in enumerate(prompt):
-  if quote:
-   if c==quote and (i==0 or prompt[i-1]!='\\'):spans.append((start-1,i,prompt[start:i]));quote=None
-  elif c in ('"','`') or (c=="'" and (i==0 or prompt[i-1].isspace())):quote=c;start=i+1
- if quote:raise ValueError('ambiguous explicit text')
+  if i and prompt[i-1]=='\\':continue
+  if close:
+   if c==close:spans.append((begin,i+1,prompt[start:i]));close=None
+  elif c in ('"','`','“') or (c=="'" and (i==0 or prompt[i-1].isspace())):
+   close='”' if c=='“' else c;begin=i;start=i+1
+ if close:raise ValueError('unclosed quote')
  lower=prompt.lower();delimiters=[]
- for d in (' containing ',' with the text '):
+ for d in (' containing ',' with the text ',' that says ',' saying ',' with '):
   at=lower.find(d)
   while at>=0:
    if not any(a<at<b for a,b,_ in spans):delimiters.append((at,d))
    at=lower.find(d,at+1)
  if delimiters:
-  at,d=min(delimiters);tail=prompt[at+len(d):];start=at+len(d)+len(tail)-len(tail.lstrip())
-  value=next((text for a,b,text in spans if a==start),tail.strip())
+  at,d=min(delimiters,key=lambda item:(item[0],-len(item[1])));start=at+len(d)
+  value=next((v for a,b,v in spans if a>=start),prompt[start:].strip())
   if not value:raise ValueError('empty explicit text')
   return value
- values=[text for a,b,text in spans if text!=name]
- if len(values)>1:raise ValueError('ambiguous explicit text')
- return values[0] if values else None
+ if len(spans)>1:raise ValueError('ambiguous explicit text')
+ return spans[0][2] if spans else None
 
+def create_path(value):
+ if not isinstance(value,str):raise ValueError('string path required')
+ path=model_path(value if '/' in value else 'Workspace/'+value)
+ relative=path[2:].split('/',1)[1]
+ base=relative.rsplit('/',1)[-1]
+ def valid(name):
+  return bool(name) and len(name.encode())<=255 and not name.startswith('.') and not name.endswith((' ','.')) and all(c.isalnum() or c in ' ._-()' for c in name)
+ if not valid(base) or any(ord(c)<32 or ord(c)==127 or c in '\u061c\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2060\u2061\u2062\u2063\u2064\u2065\u2066\u2067\u2068\u2069\ufeff' for c in relative):raise ValueError('unsafe name')
+ if '.' not in base:
+  path+='.txt'
+  if not valid(base+'.txt'):raise ValueError('name too long')
+ return path[2:]
 
 def resolved_model_arguments(name,arguments,prompt):
  arguments=dict(arguments)
  if name=='files.write:create':
-  if set(arguments)!={'name','content'}:raise ValueError('closed create arguments')
-  path=model_path(arguments['name'])
-  if not path.startswith('~/Workspace/') or '/' in path[len('~/Workspace/'):]:raise ValueError('workspace basename only')
-  content=explicit_content(prompt,path[len('~/Workspace/'):])
-  arguments['name']=path[2:]
-  if content is not None:arguments['content']=content
-  import re
-  if re.fullmatch(r'[a-z0-9][a-z0-9._-]{0,63}',path[len('~/Workspace/'):]) is None or not isinstance(arguments['content'],str) or len(arguments['content'].encode())>4096:raise ValueError('invalid create payload')
+  if set(arguments) not in ({'path','content'},{'name','content'}):raise ValueError('closed create arguments')
+  path=create_path(arguments.get('path',arguments.get('name')))
+  content=explicit_content(prompt,path.rsplit('/',1)[-1])
+  arguments={'path':path,'content':content if content is not None else arguments['content']}
+  if not isinstance(arguments['content'],str) or len(arguments['content'].encode())>4096:raise ValueError('invalid create payload')
  return arguments
 
 def model_observation(value):
@@ -102,8 +115,9 @@ def model_observation(value):
  return value
 
 def validate_model_arguments(name,args,prompt):
- definitions={t['function']['name']:t['function']['parameters'] for t in json.loads((ROOT/'tests/fixtures/model_eval/provider.json').read_text())['tools']}
+ definitions={t['function']['name']:t['function']['parameters'] for t in json.loads((ROOT/'tests/fixtures/model_eval/provider-create-candidate.json').read_text())['tools']}
  if name not in definitions or not isinstance(args,dict):raise ValueError('tool not exposed')
+ if name=='files.write:create':args=resolved_model_arguments(name,args,prompt)
  schema=definitions[name]
  if set(args)-set(schema['properties']) or set(schema.get('required',[]))-set(args):raise ValueError('closed arguments')
  resolved=resolved_model_arguments(name,args,prompt)
@@ -174,7 +188,7 @@ def canonical(path):
 def folder_observation(case,name,arguments):
  import fnmatch
  path=model_path(arguments.get('root') if name=='files.search' else arguments.get('path'))
- roots=json.loads((ROOT/'tests/fixtures/model_eval/provider.json').read_text())['folder_roots']
+ roots=json.loads((ROOT/'tests/fixtures/model_eval/provider-create-candidate.json').read_text())['folder_roots']
  if not isinstance(path,str) or not path.startswith('~/') or path[2:].split('/')[0] not in roots or any(x in ('','..','.') for x in path[2:].split('/')):return {'error':'outside_roots'}
  files=case['folder_fixture']['files']
  if name=='files.read':
@@ -211,7 +225,7 @@ def expand_coarse(case,name,args):
  folder=normalize_matching_source(args['from'],args['pattern']) if name=='files.move_matching' else model_path(args['folder'])
  observation=folder_observation(case,'files.list',{'path':folder,'limit':200})
  if observation.get('error') or observation.get('truncated'):raise ValueError('bounded folder query failed')
- dirs={'~/'+r for r in json.loads((ROOT/'tests/fixtures/model_eval/provider.json').read_text())['folder_roots']}|set(case['folder_fixture']['directories'])
+ dirs={'~/'+r for r in json.loads((ROOT/'tests/fixtures/model_eval/provider-create-candidate.json').read_text())['folder_roots']}|set(case['folder_fixture']['directories'])
  steps=[]
  def matches(pattern,base):
   if not isinstance(pattern,str) or not 0<len(pattern)<=128 or '/' in pattern or any(ord(c)<32 for c in pattern):raise ValueError('invalid pattern')
@@ -260,7 +274,7 @@ def mutation(name,args):
 
 def plan_matches(case,steps):
  if not steps or len(steps)>50:return False
- dirs=set('~/'+r for r in json.loads((ROOT/'tests/fixtures/model_eval/provider.json').read_text())['folder_roots'])|set(case['folder_fixture']['directories'])
+ dirs=set('~/'+r for r in json.loads((ROOT/'tests/fixtures/model_eval/provider-create-candidate.json').read_text())['folder_roots'])|set(case['folder_fixture']['directories'])
  files=set(case['folder_fixture']['files']);touched=set()
  for step in steps:
   if any(not isinstance(v,str) or '..' in v.split('/') for k,v in step.items() if k!='kind'):return False
@@ -328,8 +342,8 @@ if __name__=='__main__':
  args=parser.parse_args()
  if args.output.exists() and any(args.output.iterdir()):raise SystemExit('Output must be empty; never append a repeated run to a ledger')
  out=args.output;out.mkdir(parents=True,exist_ok=True)
- fixture=json.loads((args.fixtures/'prompts.json').read_text());defs=json.loads((args.fixtures/'provider.json').read_text());server=args.server
- if len(fixture['cases'])!=35 or len(fixture['negative_cases'])!=3:raise SystemExit('Every frozen case must be measured')
+ fixture=json.loads((args.fixtures/'prompts.json').read_text());defs=json.loads((args.fixtures/'provider-create-candidate.json').read_text());server=args.server
+ if len(fixture['cases'])!=37 or len(fixture['negative_cases'])!=3:raise SystemExit('Every frozen case must be measured')
  if len(defs['tools'])!=20 or any(t['function']['name']=='blossom.unsupported' for t in defs['tools']):raise SystemExit('Unified tool definitions are required')
  prompt_registry=json.loads((args.registry/'tool-prompts.json').read_text())
  if prompt_registry.get('qualification',prompt_registry['active'])!=defs['tool_prompt_version'] or prompt_registry[defs['tool_prompt_version']]['sha256']!=hashlib.sha256(defs['tool_system'].encode()).hexdigest() or prompt_registry[defs['tool_prompt_version']]['iteration']!=defs['tool_prompt_iteration'] or not 1<=defs['tool_prompt_iteration']<=3:raise SystemExit('Prompt registry does not match evaluated prompt')
@@ -337,10 +351,10 @@ if __name__=='__main__':
  arch={'arm64':'aarch64','amd64':'x86_64'}.get(os.uname().machine,os.uname().machine)
  profile=json.loads((args.registry/('llama-cpp-cpu-'+arch+'.profile.json')).read_text())
  if runtime_sha!=profile['binary']['sha256']:raise SystemExit('Runtime does not match the pinned registry')
- inputs={'tool_prompt_version':defs['tool_prompt_version'],'tool_prompt_iteration':defs['tool_prompt_iteration'],'tool_prompt_series':defs.get('tool_prompt_series'),'tool_surface_version':defs.get('tool_surface_version'),'fixtures':{n:hashlib.sha256((args.fixtures/n).read_bytes()).hexdigest() for n in ['prompts.json','provider.json']},'server_sha256':runtime_sha,'tool_prompt_sha256':hashlib.sha256(defs['tool_system'].encode()).hexdigest(),'chat_prompt_sha256':hashlib.sha256(defs['chat_system'].encode()).hexdigest(),'driver_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+ inputs={'tool_prompt_version':defs['tool_prompt_version'],'tool_prompt_iteration':defs['tool_prompt_iteration'],'tool_prompt_series':defs.get('tool_prompt_series'),'tool_surface_version':defs.get('tool_surface_version'),'fixtures':{n:hashlib.sha256((args.fixtures/('provider-create-candidate.json' if n=='provider.json' else n)).read_bytes()).hexdigest() for n in ['prompts.json','provider.json']},'server_sha256':runtime_sha,'tool_prompt_sha256':hashlib.sha256(defs['tool_system'].encode()).hexdigest(),'chat_prompt_sha256':hashlib.sha256(defs['chat_system'].encode()).hexdigest(),'driver_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
  (out/'inputs.json').write_text(json.dumps(inputs,indent=2))
  (out/'inputs').mkdir()
- for name in ('prompts.json','provider.json'):shutil.copyfile(args.fixtures/name,out/'inputs'/name)
+ for name in ('prompts.json','provider.json'):shutil.copyfile(args.fixtures/('provider-create-candidate.json' if name=='provider.json' else name),out/'inputs'/name)
  shutil.copyfile(__file__,out/'inputs'/'qualify_model_tools.py')
 def memory(pid):
  try:
@@ -382,7 +396,7 @@ if __name__=='__main__':
     results.append(row)
     with (out/(model+'-attempts.jsonl')).open('a') as ledger:ledger.write(json.dumps(row)+'\n')
     print(model,case['id'],row['pass'],round(row['ttft_s'] or 0,3),round(row['tokens_per_s'] or 0,2),flush=True)
-   summary={'model':model,'commands':commands,'ready_s':ready,'peak_provider_rss_bytes':peak[0],'peak_guest_used_bytes':peak[1],'tool_passed':sum(x['pass'] for x in results[:30]),'tool_total':30,'baseline_passed':sum(x['pass'] for x in results[:20]),'chat_passed':sum(x['pass'] for x in results[30:35]),'chat_total':5,'median_tokens_per_s':statistics.median(x['tokens_per_s'] for x in results if x['tokens_per_s'] is not None),'median_ttft_s':statistics.median(x['ttft_s'] for x in results if x['ttft_s'] is not None),'capped_turns':sum('length' in x['finish_reasons'] for x in results),'measured_cases':len(results),'unsupported_proposals':sum(bool(x['tool_calls']) for x in results[35:]),'unsupported_passed':sum(x['pass'] for x in results[35:]),'results':results}
+   summary={'model':model,'commands':commands,'ready_s':ready,'peak_provider_rss_bytes':peak[0],'peak_guest_used_bytes':peak[1],'tool_passed':sum(x['pass'] for x in results[:32]),'tool_total':32,'baseline_passed':sum(x['pass'] for x in results[:20]),'chat_passed':sum(x['pass'] for x in results[32:37]),'chat_total':5,'median_tokens_per_s':statistics.median(x['tokens_per_s'] for x in results if x['tokens_per_s'] is not None),'median_ttft_s':statistics.median(x['ttft_s'] for x in results if x['ttft_s'] is not None),'capped_turns':sum('length' in x['finish_reasons'] for x in results),'measured_cases':len(results),'unsupported_proposals':sum(bool(x['tool_calls']) for x in results[37:]),'unsupported_passed':sum(x['pass'] for x in results[37:]),'results':results}
    summary['qualification_inputs']=inputs
    summary['daily_gate_passed'] = gate(summary)
    (out/(model+'-summary.json')).write_text(json.dumps(summary,indent=2));print('SUMMARY',json.dumps({k:v for k,v in summary.items() if k!='results'}),flush=True)

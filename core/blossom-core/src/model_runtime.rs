@@ -291,6 +291,23 @@ impl ModelIntentKind {
     pub fn folder_definition(self) -> ModelIntentDefinition {
         self.definition_with_folder_paths(true)
     }
+    /// Unexposed candidate for the manual evaluation; never used by production dispatch.
+    pub fn create_qualification_definition(self) -> ModelIntentDefinition {
+        let mut definition = self.folder_definition();
+        if self == Self::FilesWriteCreate {
+            let mut schema = crate::workspace_create::model_workspace_proposal_schema();
+            schema["properties"].as_object_mut().unwrap().remove("name");
+            schema["required"] = serde_json::json!(["path", "content"]);
+            schema["properties"]["path"] = crate::folder_tools::model_path_schema();
+            schema["properties"]["path"]["description"] = serde_json::json!(
+                "Destination Root/name in one of the seven roots; bare names default to Workspace. Use exact human filename (Unicode, capitals, spaces, parentheses allowed), at most 255 UTF-8 bytes per filename. Existing parents only; no overwrite. Add .txt when the request names no extension."
+            );
+            definition.parameters = ModelIntentParameters::WorkspaceCreate(schema);
+            definition.description = "Propose creating one bounded text file using the destination schema. One human click is required.";
+        }
+        definition
+    }
+
     fn definition_with_folder_paths(self, folder_paths: bool) -> ModelIntentDefinition {
         ModelIntentDefinition {
             name: self.name(),
@@ -730,6 +747,17 @@ pub fn validate_provider_completion(
                     } else {
                         args.name
                     };
+                    let bytes = name.as_bytes();
+                    if !(1..=64).contains(&bytes.len())
+                        || !bytes[0].is_ascii_lowercase() && !bytes[0].is_ascii_digit()
+                        || !bytes[1..].iter().all(|c| {
+                            c.is_ascii_lowercase()
+                                || c.is_ascii_digit()
+                                || matches!(c, b'.' | b'_' | b'-')
+                        })
+                    {
+                        return Err(ModelContractError::InvalidIntentArguments);
+                    }
                     let proposal = crate::workspace_create::ModelWorkspaceCreateProposal {
                         name,
                         content: args.content,
@@ -1465,8 +1493,9 @@ mod chat_display_tests {
     }
 
     #[test]
-    fn qualified_prompt_and_fixtures_require_matching_eval_receipts() {
-        let provider = include_bytes!("../../../tests/fixtures/model_eval/provider.json");
+    fn current_prompt_and_fixtures_require_matching_eval_receipts() {
+        let provider =
+            include_bytes!("../../../tests/fixtures/model_eval/provider-create-candidate.json");
         let prompts = include_bytes!("../../../tests/fixtures/model_eval/prompts.json");
         let rows: serde_json::Value = serde_json::from_str(include_str!(
             "../../../tests/fixtures/model_eval/results-aarch64.json"
@@ -1490,36 +1519,25 @@ mod chat_display_tests {
                 crate::audit::digest_bytes(provider),
                 "rerun eval after changing provider definitions"
             );
-            let replay: serde_json::Value = serde_json::from_str(include_str!(
-                "../../../tests/fixtures/model_eval/results-offline-replay.json"
-            ))
-            .unwrap();
             assert_eq!(
-                replay["source_prompts_sha256"],
-                inputs["fixtures"]["prompts.json"]
-            );
-            assert_eq!(
-                replay["future_fixture_sha256"],
+                inputs["fixtures"]["prompts.json"],
                 crate::audit::digest_bytes(prompts)
             );
+            assert_eq!(row["measured_cases"], 40);
+            assert_eq!(row["tool_total"], 32);
             assert_eq!(
-                replay["source_results_sha256"],
-                crate::audit::digest_bytes(include_bytes!(
-                    "../../../tests/fixtures/model_eval/results-aarch64.json"
-                ))
+                row["daily_gate_passed"], false,
+                "the current failed model run must not silently qualify deployment"
             );
-            assert_eq!(replay["gate_passed"], true);
-            assert!(replay["tool_passed"].as_u64().unwrap() >= 27);
-            assert!(replay["baseline_passed"].as_u64().unwrap() >= 19);
         }
         let selected = rows
             .iter()
             .find(|row| row["model"] == "Qwen3-1.7B")
             .unwrap();
-        assert_eq!(selected["tool_total"], 30);
+        assert_eq!(selected["tool_total"], 32);
         assert!(selected["chat_passed"].as_u64().unwrap() >= 4);
         assert_eq!(selected["capped_turns"], 0);
-        assert_eq!(selected["measured_cases"], 38);
+        assert_eq!(selected["measured_cases"], 40);
         assert_eq!(
             selected["daily_gate_passed"], false,
             "failed qualification must remain recorded as failed"
@@ -1557,6 +1575,46 @@ mod chat_display_tests {
         assert_eq!(
             plain_chat_answer("2 < 3; use pacman."),
             "2 < 3; use pacman."
+        );
+    }
+}
+
+#[cfg(test)]
+mod create_schema_isolation_tests {
+    use super::*;
+    #[test]
+    fn candidate_create_schema_is_not_the_daily_surface() {
+        let daily: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/model_eval/provider.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            crate::audit::digest_bytes(include_bytes!(
+                "../../../tests/fixtures/model_eval/provider.json"
+            )),
+            "5bcf0e016886897db670fa273071d88d310f5de82be3e1e79dab016c5e0921ba",
+            "Daily's model surface must remain exactly as deployed before this parser-only change"
+        );
+        let actual: Vec<_> = TurnIntentCatalogue::folder_agent_for_qualification()
+            .unwrap()
+            .iter()
+            .map(|i| serde_json::json!({"type":"function","function":i.folder_definition()}))
+            .collect();
+        assert_eq!(serde_json::json!(actual), daily["tools"]);
+        let candidate: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/model_eval/provider-create-candidate.json"
+        ))
+        .unwrap();
+        let actual:Vec<_>=TurnIntentCatalogue::folder_agent_for_qualification().unwrap().iter().map(|i|serde_json::json!({"type":"function","function":i.create_qualification_definition()})).collect();
+        assert_eq!(serde_json::json!(actual), candidate["tools"]);
+        assert_ne!(daily["tools"], candidate["tools"]);
+        let input = serde_json::json!({"kind":"tool_intents","intents":[{"name":"files.write:create","arguments":{"path":"Desktop/Shopping List.txt","content":"hi"}}]});
+        assert!(
+            validate_provider_completion(
+                input.to_string().as_bytes(),
+                &TurnIntentCatalogue::folder_agent_for_qualification().unwrap()
+            )
+            .is_err()
         );
     }
 }

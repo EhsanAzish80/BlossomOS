@@ -1104,7 +1104,7 @@ mod tests {
     #[test]
     fn invalid_direct_create_is_not_offered_to_the_model() {
         let route = route_command(
-            "create Bad Name.txt containing do not repair this",
+            "create .hidden containing do not repair this",
             &applications(),
             &files(),
         );

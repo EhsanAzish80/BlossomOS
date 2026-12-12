@@ -36,6 +36,14 @@ The existing create capability remains centrally Tier 1; no caller supplies a ti
 The trusted parser selects only a root from ROOT_NAMES and passes a validated
 basename to the existing descriptor creator. Full destination/content preview,
 one click, root revalidation, no overwrite, verification and guarded Undo apply.
-Nested creation is deferred. The model-facing create schema remains Workspace-only;
+Existing nested parents are resolved beneath the selected root and revalidated before publication. The model-facing create schema remains Workspace-only;
 this change adds deterministic positive syntax, not a broader model tool contract.
 Missing names and unsupported paths produce plain feedback without inference.
+
+Forgiving-parser follow-up: parser-matched requests support human filenames (up to
+255 UTF-8 bytes) and the same seven-root Tier 1 exception, including existing
+nested parents. Exact final names/content remain in the bound click card. The
+current Daily model create schema and its strict Workspace-only decoder stay
+unchanged. The broader `path` model schema is an unexposed qualification helper;
+its fresh 28/32 run (baseline 18/20) failed the bar and does not enable model
+exposure. No authentication, lock or installer policy was changed.
