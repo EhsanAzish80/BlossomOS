@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib.util
-import json
 import unittest
 from pathlib import Path
 
@@ -30,7 +29,14 @@ def request(prompt: str, *, untrusted_data: str | None = None) -> dict:
         "parallel_tool_calls": False,
         "tool_choice":"auto",
         "max_tokens":128,
-        "tools":json.loads((ROOT/"tests/fixtures/model_eval/provider.json").read_text())["tools"],
+        # This fixture server qualifies the original unified catalogue, not the
+        # separately evaluated folder-tool surface.
+        "tools": [
+            {"type": "function", "function": {"name": name, "parameters": {
+                "type": "object", "properties": {}, "additionalProperties": False,
+            }}}
+            for name in sorted(MODULE.EXPECTED_TOOLS)
+        ],
     }
 
 
