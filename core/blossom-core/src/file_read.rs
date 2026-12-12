@@ -360,6 +360,18 @@ impl WorkspaceTextRoot {
         Ok((file, identity))
     }
 
+    pub fn select_reader(&self, name: &str) -> Result<Openat2FileReader, FileReadError> {
+        use std::os::fd::AsRawFd;
+        let (entry, identity) = self.checked_entry(name)?;
+        let file = std::fs::File::open(format!("/proc/self/fd/{}", entry.as_raw_fd()))
+            .map_err(|_| FileReadError::OpenFailed)?;
+        let reader = Openat2FileReader::from_open_file(&format!("{}/{}", self.path, name), file)?;
+        if reader.selection().identity != identity {
+            return Err(FileReadError::IdentityChanged);
+        }
+        Ok(reader)
+    }
+
     pub fn identify(&self, name: &str) -> Result<FileIdentity, FileReadError> {
         self.checked_entry(name).map(|(_, identity)| identity)
     }
@@ -401,6 +413,37 @@ impl WorkspaceTextRoot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn model_workspace_reader_never_follows_paths_links_or_changed_identity() {
+        use std::os::unix::fs::symlink;
+        let root = std::env::temp_dir().join(format!("blossom-model-read-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(root.join("notes.txt"), "bounded workspace text").unwrap();
+        let authority = WorkspaceTextRoot::open(root.to_str().unwrap()).unwrap();
+        for name in [
+            "../outside.txt",
+            "/etc/passwd",
+            "sub/notes.txt",
+            ".secret.txt",
+        ] {
+            assert!(authority.select_reader(name).is_err());
+        }
+        symlink("/etc/passwd", root.join("escape.txt")).unwrap();
+        assert!(authority.select_reader("escape.txt").is_err());
+        std::fs::hard_link(root.join("notes.txt"), root.join("alias.txt")).unwrap();
+        assert!(authority.select_reader("alias.txt").is_err());
+        std::fs::remove_file(root.join("alias.txt")).unwrap();
+        let mut reader = authority.select_reader("notes.txt").unwrap();
+        let selected = reader.selection().clone();
+        std::fs::write(root.join("notes.txt"), "changed after preparation").unwrap();
+        assert_eq!(
+            reader.read_selected_file(&selected),
+            Err(FileReadError::IdentityChanged)
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn accepts_only_exact_absolute_paths() {

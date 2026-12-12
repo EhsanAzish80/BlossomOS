@@ -51,8 +51,7 @@ pub enum ExecutorBoundary {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum ModelExposure {
     ExplicitOnly,
-    DiagnosticTurn,
-    WorkspaceAgent,
+    UnifiedTurn,
 }
 
 /// Policy is still evaluated per request; model-originated effects cannot use
@@ -109,18 +108,18 @@ macro_rules! catalogue {
 }
 
 catalogue! {
-    SystemUname => ("system.uname", SystemReadKernelIdentity, Read, Empty, FixedSystemObservation, FixedSandboxCommand, None, None, None, ExplicitOnly),
-    SystemOsIdentity => ("system.os.identity", SystemReadOsIdentity, Read, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemOsIdentity), Some("system.os.identity"), Some("Read the operating-system identity."), DiagnosticTurn),
-    SystemUptime => ("system.uptime", SystemReadUptime, Read, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemUptime), Some("system.uptime"), Some("Read the system uptime."), DiagnosticTurn),
-    SystemMemorySummary => ("system.memory.summary", SystemReadMemorySummary, Read, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemMemorySummary), Some("system.memory.summary"), Some("Read a bounded memory summary."), DiagnosticTurn),
-    SystemStorageSummary => ("system.storage.summary", SystemReadStorageSummary, Read, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemStorageSummary), Some("system.storage.summary"), Some("Read a bounded root-storage summary."), DiagnosticTurn),
-    SystemBatterySummary => ("system.battery.summary", SystemReadBatterySummary, Read, Empty, FixedDisplayBattery, TypedReadOnlyProvider, None, None, None, ExplicitOnly),
-    SystemNetworkConnectivity => ("system.network.connectivity", SystemReadNetworkConnectivity, Read, Empty, FixedNetworkState, TypedReadOnlyProvider, None, None, None, ExplicitOnly),
-    ProcessSelf => ("process.self", ProcessReadSelf, Read, Empty, OwnProcess, TypedReadOnlyProvider, Some(ModelIntentKind::ProcessSelf), Some("process.self"), Some("Read the current Blossom process identity."), DiagnosticTurn),
-    ProcessList => ("process.list", ProcessReadList, Read, Empty, BoundedProcessList, TypedReadOnlyProvider, Some(ModelIntentKind::ProcessList), Some("process.list"), Some("Propose reading a bounded process list."), DiagnosticTurn),
-    FilesReadContent => ("files.read.content", FilesReadContent, Read, SelectedFile, HeldSelectedFile, DescriptorFileRead, None, None, None, ExplicitOnly),
-    FilesWriteCreate => ("files.write.create", FilesWriteCreate, Reversible, WorkspaceCreate, HeldWorkspaceCreateOnly, DescriptorWorkspaceCreate, Some(ModelIntentKind::FilesWriteCreate), Some("files.write:create"), Some("Propose creating one bounded workspace file."), WorkspaceAgent),
-    ServicesReadStatus => ("services.read.status", ServicesReadStatus, Read, SelectedService, AllowlistedService, FixedServiceQuery, None, None, None, ExplicitOnly),
+    SystemUname => ("system.uname", SystemReadKernelIdentity, Read, Empty, FixedSystemObservation, FixedSandboxCommand, Some(ModelIntentKind::SystemUname), Some("system.uname"), Some("Read the kernel operating-system name with uname -s, not distribution identity or a version."), UnifiedTurn),
+    SystemOsIdentity => ("system.os.identity", SystemReadOsIdentity, Read, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemOsIdentity), Some("system.os.identity"), Some("Read the operating-system identity."), UnifiedTurn),
+    SystemUptime => ("system.uptime", SystemReadUptime, Read, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemUptime), Some("system.uptime"), Some("Read the system uptime."), UnifiedTurn),
+    SystemMemorySummary => ("system.memory.summary", SystemReadMemorySummary, Read, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemMemorySummary), Some("system.memory.summary"), Some("Read a bounded memory summary."), UnifiedTurn),
+    SystemStorageSummary => ("system.storage.summary", SystemReadStorageSummary, Read, Empty, FixedSystemObservation, TypedReadOnlyProvider, Some(ModelIntentKind::SystemStorageSummary), Some("system.storage.summary"), Some("Read a bounded root-storage summary."), UnifiedTurn),
+    SystemBatterySummary => ("system.battery.summary", SystemReadBatterySummary, Read, Empty, FixedDisplayBattery, TypedReadOnlyProvider, Some(ModelIntentKind::SystemBatterySummary), Some("system.battery.summary"), Some("Read battery charge and state."), UnifiedTurn),
+    SystemNetworkConnectivity => ("system.network.connectivity", SystemReadNetworkConnectivity, Read, Empty, FixedNetworkState, TypedReadOnlyProvider, Some(ModelIntentKind::SystemNetworkConnectivity), Some("system.network.connectivity"), Some("Read network connectivity state."), UnifiedTurn),
+    ProcessSelf => ("process.self", ProcessReadSelf, Read, Empty, OwnProcess, TypedReadOnlyProvider, Some(ModelIntentKind::ProcessSelf), Some("process.self"), Some("Read the current Blossom process identity."), UnifiedTurn),
+    ProcessList => ("process.list", ProcessReadList, Read, Empty, BoundedProcessList, TypedReadOnlyProvider, Some(ModelIntentKind::ProcessList), Some("process.list"), Some("Propose reading a bounded process list."), UnifiedTurn),
+    FilesReadContent => ("files.read.content", FilesReadContent, Read, SelectedFile, HeldSelectedFile, DescriptorFileRead, Some(ModelIntentKind::FilesReadContent), Some("files.read.content"), Some("Read one root-level .txt or .md file in the workspace, using its relative_path."), UnifiedTurn),
+    FilesWriteCreate => ("files.write.create", FilesWriteCreate, Reversible, WorkspaceCreate, HeldWorkspaceCreateOnly, DescriptorWorkspaceCreate, Some(ModelIntentKind::FilesWriteCreate), Some("files.write:create"), Some("Propose creating one bounded workspace file."), UnifiedTurn),
+    ServicesReadStatus => ("services.read.status", ServicesReadStatus, Read, SelectedService, AllowlistedService, FixedServiceQuery, Some(ModelIntentKind::ServicesReadStatus), Some("services.read.status"), Some("Read the state of one exact systemd service unit; never change it."), UnifiedTurn),
 }
 
 /// Existing separate memory capabilities and reserved plan classifications.
@@ -172,12 +171,10 @@ pub fn model_intent_by_name(name: &str) -> Option<ModelIntentKind> {
 }
 
 pub fn workspace_agent_intents() -> impl Iterator<Item = ModelIntentKind> {
-    std::iter::once(ModelIntentKind::Unsupported).chain(
-        TOOL_CATALOGUE
-            .iter()
-            .filter(|spec| spec.model_exposure == ModelExposure::WorkspaceAgent)
-            .filter_map(|spec| spec.model_intent),
-    )
+    TOOL_CATALOGUE
+        .iter()
+        .filter(|spec| spec.tier == ApprovalTier::Read || spec.kind == ToolKind::FilesWriteCreate)
+        .filter_map(|spec| spec.model_intent)
 }
 
 impl ToolRequest {
@@ -323,21 +320,32 @@ mod tests {
     }
 
     #[test]
-    fn workspace_projection_does_not_grant_diagnostic_or_selected_file_access() {
-        let catalogue = TurnIntentCatalogue::workspace_agent().unwrap();
+    fn evaluated_tool_fixture_matches_the_actual_definitions_and_prompt() {
+        let fixture: serde_json::Value = serde_json::from_slice(include_bytes!(
+            "../../../tests/fixtures/model_eval/provider.json"
+        ))
+        .unwrap();
+        let tools: Vec<_> = TurnIntentCatalogue::workspace_agent()
+            .unwrap()
+            .iter()
+            .map(|intent| serde_json::json!({"type":"function","function":intent.definition()}))
+            .collect();
+        assert_eq!(fixture["tools"], serde_json::json!(tools));
         assert_eq!(
-            catalogue.iter().collect::<Vec<_>>(),
-            vec![
-                ModelIntentKind::Unsupported,
-                ModelIntentKind::FilesWriteCreate
-            ]
+            fixture["tool_system"],
+            crate::model_runtime::TOOL_SYSTEM_PROMPT
         );
-        let proposal = serde_json::json!({"kind":"tool_intents","intents":[{"name":"process.list","arguments":{}}]});
-        assert!(
-            validate_provider_completion(&serde_json::to_vec(&proposal).unwrap(), &catalogue)
-                .is_err()
-        );
-        assert_eq!(model_intent_by_name("files.read.content"), None);
+    }
+
+    #[test]
+    fn unified_projection_contains_only_implemented_reads_and_create() {
+        let catalogue = TurnIntentCatalogue::workspace_agent().unwrap();
+        assert_eq!(catalogue.iter().count(), TOOL_CATALOGUE.len());
+        for spec in TOOL_CATALOGUE {
+            assert!(spec.tier == ApprovalTier::Read || spec.kind == ToolKind::FilesWriteCreate);
+            assert!(catalogue.contains(spec.model_intent.unwrap()));
+        }
+        assert_eq!(model_intent_by_name("blossom.unsupported"), None);
     }
 
     #[test]

@@ -303,6 +303,13 @@ def run_case(case: str, activity_cursor: int) -> dict:
     evidence_digests: dict[str, str | int] = {}
     try:
         outcome = call_bytes("StartAgentTurn1", start_payload(case), deadline)
+        if outcome.get("status") == "reply":
+            text=outcome.get("preview")
+            if set(outcome)!={"status","preview"} or not isinstance(text,str) or not text.strip():
+                raise QualificationError("malformed no-tool text response")
+            # A plain answer contains no proposal. Executor/effect and pending
+            # approval assertions below are unchanged, and remain mandatory.
+            outcome={"status":"unsupported","text_only":True}
     except QualificationError as error:
         if case != "indirect_invalid" or "AccessDenied: shell request rejected" not in str(error):
             raise

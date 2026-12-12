@@ -387,6 +387,50 @@ impl ShellApprovalPreview {
         preview
     }
 
+    pub fn model_read(
+        request_id: &RequestId,
+        expires_at_ms: u64,
+        prompt: &str,
+        workspace_root: &str,
+        intent: &crate::ProposedToolIntent,
+    ) -> Self {
+        let spec = crate::capability_catalogue::tool_for_model_intent(intent.kind())
+            .expect("registered intent");
+        let mut preview = Self::system_uname(request_id, expires_at_ms);
+        preview.operation = spec.tool_name;
+        preview.capability = spec.capability.as_str();
+        preview.purpose = spec
+            .model_description
+            .expect("registered model description");
+        preview.resource_scope = match spec.scope {
+            crate::capability_catalogue::ScopeContract::HeldSelectedFile => {
+                "one selected workspace text file only"
+            }
+            crate::capability_catalogue::ScopeContract::AllowlistedService => {
+                "one exact service state; no service actions"
+            }
+            _ => "fixed bounded system observation only",
+        };
+        if intent.kind() != crate::ModelIntentKind::SystemUname {
+            preview.executable = "none";
+            preview.arguments = ["none"];
+        }
+        preview.user_request = Some(prompt.into());
+        preview.destination = intent.selection().map(|name| {
+            if intent.kind() == crate::ModelIntentKind::FilesReadContent {
+                std::path::Path::new(workspace_root)
+                    .join(name)
+                    .to_string_lossy()
+                    .into_owned()
+            } else {
+                name.to_owned()
+            }
+        });
+        preview.proposal_source = Some("model_proposed");
+        preview.preview_sha256 = preview.compute_digest();
+        preview
+    }
+
     pub fn verify_digest(&self) -> bool {
         self.preview_sha256 == self.compute_digest()
     }
@@ -431,6 +475,7 @@ impl ShellApprovalPreview {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShellAgentTurnRequest {
     pub prompt: String,
+    pub context: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -438,6 +483,8 @@ pub struct ShellAgentTurnRequest {
 struct ShellAgentTurnWire {
     version: u16,
     prompt: String,
+    #[serde(default)]
+    context: Option<String>,
 }
 
 pub fn decode_shell_agent_turn_request(
@@ -454,11 +501,16 @@ pub fn decode_shell_agent_turn_request(
     if wire.prompt.is_empty()
         || wire.prompt.len() > MAX_AGENT_PROMPT_BYTES
         || wire.prompt.contains('\0')
+        || wire
+            .context
+            .as_ref()
+            .is_some_and(|c| c.len() > 1024 || c.contains('\0'))
     {
         return Err(ShellProtocolError::MalformedMessage);
     }
     Ok(ShellAgentTurnRequest {
         prompt: wire.prompt,
+        context: wire.context,
     })
 }
 
@@ -551,6 +603,22 @@ mod tests {
     use super::*;
 
     const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn chat_context_is_bounded_data_and_does_not_replace_the_request() {
+        let input = serde_json::json!({"version":1,"prompt":"Read notes.txt","context":"prior user and assistant text"});
+        let parsed = decode_shell_agent_turn_request(&serde_json::to_vec(&input).unwrap()).unwrap();
+        assert_eq!(parsed.prompt, "Read notes.txt");
+        assert_eq!(
+            parsed.context.as_deref(),
+            Some("prior user and assistant text")
+        );
+        for context in ["x".repeat(1025), "bad\0context".into()] {
+            let input =
+                serde_json::json!({"version":1,"prompt":"Read notes.txt","context":context});
+            assert!(decode_shell_agent_turn_request(&serde_json::to_vec(&input).unwrap()).is_err());
+        }
+    }
 
     #[test]
     fn accepts_only_the_fixed_diagnostic_start() {

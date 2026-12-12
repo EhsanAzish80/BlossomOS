@@ -381,6 +381,45 @@ impl<E: Executor, B: BatterySummaryProvider>
     }
 }
 
+impl<E: Executor, B: BatterySummaryProvider>
+    BlossomEngine<
+        E,
+        crate::OsReleaseReader,
+        crate::ProcUptimeReader,
+        crate::ProcMeminfoReader,
+        crate::RootStorageReader,
+        crate::NativeProcessSelfReader,
+        crate::ProcProcessListReader,
+        crate::SystemdServiceStatusProvider,
+        B,
+    >
+{
+    pub fn with_catalogue_reads(
+        policy: PolicyEngine,
+        approvals: PreparedApprovalStore,
+        executor: E,
+        battery_summary: B,
+    ) -> Self {
+        Self {
+            policy,
+            approvals,
+            capacity: ApprovalCapacity::new(32).expect("nonzero capacity"),
+            executor,
+            os_identity: crate::OsReleaseReader::default(),
+            uptime: crate::ProcUptimeReader::default(),
+            memory_summary: crate::ProcMeminfoReader::default(),
+            storage_summary: crate::RootStorageReader,
+            process_self: crate::NativeProcessSelfReader,
+            process_list: crate::ProcProcessListReader,
+            service_status: crate::SystemdServiceStatusProvider,
+            battery_summary,
+            network_connectivity: Box::new(UnavailableNetworkConnectivityProvider),
+            audit: AuditLog::default(),
+            last_create: None,
+        }
+    }
+}
+
 impl<
     E: Executor,
     O: OsIdentityProvider,
@@ -1254,7 +1293,7 @@ pub struct CompletionOutcome {
     pub output: ToolOutput,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum ToolOutput {
     SystemUname,
     OsIdentity(Box<OsIdentity>),

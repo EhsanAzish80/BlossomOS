@@ -782,7 +782,7 @@ void BlossomBroker::clearChat() {
     ++m_chatEpoch;
     if (!m_installPackage.isEmpty() || !m_installQuery.isEmpty()) { m_installPackage.clear(); m_installQuery.clear(); m_removeRequest = false; emit installPackageChanged(); }
     m_chatHistory = {};
-    if (!m_chatReply.isEmpty()) { m_chatReply.clear(); emit chatReplyChanged(); }
+    if (!m_chatReply.isEmpty()) { m_chatReplyVerified = false; m_chatReply.clear(); emit chatReplyChanged(); }
 }
 
 void BlossomBroker::askBlossom(const QString &prompt) {
@@ -798,10 +798,10 @@ void BlossomBroker::askBlossom(const QString &prompt) {
     const QByteArray bytes = QJsonDocument(request).toJson(QJsonDocument::Compact);
     if (bytes.size() > 32768) { clearChat(); failClosed(QStringLiteral("Chat context is full. Please send your question again.")); return; }
     m_installPackage.clear(); m_installQuery.clear(); m_removeRequest = false; emit installPackageChanged();
-    m_chatReply.clear(); emit chatReplyChanged();
+    m_chatReplyVerified = false; m_chatReply.clear(); emit chatReplyChanged();
     clearFailureReason();
     auto interface = fixedInterface();
-    interface.setTimeout(45000);
+    interface.setTimeout(125000);
     auto *watcher = new QDBusPendingCallWatcher(interface.asyncCall(QStringLiteral("AskBlossom1"), bytes), this);
     setState(QStringLiteral("requesting"));
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, generation, epoch, prompt] {
@@ -835,12 +835,13 @@ void BlossomBroker::askBlossom(const QString &prompt) {
             clearChat(); m_installPackage = name; emit installPackageChanged();
             setState(QStringLiteral("install_review")); return;
         }
-        if (status.startsWith(QStringLiteral("chat_"))) {
+        if (status.startsWith(QStringLiteral("chat_")) || status == QStringLiteral("reply")) {
             if (epoch != m_chatEpoch) { setState(QStringLiteral("idle")); return; }
-            if (status == QStringLiteral("chat_reply") && result.size() == 2 && result.value(QStringLiteral("content")).isString()) {
-                const QString content = result.value(QStringLiteral("content")).toString();
+            const QString replyKey = status == QStringLiteral("reply") ? QStringLiteral("preview") : QStringLiteral("content");
+            if ((status == QStringLiteral("chat_reply") || status == QStringLiteral("reply")) && result.size() == 2 && result.value(replyKey).isString()) {
+                const QString content = result.value(replyKey).toString();
                 if (content.trimmed().isEmpty() || content.toUtf8().size() > 8192 || content.contains(QChar::Null)) { failClosed(); return; }
-                m_chatReply = content;
+                m_chatReplyVerified = false; m_chatReply = content;
                 m_chatHistory.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), prompt}});
                 m_chatHistory.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("assistant")}, {QStringLiteral("content"), content}});
                 while (m_chatHistory.size() > 4) m_chatHistory.removeFirst();
@@ -1128,6 +1129,12 @@ void BlossomBroker::handleOutcome(const QByteArray &bytes) {
         return;
     }
     const auto status = object.value(QStringLiteral("status")).toString();
+    if ((status == QStringLiteral("reply") || status == QStringLiteral("read_reply")) && object.size() == 2 && object.value(QStringLiteral("preview")).isString()) {
+        const QString content = object.value(QStringLiteral("preview")).toString();
+        if (content.trimmed().isEmpty() || content.toUtf8().size() > 8192 || content.contains(QChar::Null)) { failClosed(); return; }
+        m_preview.clear(); emit previewChanged(); clearFailureReason();
+        m_chatReplyVerified = status == QStringLiteral("read_reply"); m_chatReply = content; emit chatReplyChanged(); setState(QStringLiteral("chat_complete")); refreshActivity(); return;
+    }
     if (status == QStringLiteral("awaiting_approval") && object.value(QStringLiteral("preview")).isObject()) {
         clearFailureReason();
         m_preview = object.value(QStringLiteral("preview")).toObject().toVariantMap();
@@ -1142,6 +1149,10 @@ void BlossomBroker::handleOutcome(const QByteArray &bytes) {
         status == QStringLiteral("verified") || status == QStringLiteral("verification_failed") ||
         status == QStringLiteral("unsupported") || status == QStringLiteral("model_failed")) {
         if (status == QStringLiteral("verified") && m_preview.value(QStringLiteral("operation")).toString() == QStringLiteral("files.write:create")) m_canUndo = true;
+        // This fixed command's independent verifier accepts only Linux from uname -s.
+        if (status == QStringLiteral("verified") && m_preview.value(QStringLiteral("operation")).toString() == QStringLiteral("system.uname")) {
+            m_chatReplyVerified = true; m_chatReply = QStringLiteral("Kernel operating-system name: Linux"); emit chatReplyChanged();
+        }
         m_preview.clear();
         emit previewChanged();
         clearFailureReason();

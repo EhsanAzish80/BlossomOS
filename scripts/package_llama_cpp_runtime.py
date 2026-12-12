@@ -14,7 +14,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY_ROOT = ROOT / "system/model-runtime/registry"
-MODEL_PATH_RECORD = REGISTRY_ROOT / "qwen2.5-0.5b-instruct-q4_k_m.model.json"
+MODEL_PATH_RECORD = REGISTRY_ROOT / "qwen3-1.7b-q4_k_m.model.json"
 RUNTIME_PATHS = {
     "x86_64": REGISTRY_ROOT / "llama-cpp-b10775-x86_64.runtime.json",
     "aarch64": REGISTRY_ROOT / "llama-cpp-b10775-aarch64.runtime.json",
@@ -26,12 +26,12 @@ PROFILE_PATHS = {
 PACKAGE = ROOT / "system/model-runtime/packaging"
 RUNTIME_ROOT = PurePosixPath("/usr/lib/blossom-os/providers/llama-cpp")
 MODEL_PATH = PurePosixPath(
-    "/usr/lib/blossom-os/models/llama-cpp/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+    "/usr/lib/blossom-os/models/llama-cpp/Qwen3-1.7B-Q4_K_M.gguf"
 )
 PROFILE_PATH = PurePosixPath(
     "/etc/blossom-os/model-profiles/active.json"
 )
-LOGICAL_MODEL = "qwen2.5-0.5b-instruct:q4_k_m"
+LOGICAL_MODEL = "qwen3-1.7b:q4_k_m"
 MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 MAX_GATEWAY_BYTES = 64 * 1024 * 1024
 MAX_MODEL_WORKSPACE_CONTENT_BYTES = 4096
@@ -102,7 +102,7 @@ def load_lock(architecture: str) -> dict:
     if set(runtime) != expected_runtime_keys:
         fail("runtime record schema drift")
     if set(model) != {
-        "schema_version", "project", "revision", "file", "url", "sha256", "bytes", "license"
+        "schema_version", "project", "revision", "file", "url", "sha256", "bytes", "license", "build"
     }:
         fail("model record schema drift")
     if (runtime["schema_version"], runtime["profile"], runtime["architecture"]) != (
@@ -115,7 +115,7 @@ def load_lock(architecture: str) -> dict:
         fail("model record identity drift")
     if runtime["project"] != "ggml-org/llama.cpp" or runtime["version"] != "b10775":
         fail("runtime pin drift")
-    if model["project"] != "Qwen/Qwen2.5-0.5B-Instruct-GGUF":
+    if model["project"] != "Qwen/Qwen3-1.7B":
         fail("model pin drift")
     if set(runtime["license"]) != {"source", "sha256", "bytes", "spdx"}:
         fail("runtime license schema drift")
@@ -123,11 +123,26 @@ def load_lock(architecture: str) -> dict:
         fail("model license schema drift")
     if runtime["license"]["spdx"] != "MIT" or model["license"]["spdx"] != "Apache-2.0":
         fail("license pin drift")
-    if runtime["version"] not in runtime["url"] or model["revision"] not in model["url"]:
+    if runtime["version"] not in runtime["url"] or model["url"] is not None:
         fail("mutable upstream URL")
     if model["revision"] not in model["license"]["url"]:
         fail("mutable model license URL")
-    pinned_objects = [runtime, runtime["license"], model, model["license"]]
+    build = model["build"]
+    if (build["llama_cpp"]["version"], build["llama_cpp"]["revision"], build["quantization"]) != (
+        "b10775", "67a17c17caa95742186f8b1ecadd1b5abd6d5ebb", "Q4_K_M"
+    ):
+        fail("self-built model tool pin drift")
+    if not any(item["file"].endswith(".safetensors") for item in build["source_files"]):
+        fail("self-built model must originate from official safetensors")
+    if any(item.get("publisher_lfs_sha256") not in (None, item["sha256"]) for item in build["source_files"]):
+        fail("official source digest mismatch")
+    for key in ("converter_sha256", "quantizer_sha256"):
+        value = build["llama_cpp"][key]
+        if len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+            fail("invalid model conversion tool digest")
+    if any(Path(item["file"]).name != item["file"] for item in build["source_files"]):
+        fail("unsafe model source filename")
+    pinned_objects = [runtime, runtime["license"], model, model["license"], *build["source_files"]]
     if any(
         len(item["sha256"]) != 64
         or any(character not in "0123456789abcdef" for character in item["sha256"])
@@ -189,9 +204,9 @@ def render_provider_unit() -> bytes:
         "@MODEL_PATH@": str(MODEL_PATH),
         "@MODEL_ALIAS@": LOGICAL_MODEL,
         "@TASKS_MAX@": "64",
-        "@MEMORY_MAX@": "4G",
+        "@MEMORY_MAX@": "8G",
         "@MEMORY_SWAP_MAX@": "0",
-        "@CPU_QUOTA@": "200%",
+        "@CPU_QUOTA@": "400%",
         "@FILE_SIZE_MAX@": "1M",
         "@OPEN_FILES_MAX@": "256",
     }
@@ -257,10 +272,15 @@ def registry_bytes(lock: dict) -> bytes:
             "--alias",
             LOGICAL_MODEL,
             "--ctx-size",
-            "4096",
+            "8192",
             "--threads",
-            "2",
+            "4",
+            "--parallel",
+            "1",
             "--no-webui",
+            "--jinja",
+            "--reasoning-budget",
+            "0",
         ],
         "environment_names": ["HOME"],
         "endpoint": "127.0.0.1:8080",
@@ -271,9 +291,9 @@ def registry_bytes(lock: dict) -> bytes:
             "devices": [],
         },
         "resources": {
-            "memory_max_bytes": 4294967296,
+            "memory_max_bytes": 8589934592,
             "memory_swap_max_bytes": 0,
-            "cpu_quota_percent": 200,
+            "cpu_quota_percent": 400,
             "tasks_max": 64,
             "open_files_max": 256,
             "file_size_max_bytes": 1048576,

@@ -2,6 +2,8 @@ import subprocess
 import sys
 import unittest
 import importlib.util
+import json
+from unittest.mock import patch
 from pathlib import Path
 
 
@@ -31,6 +33,36 @@ class ModelRuntimePackageTests(unittest.TestCase):
             self.assertEqual(emitted.returncode, 0, emitted.stdout)
             registry = REGISTRY_ROOT / f"llama-cpp-cpu-{architecture}.profile.json"
             self.assertEqual(emitted.stdout.rstrip("\n").encode(), registry.read_bytes().rstrip(b"\n"))
+
+    def test_self_built_default_binds_official_source_and_output(self) -> None:
+        spec = importlib.util.spec_from_file_location("model_packager", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        model = module.load_lock("aarch64")["model"]
+        self.assertEqual(model["project"], "Qwen/Qwen3-1.7B")
+        self.assertIsNone(model["url"])
+        self.assertEqual(model["build"]["quantization"], "Q4_K_M")
+        for item in model["build"]["source_files"]:
+            self.assertEqual(len(item["sha256"]), 64)
+            if item.get("publisher_lfs_sha256"):
+                self.assertEqual(item["sha256"], item["publisher_lfs_sha256"])
+        profile = json.loads(module.registry_bytes(module.load_lock("aarch64")))
+        self.assertEqual(profile["model_files"][0]["sha256"], model["sha256"])
+        args = profile["executable_arguments"]
+        self.assertEqual(args[args.index("--ctx-size") + 1], "8192")
+        self.assertEqual(args[args.index("--parallel") + 1], "1")
+        self.assertEqual(args[args.index("--threads") + 1], "4")
+        self.assertIn("--jinja", args)
+        self.assertEqual(args[args.index("--reasoning-budget") + 1], "0")
+        self.assertTrue((REGISTRY_ROOT / "qwen2.5-0.5b-instruct-q4_k_m.model.json").is_file())
+        original = module.MODEL_PATH_RECORD.read_text()
+        changed = json.loads(original)
+        changed["build"]["source_files"][0]["sha256"] = "not-a-digest"
+        read_text = Path.read_text
+        def altered(path, *args, **kwargs):
+            return json.dumps(changed) if path == module.MODEL_PATH_RECORD else read_text(path, *args, **kwargs)
+        with patch.object(Path, "read_text", altered), self.assertRaises(SystemExit):
+            module.load_lock("aarch64")
 
     def test_quality_gate_verifies_both_architecture_records(self) -> None:
         workflow = QUALITY_WORKFLOW.read_text(encoding="utf-8")

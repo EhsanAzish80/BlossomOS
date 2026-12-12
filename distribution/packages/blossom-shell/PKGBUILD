@@ -1,6 +1,6 @@
 pkgname=blossom-shell
 pkgver=0.9.0
-pkgrel=27
+pkgrel=29
 pkgdesc='Blossom application client and trusted approval views for GNOME'
 arch=('x86_64' 'aarch64')
 license=('Apache-2.0')

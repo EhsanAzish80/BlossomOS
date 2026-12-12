@@ -291,10 +291,15 @@ pub fn fixed_synthetic_provider_package(
                 "--alias".into(),
                 "fixture-model:1".into(),
                 "--ctx-size".into(),
-                "4096".into(),
+                "8192".into(),
                 "--threads".into(),
-                "2".into(),
+                "4".into(),
+                "--parallel".into(),
+                "1".into(),
                 "--no-webui".into(),
+                "--jinja".into(),
+                "--reasoning-budget".into(),
+                "0".into(),
             ],
             environment_names: vec!["HOME".into()],
             endpoint: LLAMA_CPP_ENDPOINT,
@@ -718,16 +723,21 @@ fn validate_arguments(manifest: &ProviderProfileManifest) -> Result<(), Provider
     let provider_arguments_valid = match manifest.profile {
         GatewayProfile::OllamaCpuV1 => arguments.len() == 2 && arguments[1] == "serve",
         GatewayProfile::LlamaCppCpuV1 => {
-            arguments.len() == 10
+            arguments.len() == 15
                 && arguments[1] == "--model"
                 && Path::new(&arguments[2]) == manifest.model_mount
                 && arguments[3] == "--alias"
                 && arguments[4] == manifest.logical_model
                 && arguments[5] == "--ctx-size"
-                && arguments[6] == "4096"
+                && arguments[6] == "8192"
                 && arguments[7] == "--threads"
-                && arguments[8] == "2"
-                && arguments[9] == "--no-webui"
+                && arguments[8] == "4"
+                && arguments[9] == "--parallel"
+                && arguments[10] == "1"
+                && arguments[11] == "--no-webui"
+                && arguments[12] == "--jinja"
+                && arguments[13] == "--reasoning-budget"
+                && arguments[14] == "0"
         }
     };
     if Path::new(&arguments[0]) != manifest.binary.path || !provider_arguments_valid {
@@ -1095,10 +1105,15 @@ mod tests {
                 "--alias".into(),
                 "fixture-model:1".into(),
                 "--ctx-size".into(),
-                "4096".into(),
+                "8192".into(),
                 "--threads".into(),
-                "2".into(),
+                "4".into(),
+                "--parallel".into(),
+                "1".into(),
                 "--no-webui".into(),
+                "--jinja".into(),
+                "--reasoning-budget".into(),
+                "0".into(),
             ],
             environment_names: vec!["LANG".into()],
             endpoint: LLAMA_CPP_ENDPOINT.into(),
@@ -1421,10 +1436,7 @@ mod tests {
         let bytes = EMBEDDED.strip_suffix(b"\n").unwrap_or(EMBEDDED);
         let profile = ProviderProfileSpec::from_embedded(bytes).unwrap();
         assert_eq!(profile.manifest().profile, GatewayProfile::LlamaCppCpuV1);
-        assert_eq!(
-            profile.manifest().logical_model(),
-            "qwen2.5-0.5b-instruct:q4_k_m"
-        );
+        assert_eq!(profile.manifest().logical_model(), "qwen3-1.7b:q4_k_m");
         assert_eq!(profile.canonical_bytes(), bytes);
 
         let mut changed = bytes.to_vec();

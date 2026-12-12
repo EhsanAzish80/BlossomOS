@@ -23,7 +23,8 @@ use std::time::{Duration, Instant};
 
 pub const LLAMA_CPP_ENDPOINT: &str = "127.0.0.1:8080";
 const LLAMA_CPP_PATH: &str = "/v1/chat/completions";
-const MAX_GENERATED_TOKENS: u32 = 512;
+const MAX_GENERATED_TOKENS: u32 = 128;
+const MAX_CHAT_GENERATED_TOKENS: u32 = 1024;
 const MAX_SSE_EVENT_BYTES: usize = 192 * 1024;
 const MAX_STREAM_EVENTS: u64 = 4_096;
 const MAX_STREAM_ID_BYTES: usize = 128;
@@ -131,6 +132,7 @@ impl LlamaCppAdapter {
         let mut done_seen = false;
         let mut calls = BTreeMap::new();
         let mut usage = None;
+        let mut tool_turn_text = String::new();
 
         let body_result = read_body(&mut reader, framing, deadline, &cancellation, |bytes| {
             for data in decoder.push(bytes).map_err(OllamaAdapterError::from)? {
@@ -174,11 +176,20 @@ impl LlamaCppAdapter {
                     return Err(OllamaAdapterError::MalformedResponse);
                 }
                 if let Some(content) = choice.delta.content.filter(|value| !value.is_empty()) {
-                    let event = state
-                        .apply(sequence, ProviderStreamInput::TextDelta(content))
-                        .map_err(OllamaAdapterError::from)?;
-                    sequence += 1;
-                    push_event(&mut events, event, emit);
+                    if request.output_mode() == InferenceOutputMode::BlossomTurn {
+                        if tool_turn_text.len().saturating_add(content.len())
+                            > super::MAX_OUTPUT_BYTES
+                        {
+                            return Err(OllamaAdapterError::BodyTooLarge);
+                        }
+                        tool_turn_text.push_str(&content);
+                    } else {
+                        let event = state
+                            .apply(sequence, ProviderStreamInput::TextDelta(content))
+                            .map_err(OllamaAdapterError::from)?;
+                        sequence += 1;
+                        push_event(&mut events, event, emit);
+                    }
                 }
                 for tool_call in choice.delta.tool_calls {
                     accumulate_tool_call(&mut calls, tool_call)
@@ -216,6 +227,28 @@ impl LlamaCppAdapter {
                 sequence,
                 emit,
             );
+        }
+        if request.output_mode() == InferenceOutputMode::BlossomTurn
+            && finish_reason.as_deref() == Some("length")
+        {
+            // Never execute a partial call. The provider's entire tool turn is
+            // bounded to 128 tokens; discard any partial content/call at that bound.
+            calls.clear();
+            tool_turn_text = "I can't do that yet".into();
+        }
+        if request.output_mode() == InferenceOutputMode::BlossomTurn && calls.is_empty() {
+            if tool_turn_text.trim().is_empty() {
+                tool_turn_text = "I can't do that yet".into();
+            }
+            let event = state
+                .apply(sequence, ProviderStreamInput::TextDelta(tool_turn_text))
+                .map_err(LlamaCppAdapterError::from)?;
+            sequence += 1;
+            push_event(&mut events, event, emit);
+        } else if !tool_turn_text.is_empty() {
+            return Err(LlamaCppAdapterError::Contract(
+                ModelContractError::MixedCompletion,
+            ));
         }
         if let Err(error) = validate_finish_reason(finish_reason.as_deref(), calls.is_empty()) {
             return terminalize(error, state, events, sequence, emit);
@@ -410,7 +443,10 @@ fn encode_request(request: &InferenceRequest) -> Result<Vec<u8>, LlamaCppAdapter
         stream_options: StreamOptions {
             include_usage: true,
         },
-        max_tokens: MAX_GENERATED_TOKENS,
+        max_tokens: match request.output_mode() {
+            InferenceOutputMode::BlossomTurn => MAX_GENERATED_TOKENS,
+            InferenceOutputMode::Text => MAX_CHAT_GENERATED_TOKENS,
+        },
         temperature: 0,
         seed: 0,
         reasoning_effort: "none",
@@ -420,7 +456,7 @@ fn encode_request(request: &InferenceRequest) -> Result<Vec<u8>, LlamaCppAdapter
         },
         parse_tool_calls: !tools.is_empty(),
         parallel_tool_calls: false,
-        tool_choice: (!tools.is_empty()).then_some("required"),
+        tool_choice: (!tools.is_empty()).then_some("auto"),
         logprobs: false,
         tools,
     })
@@ -919,6 +955,25 @@ mod tests {
     }
 
     #[test]
+    fn plain_text_budget_is_1024_without_tools() {
+        let request = InferenceRequest::synthetic(
+            InferenceRequestId::parse("text-budget".into()).unwrap(),
+            ModelProviderKind::LlamaCpp,
+            ModelProfile::parse("fixture-model:1".into()).unwrap(),
+            vec![ConversationMessage::new(ConversationRole::User, "hello".into()).unwrap()],
+            TurnIntentCatalogue::empty(),
+            InferenceOutputMode::Text,
+            120_000,
+        )
+        .unwrap();
+        let outbound: serde_json::Value =
+            serde_json::from_slice(&encode_request(&request).unwrap()).unwrap();
+        assert_eq!(outbound["max_tokens"], 1024);
+        assert!(outbound["tools"].as_array().unwrap().is_empty());
+        assert!(outbound.get("tool_choice").is_none());
+    }
+
+    #[test]
     fn fixture_observes_pinned_sampling_and_exact_eligible_tool_constraint() {
         let catalogue =
             TurnIntentCatalogue::from_eligible([ModelIntentKind::FilesWriteCreate]).unwrap();
@@ -928,7 +983,7 @@ mod tests {
         assert_eq!(outbound["seed"], 0);
         assert_eq!(outbound["max_tokens"], MAX_GENERATED_TOKENS);
         assert_eq!(outbound["parallel_tool_calls"], false);
-        assert_eq!(outbound["tool_choice"], "required");
+        assert_eq!(outbound["tool_choice"], "auto");
         assert_eq!(outbound["tools"].as_array().unwrap().len(), 1);
         assert_eq!(
             outbound["tools"][0]["function"]["name"],
@@ -1031,6 +1086,34 @@ mod tests {
         assert!(!outbound.contains("image_url"));
         assert!(!outbound.contains("media"));
         assert!(!outbound.contains("/tools"));
+    }
+
+    #[test]
+    fn capped_incomplete_call_becomes_only_fixed_no_effect_text() {
+        let body = concat!(
+            "data: ",
+            r#"{"id":"chatcmpl-cap","object":"chat.completion.chunk","created":1,"model":"fixture-model:1","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"type":"function","function":{"name":"files.write:create","arguments":"{"}}]},"finish_reason":"length"}]}"#,
+            "\n\ndata: [DONE]\n\n"
+        );
+        let (adapter, handle) = server(response(body.as_bytes()));
+        let events = adapter
+            .infer(
+                &request(TurnIntentCatalogue::workspace_agent().unwrap(), 2000),
+                InferenceCancellation::new(),
+            )
+            .unwrap();
+        assert!(
+            matches!(&events.last().unwrap().event, NormalizedStreamKind::Finished { completion: NormalizedCompletion::Text { content } } if content == "I can't do that yet")
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e.event, NormalizedStreamKind::ToolIntents { .. }))
+        );
+        let raw = String::from_utf8(handle.join().unwrap()).unwrap();
+        assert!(raw.contains("\"max_tokens\":128"));
+        assert!(raw.contains("\"tool_choice\":\"auto\""));
+        assert!(!raw.contains("blossom.unsupported"));
     }
 
     #[test]

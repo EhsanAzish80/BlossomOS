@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "project": "Qwen/Qwen3-1.7B",
+  "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+  "file": "Qwen3-1.7B-Q4_K_M.gguf",
+  "url": null,
+  "sha256": "79ff74fcdec36b32886c28d87a263587d4a6a4fef58477cb2a9f3f0aebc25de4",
+  "bytes": 1282438976,
+  "license": {
+    "file": "LICENSE",
+    "url": "https://huggingface.co/Qwen/Qwen3-1.7B/resolve/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e/LICENSE",
+    "sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+    "bytes": 11343,
+    "spdx": "Apache-2.0"
+  },
+  "build": {
+    "llama_cpp": {
+      "version": "b10775",
+      "revision": "67a17c17caa95742186f8b1ecadd1b5abd6d5ebb",
+      "converter_sha256": "e38975e1c68d98ac1664dfd530616eb35c72294382a4dd873d4746b23f27779f",
+      "quantizer_sha256": "29732895bdab7e4b247bf0e5a056ddc3f8060d677da446208ad48de0fabd4717",
+      "quantizer_build": [
+        "cmake -S llama.cpp -B quant-build -DGGML_METAL=OFF -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF",
+        "cmake --build quant-build --target llama-quantize -j 4"
+      ]
+    },
+    "commands": [
+      [
+        "$BUILD_ROOT/venv/bin/python",
+        "$BUILD_ROOT/llama.cpp/convert_hf_to_gguf.py",
+        "$BUILD_ROOT/weights/Qwen3-1.7B",
+        "--outfile",
+        "$BUILD_ROOT/models/Qwen3-1.7B-F16.gguf",
+        "--outtype",
+        "f16"
+      ],
+      [
+        "$BUILD_ROOT/quant-build/bin/llama-quantize",
+        "$BUILD_ROOT/models/Qwen3-1.7B-F16.gguf",
+        "$BUILD_ROOT/models/Qwen3-1.7B-Q4_K_M.gguf",
+        "Q4_K_M",
+        "1"
+      ]
+    ],
+    "intermediate": {
+      "file": "Qwen3-1.7B-F16.gguf",
+      "sha256": "585b7619c210e9ba7f579b78a57324913973c21249fa92f525a9b8fbdfd81398",
+      "bytes": 4069678912
+    },
+    "dependencies": "certifi==2026.11.20\ncharset-normalizer==3.5.3\nfilelock==4.5.0\nfsspec==2026.9.0\n-e git+https://github.com/ggml-org/llama.cpp.git@67a17c17caa95742186f8b1ecadd1b5abd6d5ebb#egg=gguf&subdirectory=gguf-py\nhf-xet==1.8.2\nhuggingface_hub==0.36.2\nidna==3.22\nJinja2==3.1.6\nMarkupSafe==3.0.4\nmpmath==1.3.0\nnetworkx==3.7\nnumpy==2.5.5\npackaging==26.4\nprotobuf==4.25.9\nPyYAML==6.0.4\nregex==2026.12.10\nrequests==2.34.2\nsafetensors==0.8.0\nsentencepiece==0.2.3\nsetuptools==81.0.0\nsympy==1.14.0\ntokenizers==0.22.2\ntorch==2.11.0\ntqdm==4.70.1\ntransformers==4.57.6\ntyping_extensions==4.16.0\nurllib3==2.8.0\n",
+    "quantization": "Q4_K_M",
+    "source_files": [
+      {
+        "file": "LICENSE",
+        "sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+        "bytes": 11343,
+        "publisher_lfs_sha256": null
+      },
+      {
+        "file": "config.json",
+        "sha256": "1ddb5b89ebc90dcb417a45c213d818577e65976454d29385c8f6140771d95197",
+        "bytes": 726,
+        "publisher_lfs_sha256": null
+      },
+      {
+        "file": "generation_config.json",
+        "sha256": "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+        "bytes": 239,
+        "publisher_lfs_sha256": null
+      },
+      {
+        "file": "merges.txt",
+        "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+        "bytes": 1671853,
+        "publisher_lfs_sha256": null
+      },
+      {
+        "file": "model-00001-of-00002.safetensors",
+        "sha256": "169ad53ec313c3a34b06c0809216e4fc072cce444a5d4ff2b59690d064130ed5",
+        "bytes": 3441185608,
+        "publisher_lfs_sha256": "169ad53ec313c3a34b06c0809216e4fc072cce444a5d4ff2b59690d064130ed5"
+      },
+      {
+        "file": "model-00002-of-00002.safetensors",
+        "sha256": "912becff8d60672aa8628ef08c05898d9adf17c2ad4ae3caf99b065622fdeff9",
+        "bytes": 622329984,
+        "publisher_lfs_sha256": "912becff8d60672aa8628ef08c05898d9adf17c2ad4ae3caf99b065622fdeff9"
+      },
+      {
+        "file": "model.safetensors.index.json",
+        "sha256": "0d660e94b165eb912669a5249dff44b83188c4777a07ddb9611fb78d91b0578d",
+        "bytes": 25605,
+        "publisher_lfs_sha256": null
+      },
+      {
+        "file": "tokenizer.json",
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "bytes": 11422654,
+        "publisher_lfs_sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      {
+        "file": "tokenizer_config.json",
+        "sha256": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+        "bytes": 9732,
+        "publisher_lfs_sha256": null
+      },
+      {
+        "file": "vocab.json",
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+        "bytes": 2776833,
+        "publisher_lfs_sha256": null
+      }
+    ],
+    "environment": {
+      "platform": "macOS-27.2.1-arm64-arm-64bit",
+      "machine": "arm64",
+      "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin27.2.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin\n",
+      "cmake": "cmake version 4.2.0\n\nCMake suite maintained and supported by Kitware (kitware.com/cmake).\n"
+    }
+  }
+}

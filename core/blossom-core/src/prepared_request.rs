@@ -198,6 +198,32 @@ impl RequestResolver {
                     PreparedAuthority::FileRead(provider),
                 )
             }
+            ToolRequestWire::WorkspaceRead {
+                request_id,
+                relative_path,
+            } => {
+                #[cfg(target_os = "linux")]
+                {
+                    let root = crate::file_read::WorkspaceTextRoot::open(session.workspace_root)
+                        .map_err(|_| ResolveError::InvalidSelection)?;
+                    let provider = root
+                        .select_reader(&relative_path)
+                        .map_err(|_| ResolveError::InvalidSelection)?;
+                    let selection = provider.selection().clone();
+                    (
+                        ToolRequest::FilesReadContent {
+                            request_id,
+                            selection,
+                        },
+                        PreparedAuthority::FileRead(provider),
+                    )
+                }
+                #[cfg(not(target_os = "linux"))]
+                {
+                    let _ = (request_id, relative_path);
+                    return Err(ResolveError::InvalidSelection);
+                }
+            }
             ToolRequestWire::WorkspaceCreate {
                 request_id,
                 proposal,
@@ -214,7 +240,7 @@ impl RequestResolver {
                 )
             }
             ToolRequestWire::ServiceStatus { request_id, unit } => {
-                if origin == RequestOrigin::ModelProposed || validate_service_unit(&unit).is_err() {
+                if validate_service_unit(&unit).is_err() {
                     return Err(ResolveError::InvalidSelection);
                 }
                 (
@@ -267,6 +293,10 @@ impl RequestResolver {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ToolRequestWire {
+    WorkspaceRead {
+        request_id: RequestId,
+        relative_path: String,
+    },
     Fixed {
         request_id: RequestId,
         tool: String,
@@ -321,12 +351,35 @@ impl ToolRequestWire {
         request_id: RequestId,
         intent: &ProposedToolIntent,
     ) -> Result<Self, ResolveError> {
-        match (intent.kind(), intent.workspace_create()) {
-            (ModelIntentKind::FilesWriteCreate, Some(proposal)) => Ok(Self::WorkspaceCreate {
+        match intent.kind() {
+            ModelIntentKind::FilesWriteCreate => Ok(Self::WorkspaceCreate {
                 request_id,
-                proposal: proposal.clone(),
+                proposal: intent
+                    .workspace_create()
+                    .ok_or(ResolveError::InvalidSelection)?
+                    .clone(),
             }),
-            _ => Err(ResolveError::InvalidSelection),
+            ModelIntentKind::FilesReadContent => Ok(Self::WorkspaceRead {
+                request_id,
+                relative_path: intent
+                    .selection()
+                    .ok_or(ResolveError::InvalidSelection)?
+                    .into(),
+            }),
+            ModelIntentKind::ServicesReadStatus => Ok(Self::ServiceStatus {
+                request_id,
+                unit: intent
+                    .selection()
+                    .ok_or(ResolveError::InvalidSelection)?
+                    .into(),
+            }),
+            kind => Ok(Self::Fixed {
+                request_id,
+                tool: crate::capability_catalogue::tool_for_model_intent(kind)
+                    .ok_or(ResolveError::InvalidSelection)?
+                    .tool_name
+                    .into(),
+            }),
         }
     }
 

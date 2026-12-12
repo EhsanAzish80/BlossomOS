@@ -55,6 +55,72 @@ fn project_event(
     let (id, kind, category) = match event {
         AuditEvent::RequestAccepted {
             request_id, tool, ..
+        } if crate::capability_catalogue::tool_by_name(tool).is_some() => (
+            request_id,
+            ShellActivityKind::Request,
+            ShellActivityCategory::Accepted,
+        ),
+        AuditEvent::PolicyEvaluated {
+            request_id,
+            capability,
+            decision,
+        } if crate::capability_catalogue::TOOL_CATALOGUE
+            .iter()
+            .any(|s| s.capability == *capability) =>
+        {
+            (
+                request_id,
+                ShellActivityKind::Policy,
+                match decision {
+                    PolicyDecision::Allow => ShellActivityCategory::PolicyAllow,
+                    PolicyDecision::Ask => ShellActivityCategory::PolicyAsk,
+                    PolicyDecision::Deny => ShellActivityCategory::PolicyDenied,
+                },
+            )
+        }
+        AuditEvent::NativeReadStarted {
+            request_id,
+            resource,
+        } if matches!(
+            resource.as_str(),
+            "os.identity"
+                | "uptime"
+                | "memory.summary"
+                | "storage.summary:/"
+                | "process.self"
+                | "process.list:same-effective-user"
+        ) || resource.starts_with("service.status:sha256:") =>
+        {
+            (
+                request_id,
+                ShellActivityKind::Context,
+                ShellActivityCategory::ReadStarted,
+            )
+        }
+        AuditEvent::OsIdentityReadFinished { request_id, .. }
+        | AuditEvent::UptimeReadFinished { request_id, .. }
+        | AuditEvent::MemorySummaryReadFinished { request_id, .. }
+        | AuditEvent::StorageSummaryReadFinished { request_id, .. }
+        | AuditEvent::ProcessSelfReadFinished { request_id, .. }
+        | AuditEvent::ProcessListReadFinished { request_id, .. }
+        | AuditEvent::ServiceStatusReadFinished { request_id, .. } => (
+            request_id,
+            ShellActivityKind::Context,
+            ShellActivityCategory::ReadFinished,
+        ),
+        AuditEvent::NativeReadFailed { request_id, .. }
+        | AuditEvent::UptimeReadFailed { request_id, .. }
+        | AuditEvent::MemorySummaryReadFailed { request_id, .. }
+        | AuditEvent::StorageSummaryReadFailed { request_id, .. }
+        | AuditEvent::ProcessSelfReadFailed { request_id, .. }
+        | AuditEvent::ProcessListReadFailed { request_id, .. }
+        | AuditEvent::ServiceStatusReadFailed { request_id, .. } => (
+            request_id,
+            ShellActivityKind::Context,
+            ShellActivityCategory::ReadFailed,
+        ),
+        AuditEvent::RequestAccepted {
+            request_id, tool, ..
         } if tool == "system.uname" => (
             request_id,
             ShellActivityKind::Request,

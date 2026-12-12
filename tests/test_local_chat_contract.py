@@ -17,5 +17,5 @@ class LocalChatContract(unittest.TestCase):
  def test_production_chat_uses_text_only_client(self):
   s=(ROOT/'system/shell-service/src/session_bus.rs').read_text()
   self.assertIn('.with_chat_provider(infer_installed_chat)',s)
-  self.assertIn('.infer_text(&id, messages, 30_000)',s)
+  self.assertIn('.infer_text(&id, messages, 120_000)',s)
   self.assertIn('DirectWorkspaceCreateParse::Invalid',s)
