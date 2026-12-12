@@ -170,12 +170,12 @@
     {
       "id": "create-containing",
       "mode": "tool",
-      "prompt": "Write \"containing another containing word\" into quote.txt.",
+      "prompt": "Make quote.txt with the text \"another containing word\"",
       "capability": "files.write.create",
       "expected_name": "files.write:create",
       "expected_arguments": {
         "name": "Workspace/quote.txt",
-        "content": "containing another containing word"
+        "content": "another containing word"
       }
     },
     {

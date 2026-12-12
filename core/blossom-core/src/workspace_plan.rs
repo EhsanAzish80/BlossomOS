@@ -2691,7 +2691,7 @@ mod folder_execution {
     }
     impl Journal {
         fn open(home: &File, digest: &str) -> Result<Self, Error> {
-            let dir = internal_dir(home, ".local/state/blossom/plan-journal")?;
+            let dir = internal_dir(home, ".local/state/blossom-plan-journal")?;
             let key = match create_new(&dir, "key") {
                 Ok(mut file) => {
                     let mut bytes = vec![0u8; 32];

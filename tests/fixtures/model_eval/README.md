@@ -50,3 +50,13 @@ Two recorded failures require care: `create` has an old fixture expecting `hi` a
 Offline replay of pivot r1/r2/surface-final: 23/30 (15/20 baseline), 22/30 (15/20), 16/30 (15/20), all negatives 3/3 and caps 0. Replay rejects removed aliases and old argument shapes; it makes no model calls. The single real string-path run scored **26/30**, baseline **19/20**, chat **5/5**, negatives **3/3**, caps **0**, against the new >=27/30 bar. It failed.
 
 `workspace_agent()` and the runtime prompt retain the original 12-tool/v1 surface. The new catalogue is explicit qualification-only code. The exporter uses that catalogue and the unchanged v2 prompt. Current results retain the failed gate; no additional tuning/run or Daily deployment followed. See [the evidence report](../../../docs/evidence/2026-12-12-folder-tools-qualification.md).
+
+## Owner-accepted offline replay and future fixture
+
+The repaired parser replays the stored string-path real-run outputs at **29/30**,
+original **19/20**, negatives **3/3**, no caps. No model call was made. The raw
+measured result remains 26/30 in results-aarch64.json. The separate
+results-offline-replay.json pins original requests/results and current parser.
+The future create-containing case now says `Make quote.txt with the text "another containing word"`;
+it has not been freshly generated. Daily alone enables folder_tools; packaged
+default remains off. Visible organise/click/Undo smoke is pending.

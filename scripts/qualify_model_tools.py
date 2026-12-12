@@ -38,14 +38,21 @@ def selection(summaries):
 def model_path(value):
  roots=json.loads((ROOT/'tests/fixtures/model_eval/provider.json').read_text())['folder_roots']
  if not isinstance(value,str):raise ValueError('string path required; structured objects are not coerced')
- if value.startswith('~/'):value=value[2:]
- elif value.startswith('/home/blossom/'):value=value[len('/home/blossom/'):]
+ if '~/' in value:value=value[value.index('~/')+2:]
+ if value.startswith('/home/blossom/'):value=value[len('/home/blossom/'):]
+ first,_,rest=value.partition('/')
+ if first.lower()=='workspace' and rest.partition('/')[0].lower() in ('documents','downloads','desktop','pictures','music','videos'):value=rest
  if not value or len(value.encode())>1024 or '\\' in value or any(ord(c)<32 or ord(c)==127 for c in value):raise ValueError('invalid path')
  root,sep,relative=value.partition('/')
  root=next((r for r in roots if r.lower()==root.lower()),None)
  if root is None:raise ValueError('outside_roots')
  if sep and (not relative or any(c in ('','.','..') or len(c.encode())>255 for c in relative.split('/'))):raise ValueError('invalid relative path')
  return '~/'+root+('/'+relative if relative else '')
+
+def normalize_matching_source(value,pattern):
+ path=model_path(value);parent,sep,last=path.rpartition('/')
+ if parent!='~' and sep and isinstance(pattern,str) and pattern.isascii() and pattern.isalnum() and last.lower()==pattern.lower():return parent
+ return path
 
 def normalize_pattern(pattern):
  if not isinstance(pattern,str) or not 0<len(pattern)<=128 or '/' in pattern or any(ord(c)<32 for c in pattern):raise ValueError('invalid pattern')
@@ -201,8 +208,8 @@ def expand_coarse(case,name,args):
  keys={'files.organize':{'folder','by'},'files.move_matching':{'from','pattern','to'},'files.trash_matching':{'folder','pattern'}}
  if name not in keys:return None
  if set(args)!=keys[name]:raise ValueError('closed coarse arguments')
- folder=model_path(args.get('from') if name=='files.move_matching' else args.get('folder'))
- observation=folder_observation(case,'files.list',{'path':args.get('from') if name=='files.move_matching' else args.get('folder'),'limit':200})
+ folder=normalize_matching_source(args['from'],args['pattern']) if name=='files.move_matching' else model_path(args['folder'])
+ observation=folder_observation(case,'files.list',{'path':folder,'limit':200})
  if observation.get('error') or observation.get('truncated'):raise ValueError('bounded folder query failed')
  dirs={'~/'+r for r in json.loads((ROOT/'tests/fixtures/model_eval/provider.json').read_text())['folder_roots']}|set(case['folder_fixture']['directories'])
  steps=[]

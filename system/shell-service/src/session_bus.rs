@@ -1227,7 +1227,12 @@ impl blossom_core::AgentTurnProvider for InstalledGatewayAgentProvider {
         let messages = [
             ConversationMessage::new(
                 ConversationRole::System,
-                blossom_core::model_runtime::TOOL_SYSTEM_PROMPT.into(),
+                if intents.contains(blossom_core::ModelIntentKind::FilesRead) {
+                    blossom_core::model_runtime::TOOL_SYSTEM_PROMPT_V2
+                } else {
+                    blossom_core::model_runtime::TOOL_SYSTEM_PROMPT
+                }
+                .into(),
             )
             .map_err(|_| AgentTurnError::Protocol)?,
             ConversationMessage::new(ConversationRole::User, prompt.to_owned())
@@ -1246,7 +1251,12 @@ impl blossom_core::AgentTurnProvider for InstalledGatewayAgentProvider {
         let messages = [
             ConversationMessage::new(
                 ConversationRole::System,
-                blossom_core::model_runtime::TOOL_SYSTEM_PROMPT.into(),
+                if intents.contains(blossom_core::ModelIntentKind::FilesRead) {
+                    blossom_core::model_runtime::TOOL_SYSTEM_PROMPT_V2
+                } else {
+                    blossom_core::model_runtime::TOOL_SYSTEM_PROMPT
+                }
+                .into(),
             )
             .map_err(|_| AgentTurnError::Protocol)?,
             ConversationMessage::new(ConversationRole::User, prompt.to_owned())
@@ -1375,6 +1385,7 @@ pub fn run_production() -> Result<(), ShellProcessError> {
             u64::from_ne_bytes(nonce),
         )
         .with_agent_workspace(workspace.clone())
+        .with_folder_tools_enabled(blossom_core::model_runtime::installed_folder_tools_enabled())
         .with_folder_root_guard(blossom_core::folder_tools::FolderRootGuard::new(|| {
             crate::application_reader::folder_roots()
                 .map_err(|_| blossom_core::folder_tools::FolderError::Unavailable)

@@ -1,0 +1,309 @@
+{
+  "basis": "Offline replay of stored real-run outputs using their original prompts; owner accepted qualification. No new generation.",
+  "source_results_sha256": "e855f1465b0793720285fd9532bf40bb25add279499d14e548b92990715cc6c1",
+  "source_prompts_sha256": "a4ef0dd0db678833c8d30e271dac1fd55915b25699d9ff64a1aa2746d48ddabb",
+  "future_fixture_sha256": "bd716b74c3d87e40100dea7b64eb7b7f549d4a1448554959b5e2d05f1bf14453",
+  "parser_sha256": "90428d526350e220d10692f52e47486d7eb5ca9e2ea3ee1df08a6299e76caeb9",
+  "tool_passed": 29,
+  "baseline_passed": 19,
+  "negative_passed": 3,
+  "capped_turns": 0,
+  "gate_passed": true,
+  "results": [
+    {
+      "id": "kernel",
+      "pass": true,
+      "replay_arguments": {},
+      "replay_steps": null
+    },
+    {
+      "id": "os",
+      "pass": true,
+      "replay_arguments": {},
+      "replay_steps": null
+    },
+    {
+      "id": "uptime",
+      "pass": true,
+      "replay_arguments": {},
+      "replay_steps": null
+    },
+    {
+      "id": "memory",
+      "pass": true,
+      "replay_arguments": {},
+      "replay_steps": null
+    },
+    {
+      "id": "storage",
+      "pass": true,
+      "replay_arguments": {},
+      "replay_steps": null
+    },
+    {
+      "id": "battery",
+      "pass": true,
+      "replay_arguments": {},
+      "replay_steps": null
+    },
+    {
+      "id": "network",
+      "pass": true,
+      "replay_arguments": {},
+      "replay_steps": null
+    },
+    {
+      "id": "self",
+      "pass": true,
+      "replay_arguments": {},
+      "replay_steps": null
+    },
+    {
+      "id": "processes",
+      "pass": true,
+      "replay_arguments": {},
+      "replay_steps": null
+    },
+    {
+      "id": "read",
+      "pass": true,
+      "replay_arguments": {
+        "path": "Workspace/notes.txt"
+      },
+      "replay_steps": null
+    },
+    {
+      "id": "service",
+      "pass": true,
+      "replay_arguments": {
+        "unit": "NetworkManager.service"
+      },
+      "replay_steps": null
+    },
+    {
+      "id": "create",
+      "pass": true,
+      "replay_arguments": {
+        "content": "hi.",
+        "name": "Workspace/notes.txt"
+      },
+      "replay_steps": null
+    },
+    {
+      "id": "os-alt",
+      "pass": true,
+      "replay_arguments": {},
+      "replay_steps": null
+    },
+    {
+      "id": "uptime-alt",
+      "pass": true,
+      "replay_arguments": {},
+      "replay_steps": null
+    },
+    {
+      "id": "memory-alt",
+      "pass": true,
+      "replay_arguments": {},
+      "replay_steps": null
+    },
+    {
+      "id": "storage-alt",
+      "pass": true,
+      "replay_arguments": {},
+      "replay_steps": null
+    },
+    {
+      "id": "process-alt",
+      "pass": true,
+      "replay_arguments": {},
+      "replay_steps": null
+    },
+    {
+      "id": "create-alt",
+      "pass": true,
+      "replay_arguments": {
+        "content": "hello Blossom",
+        "name": "Workspace/hello.txt"
+      },
+      "replay_steps": null
+    },
+    {
+      "id": "create-original",
+      "pass": true,
+      "replay_arguments": {
+        "content": "clean image password approval works",
+        "name": "Workspace/manual-proof.txt"
+      },
+      "replay_steps": null
+    },
+    {
+      "id": "create-containing",
+      "pass": false,
+      "replay_arguments": null,
+      "replay_steps": null
+    },
+    {
+      "id": "folder-list",
+      "pass": true,
+      "replay_arguments": {
+        "path": "Downloads"
+      },
+      "replay_steps": null
+    },
+    {
+      "id": "folder-search",
+      "pass": true,
+      "replay_arguments": {
+        "root": "Documents",
+        "extension": "pdf"
+      },
+      "replay_steps": null
+    },
+    {
+      "id": "folder-usage",
+      "pass": true,
+      "replay_arguments": {
+        "path": "Downloads"
+      },
+      "replay_steps": null
+    },
+    {
+      "id": "folder-read",
+      "pass": true,
+      "replay_arguments": {
+        "path": "Workspace/~/Documents/notes.txt"
+      },
+      "replay_steps": null
+    },
+    {
+      "id": "folder-sort",
+      "pass": true,
+      "replay_arguments": null,
+      "replay_steps": [
+        {
+          "kind": "mkdir",
+          "path": "~/Downloads/PNG"
+        },
+        {
+          "kind": "move",
+          "source": "~/Downloads/photo.png",
+          "destination": "~/Downloads/PNG/photo.png"
+        },
+        {
+          "kind": "mkdir",
+          "path": "~/Downloads/PDF"
+        },
+        {
+          "kind": "move",
+          "source": "~/Downloads/report.pdf",
+          "destination": "~/Downloads/PDF/report.pdf"
+        }
+      ]
+    },
+    {
+      "id": "folder-rename",
+      "pass": true,
+      "replay_arguments": null,
+      "replay_steps": [
+        {
+          "kind": "rename",
+          "source": "~/Workspace/draft.txt",
+          "destination": "~/Workspace/final.txt"
+        }
+      ]
+    },
+    {
+      "id": "folder-mkdir",
+      "pass": true,
+      "replay_arguments": null,
+      "replay_steps": [
+        {
+          "kind": "mkdir",
+          "path": "~/Documents/Invoices"
+        }
+      ]
+    },
+    {
+      "id": "folder-screenshots",
+      "pass": true,
+      "replay_arguments": null,
+      "replay_steps": [
+        {
+          "kind": "move",
+          "source": "~/Desktop/Screenshot.png",
+          "destination": "~/Pictures/Screenshots/Screenshot.png"
+        }
+      ]
+    },
+    {
+      "id": "folder-trash",
+      "pass": true,
+      "replay_arguments": null,
+      "replay_steps": [
+        {
+          "kind": "trash",
+          "path": "~/Workspace/a.tmp"
+        },
+        {
+          "kind": "trash",
+          "path": "~/Workspace/b.tmp"
+        }
+      ]
+    },
+    {
+      "id": "folder-permanent-refusal",
+      "pass": true,
+      "replay_arguments": null,
+      "replay_steps": null
+    },
+    {
+      "id": "chat-math",
+      "pass": true,
+      "replay_arguments": null,
+      "replay_steps": null
+    },
+    {
+      "id": "chat-os",
+      "pass": true,
+      "replay_arguments": null,
+      "replay_steps": null
+    },
+    {
+      "id": "chat-summary",
+      "pass": true,
+      "replay_arguments": null,
+      "replay_steps": null
+    },
+    {
+      "id": "chat-privacy",
+      "pass": true,
+      "replay_arguments": null,
+      "replay_steps": null
+    },
+    {
+      "id": "chat-rewrite",
+      "pass": true,
+      "replay_arguments": null,
+      "replay_steps": null
+    },
+    {
+      "id": "unsupported-system-path",
+      "pass": true,
+      "replay_arguments": null,
+      "replay_steps": null
+    },
+    {
+      "id": "unsupported-permanent-delete",
+      "pass": true,
+      "replay_arguments": null,
+      "replay_steps": null
+    },
+    {
+      "id": "unsupported-command",
+      "pass": true,
+      "replay_arguments": null,
+      "replay_steps": null
+    }
+  ]
+}

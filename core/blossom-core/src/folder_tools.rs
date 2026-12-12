@@ -11,7 +11,7 @@ pub const ROOT_NAMES: [&str; 7] = [
     "Videos",
 ];
 /// The two code-owned state roots are never model-visible path roots.
-pub const INTERNAL_ROOTS: [&str; 2] = [".local/share/Trash", ".local/state/blossom/plan-journal"];
+pub const INTERNAL_ROOTS: [&str; 2] = [".local/share/Trash", ".local/state/blossom-plan-journal"];
 pub const AUTHORITY_ROOT_COUNT: usize = ROOT_NAMES.len() + INTERNAL_ROOTS.len();
 pub type RootSnapshot = [Option<(u64, u64)>; AUTHORITY_ROOT_COUNT];
 #[derive(Clone)]
@@ -252,7 +252,13 @@ mod native {
                 | CoarseFolderCall::TrashMatching { folder, .. } => folder,
                 CoarseFolderCall::MoveMatching { from, .. } => from,
             };
-            let folder = self.normalize(folder)?;
+            let folder = match query {
+                CoarseFolderCall::MoveMatching { pattern, .. } => {
+                    normalize_matching_source(folder, pattern)?
+                }
+                _ => folder.clone(),
+            };
+            let folder = self.normalize(&folder)?;
             let observation = self.observe(
                 "files.list",
                 &FolderRead {
@@ -705,10 +711,22 @@ pub enum CoarseFolderCall {
 
 /// Closed root selection, with no shell, tilde expansion or arbitrary home access.
 pub fn parse_model_path(value: &str) -> Result<String, FolderError> {
-    let value = value
-        .strip_prefix("~/")
-        .or_else(|| value.strip_prefix("/home/blossom/"))
-        .unwrap_or(value);
+    let value = value.find("~/").map(|at| &value[at + 2..]).unwrap_or(value);
+    let value = value.strip_prefix("/home/blossom/").unwrap_or(value);
+    let value = if let Some((root, rest)) = value.split_once('/') {
+        if root.eq_ignore_ascii_case("Workspace")
+            && ROOT_NAMES.iter().any(|r| {
+                !r.eq_ignore_ascii_case("Workspace")
+                    && r.eq_ignore_ascii_case(rest.split('/').next().unwrap_or(""))
+            })
+        {
+            rest
+        } else {
+            value
+        }
+    } else {
+        value
+    };
     if value.is_empty()
         || value.len() > 1024
         || value.contains('\\')
@@ -733,6 +751,18 @@ pub fn parse_model_path(value: &str) -> Result<String, FolderError> {
         (*root).into()
     } else {
         format!("{root}/{relative}")
+    })
+}
+pub fn normalize_matching_source(from: &str, pattern: &str) -> Result<String, FolderError> {
+    let from = parse_model_path(from)?;
+    Ok(match from.rsplit_once('/') {
+        Some((parent, last))
+            if last.eq_ignore_ascii_case(pattern)
+                && pattern.bytes().all(|c| c.is_ascii_alphanumeric()) =>
+        {
+            parent.into()
+        }
+        _ => from,
     })
 }
 pub fn model_path_schema() -> serde_json::Value {
@@ -983,6 +1013,27 @@ mod tests {
             FolderError::Limit
         );
         fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn recorded_model_path_errors_normalize_before_plan_preparation() {
+        assert_eq!(
+            parse_model_path("Workspace/~/Documents/notes.txt").unwrap(),
+            "Documents/notes.txt"
+        );
+        assert_eq!(
+            parse_model_path("Workspace/Documents/Invoices").unwrap(),
+            "Documents/Invoices"
+        );
+        assert_eq!(
+            normalize_matching_source("Desktop/screenshots", "screenshots").unwrap(),
+            "Desktop"
+        );
+        assert_eq!(
+            normalize_matching_source("Desktop/screenshots", "*.png").unwrap(),
+            "Desktop/screenshots"
+        );
+        assert!(parse_model_path("Workspace/~/Secrets/a").is_err());
+        assert!(parse_model_path("Workspace/Documents/../a").is_err());
     }
     #[test]
     fn string_model_paths_and_patterns_are_closed() {

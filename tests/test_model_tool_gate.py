@@ -79,6 +79,18 @@ class ModelToolGateTests(unittest.TestCase):
         self.assertEqual(module.explicit_content('Write "containing another containing word" into quote.txt.','quote.txt'),'containing another containing word')
         self.assertEqual(args['content'],'invented')
 
+    def test_recorded_model_errors_normalize_without_generation(self):
+        self.assertEqual(module.model_path('Workspace/~/Documents/notes.txt'),'~/Documents/notes.txt')
+        self.assertEqual(module.model_path('Workspace/Documents/Invoices'),'~/Documents/Invoices')
+        self.assertEqual(module.normalize_matching_source('Desktop/screenshots','screenshots'),'~/Desktop')
+        self.assertEqual(module.normalize_matching_source('Desktop/screenshots','*.png'),'~/Desktop/screenshots')
+        replay=json.loads((ROOT/'tests/fixtures/model_eval/results-offline-replay.json').read_text())
+        self.assertEqual(replay['tool_passed'],29)
+        self.assertEqual(replay['baseline_passed'],19)
+        self.assertTrue(replay['gate_passed'])
+        self.assertEqual(replay['negative_passed'],3)
+        self.assertEqual(replay['capped_turns'],0)
+
     def test_virtual_folder_results_and_plan_checks_are_not_guessing(self):
         f=json.loads((ROOT/'tests/fixtures/model_eval/prompts.json').read_text())
         case=next(c for c in f['cases'] if c['id']=='folder-screenshots')

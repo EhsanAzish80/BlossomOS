@@ -78,10 +78,11 @@ pub use gateway_fixture::{
 pub use llama_cpp::{LLAMA_CPP_ENDPOINT, LlamaCppAdapter, LlamaCppAdapterError};
 pub use ollama::{OLLAMA_ENDPOINT, OllamaAdapter, OllamaAdapterError};
 pub use provider_profile::{
-    MAX_PROVIDER_MANIFEST_BYTES, ProviderArtifact, ProviderFilesystemPolicy, ProviderProfileError,
-    ProviderProfileManifest, ProviderProfileResources, ProviderProfileSpec,
-    ProviderServiceIdentity, ValidatedProviderProfile, load_installed_provider_profile,
-    load_installed_provider_profile_from_set, production_provider_profile,
+    MAX_PROVIDER_MANIFEST_BYTES, MODEL_FEATURES_PATH, ProviderArtifact, ProviderFilesystemPolicy,
+    ProviderProfileError, ProviderProfileManifest, ProviderProfileResources, ProviderProfileSpec,
+    ProviderServiceIdentity, ValidatedProviderProfile, installed_folder_tools_enabled,
+    load_installed_provider_profile, load_installed_provider_profile_from_set,
+    production_provider_profile,
 };
 #[cfg(debug_assertions)]
 pub use provider_profile::{SyntheticProviderPackage, fixed_synthetic_provider_package};
@@ -1443,7 +1444,10 @@ mod chat_display_tests {
         .unwrap();
         assert_eq!(registry["active"], "v1");
         assert_eq!(registry["qualification"], super::TOOL_PROMPT_VERSION);
-        assert_eq!(registry["folder_tools_model_exposed"], false);
+        let features: serde_json::Value =
+            serde_json::from_str(include_str!("../../../system/model-runtime/features.json"))
+                .unwrap();
+        assert_eq!(features["folder_tools"], false);
         assert_eq!(
             registry["v1"]["sha256"],
             crate::audit::digest_bytes(super::TOOL_SYSTEM_PROMPT_V1.as_bytes())
@@ -1486,11 +1490,27 @@ mod chat_display_tests {
                 crate::audit::digest_bytes(provider),
                 "rerun eval after changing provider definitions"
             );
+            let replay: serde_json::Value = serde_json::from_str(include_str!(
+                "../../../tests/fixtures/model_eval/results-offline-replay.json"
+            ))
+            .unwrap();
             assert_eq!(
-                inputs["fixtures"]["prompts.json"],
-                crate::audit::digest_bytes(prompts),
-                "rerun eval after changing prompts"
+                replay["source_prompts_sha256"],
+                inputs["fixtures"]["prompts.json"]
             );
+            assert_eq!(
+                replay["future_fixture_sha256"],
+                crate::audit::digest_bytes(prompts)
+            );
+            assert_eq!(
+                replay["source_results_sha256"],
+                crate::audit::digest_bytes(include_bytes!(
+                    "../../../tests/fixtures/model_eval/results-aarch64.json"
+                ))
+            );
+            assert_eq!(replay["gate_passed"], true);
+            assert!(replay["tool_passed"].as_u64().unwrap() >= 27);
+            assert!(replay["baseline_passed"].as_u64().unwrap() >= 19);
         }
         let selected = rows
             .iter()

@@ -12,5 +12,5 @@
     "series": "coarse-tools-pivot"
   },
   "qualification": "v2",
-  "folder_tools_model_exposed": false
+  "qualification_basis": "owner-accepted-offline-replay"
 }

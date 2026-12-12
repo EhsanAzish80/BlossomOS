@@ -119,6 +119,7 @@ pub struct ShellDiagnosticService<E: Executor, B = crate::UnavailableBatterySumm
     cached_network: Option<ShellNetworkProjection>,
     agent_turn: Box<dyn AgentTurnProvider>,
     agent_workspace: String,
+    folder_tools_enabled: bool,
     undo_peer: Option<ShellPeerId>,
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     folder_undo: Option<crate::workspace_plan::FolderUndo>,
@@ -160,6 +161,7 @@ impl<E: Executor> ShellDiagnosticService<E> {
             cached_network: None,
             agent_turn: Box::new(UnavailableAgentTurnProvider),
             agent_workspace: DEFAULT_AGENT_WORKSPACE.into(),
+            folder_tools_enabled: false,
             undo_peer: None,
             #[cfg(all(target_os = "linux", target_env = "gnu"))]
             folder_undo: None,
@@ -192,6 +194,11 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
     }
     pub fn with_agent_turn_provider(mut self, provider: impl AgentTurnProvider + 'static) -> Self {
         self.agent_turn = Box::new(provider);
+        self
+    }
+
+    pub fn with_folder_tools_enabled(mut self, enabled: bool) -> Self {
+        self.folder_tools_enabled = enabled;
         self
     }
 
@@ -239,8 +246,12 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
         let request_id = self.next_request_id()?;
         let inference_id = InferenceRequestId::parse(request_id.as_str().into())
             .map_err(|_| ShellServiceError::Agent(AgentTurnError::Protocol))?;
-        let catalogue = TurnIntentCatalogue::workspace_agent()
-            .map_err(|_| ShellServiceError::Agent(AgentTurnError::Protocol))?;
+        let catalogue = if self.folder_tools_enabled {
+            TurnIntentCatalogue::folder_agent_for_qualification()
+        } else {
+            TurnIntentCatalogue::workspace_agent()
+        }
+        .map_err(|_| ShellServiceError::Agent(AgentTurnError::Protocol))?;
         let deterministic = if untrusted_data.is_none() {
             crate::parse_obvious_workspace_create(prompt)
         } else {
@@ -1092,6 +1103,7 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
             cached_network: None,
             agent_turn: Box::new(UnavailableAgentTurnProvider),
             agent_workspace: DEFAULT_AGENT_WORKSPACE.into(),
+            folder_tools_enabled: false,
             undo_peer: None,
             #[cfg(all(target_os = "linux", target_env = "gnu"))]
             folder_undo: None,
@@ -1147,6 +1159,7 @@ impl<E: Executor, B: BatterySummaryProvider> ShellDiagnosticService<E, B> {
             cached_network: None,
             agent_turn: Box::new(UnavailableAgentTurnProvider),
             agent_workspace: DEFAULT_AGENT_WORKSPACE.into(),
+            folder_tools_enabled: false,
             undo_peer: None,
             #[cfg(all(target_os = "linux", target_env = "gnu"))]
             folder_undo: None,
@@ -1667,14 +1680,12 @@ mod tests {
         let owner = peer(":1.99");
         let mut service = production_like_service(Rc::new(Cell::new(0)))
             .with_agent_workspace(root.join("Workspace").to_string_lossy().into())
-            .with_agent_turn_provider(FolderSequence(responses.into()));
-        let ShellServiceOutcome::AwaitingApproval(preview) = begin_folder_turn(
-            &mut service,
-            owner.clone(),
-            "organise my Downloads by file type",
-            1000,
-        )
-        .unwrap() else {
+            .with_agent_turn_provider(FolderSequence(responses.into()))
+            .with_folder_tools_enabled(true);
+        let ShellServiceOutcome::AwaitingApproval(preview) = service
+            .begin_agent_turn(owner.clone(), "organise my Downloads by file type", 1000)
+            .unwrap()
+        else {
             panic!("plan required")
         };
         assert!(root.join("Downloads/note.txt").exists());

@@ -1,6 +1,6 @@
 # Folder tools qualification — 2026-12-12
 
-Status: failed; preservation draft only. No Daily deployment or image build.
+Status: owner accepted the offline replay follow-up below. Draft PR; Daily-only flag enabled. Visible organise/click/Undo smoke still pending. No image build.
 
 ## Model surface and authority
 
@@ -96,3 +96,44 @@ changed. This draft is not an installed-package or clean-image qualification.
 Before activation it still needs a passing model gate, installed-package/UI
 checks and security review of the native plan executor, cross-root recovery and
 journal behavior. Automatic crash recovery and persistent Undo UI are absent.
+
+## Owner-accepted parser follow-up and Daily deployment
+
+No additional inference/evaluation run was made. The stored real-run replies,
+scored against their original requests with the repaired parser, score **29/30**,
+original **19/20**, negatives **3/3**, capped **0**. This is an offline replay,
+not a new model measurement. `results-aarch64.json` retains the measured 26/30.
+`results-offline-replay.json` records both source hashes and the repaired parser.
+The remaining miss is the old create-containing reply's rootless `quote.txt`.
+
+The future fixture now asks `Make quote.txt with the text "another containing word"`.
+That rewrite was not applied retroactively to the stored generation. Parsing
+now starts at an embedded `~/`, and drops a redundant `Workspace/` only when
+followed by another allowed root. `move_matching` uses the parent when the
+source ends in its literal alphanumeric pattern word. Recorded raw failures
+have regression tests; containment checks remain in force.
+
+The single controlling feature is `/etc/blossom-os/model-profiles/features.json`,
+`folder_tools`. Packaged default is false. Missing, malformed or unsafe config
+fails closed to false. Daily alone has true, selecting the folder catalogue
+and unchanged frozen v2 prompt. Setting false and restarting the broker disables
+it. The model cannot select this flag. The new private journal directory is
+`~/.local/state/blossom-plan-journal`; the existing root-owned audit directory
+was not re-owned or weakened.
+
+Daily has core 0.9.0-21, shell 0.9.0-30 and GNOME integration 0.1.0-25.
+Package hashes and installed broker hashes were checked; no replaced/deleted
+Blossom executable remained running. The ARM64 package build and scoped tests
+passed (broker: 40 passed, one ignored; Python model gate: eight passed).
+Packaging/legacy checks passed. Full quality and a clean image are not claimed.
+
+Rollback: `Rollback before folder tools 2026-12-12` beside Daily on LaCie.
+UTM save-state failed and left an orphan paused QEMU process. The rollback is
+explicitly crash-consistent, not a clean-shutdown backup. Both rollback and
+Daily disks passed `qemu-img check` before the fresh boot. Normal owner login
+was used; no password or login policy changed.
+
+Two unique test files were seeded in otherwise empty Downloads; their identities
+and hashes were captured. The visible smoke is pending: UTM displayed the native
+bar, but injected keyboard input did not arrive. The owner was asked to enter
+the request; no plan has been approved and no effect is claimed.
