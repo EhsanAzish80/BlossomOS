@@ -127,10 +127,10 @@ pub fn collect() -> Result<SystemProfile, String> {
                 let id = text(device.join("device"));
                 if !vendor.is_empty() && !id.is_empty() {
                     gpu.insert(format!("{vendor}:{id}"));
-                } else if let Ok(driver) = fs::read_link(device.join("driver")) {
-                    if let Some(name) = driver.file_name() {
-                        gpu.insert(name.to_string_lossy().into_owned());
-                    }
+                } else if let Ok(driver) = fs::read_link(device.join("driver"))
+                    && let Some(name) = driver.file_name()
+                {
+                    gpu.insert(name.to_string_lossy().into_owned());
                 }
             }
         }
