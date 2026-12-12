@@ -92,4 +92,7 @@ output and are not counted as independent on-disk hash verification.
 Observed display limitation: GnomeApprovalCard.qml:35 still says in Workspace
 while the explicit destination path correctly says Desktop. No policy or
 model-schema change was made during the smoke. The plain model fallback
-check is pending.
+check passed: Explain what RAM is in one sentence produced a Local model ·
+text only answer explaining RAM, with no approval card. The owner entered
+the request; the reply was inspected visibly. Daily is left running for owner
+use. The PR stays draft and unmerged; no further model evaluation was run.
