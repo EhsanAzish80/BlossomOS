@@ -67,5 +67,13 @@ are added to scenarios/create.txt; two are in the scored candidate fixture.
 Packages core 0.9.0-24 and GNOME integration 0.1.0-28 installed in the disposable
 VM. Both broker copies have SHA-256
 d4441e0165652e07979efef215945f52979a6e0b3884d11e15b4110b52998fe1.
-No new CI gate, clean image build or full-CI-green claim. Daily rollout and its
-clean rollback/smoke check are pending the owner shutting Daily down safely.
+No new CI gate, clean image build or full-CI-green claim. Daily deployment passed after the owner shut down through GNOME. The complete
+UTM bundle was cloned to `Rollback before forgiving create 2026-12-12.utm`;
+qemu-img check reported no errors. Daily now has core 0.9.0-24 and GNOME
+integration 0.1.0-28, matching the broker hash above. Services were restarted,
+the existing folder-tools setting was preserved, and no Blossom executable
+was marked deleted. The finished disposable build VM was shut down.
+
+Visible smoke tests remain pending. UTM dropped characters from injected
+typing, so that attempt is not counted as a parser test; the owner is entering
+the exact request through the normal UI. Production model schema is unchanged.
