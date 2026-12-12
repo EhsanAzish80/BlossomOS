@@ -39,6 +39,19 @@ lock and installer sources were not changed. No new CI gate or image build.
 Disposable installed-package check: core 0.9.0-23 and GNOME integration 0.1.0-27
 installed; both broker copies have SHA-256
 `981f4f10a0eb6d5565deb123479ced5ac90c061a5b74160877f7a700ccafe999`.
-All build output/package evidence is on LaCie. Daily deployment and visible
-Desktop create/click/Undo are pending a clean rollback: shutdown correctly
-refused while the owner was logged in; it was not forced.
+All build output/package evidence is on LaCie. The initial shutdown correctly
+refused while the owner was logged in and was not forced. After the owner shut
+Daily down, UTM confirmed stopped; a full APFS-cloned rollback named
+`Rollback before seven-folder create 2026-12-12` was made, and qemu-img check found
+no disk errors. Daily was restarted and those two packages installed successfully.
+Installed broker hashes matched the disposable check; the folder-tools flag was
+preserved true, and the stale/deleted-executable scan passed.
+
+The owner submitted the Desktop request and reported it worked. By inspection
+time the owner had also used Undo: the visible client said “The most recent file
+action was undone” and Files showed Desktop empty. A separate filesystem check
+confirmed both named smoke destinations (hello.txt and blossom-create-check.txt)
+were absent. The pre-Undo file content was not independently captured in this
+manual check; exact content and changed-file refusal are covered by the Linux
+regressions above. Installation log/exit and post-Undo proof were saved on LaCie.
+Daily remains running for owner use. The PR remains draft and unmerged.
