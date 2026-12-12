@@ -53,6 +53,45 @@ fn project_event(
     event: &AuditEvent,
 ) -> Result<(RequestId, ShellActivityKind, ShellActivityCategory), ShellActivityError> {
     let (id, kind, category) = match event {
+        AuditEvent::FolderOperation {
+            request_id,
+            phase,
+            reason,
+            uncertain_step,
+            ..
+        } => {
+            let (kind, category) = match phase.as_str() {
+                "prepared" => (
+                    ShellActivityKind::Approval,
+                    ShellActivityCategory::ApprovalIssued,
+                ),
+                "clicked" => (
+                    ShellActivityKind::Approval,
+                    ShellActivityCategory::ApprovedOnce,
+                ),
+                "denied" => (ShellActivityKind::Terminal, ShellActivityCategory::Denied),
+                "read" => (
+                    ShellActivityKind::Context,
+                    if reason.is_some() {
+                        ShellActivityCategory::ReadFailed
+                    } else {
+                        ShellActivityCategory::ReadFinished
+                    },
+                ),
+                "finished" | "undo" => (
+                    ShellActivityKind::Effect,
+                    if uncertain_step.is_some() {
+                        ShellActivityCategory::Indeterminate
+                    } else if reason.is_some() {
+                        ShellActivityCategory::ExecutionFailed
+                    } else {
+                        ShellActivityCategory::ExecutionFinished
+                    },
+                ),
+                _ => return Err(ShellActivityError::UnexpectedAuditEvent),
+            };
+            (request_id, kind, category)
+        }
         AuditEvent::RequestAccepted {
             request_id, tool, ..
         } if crate::capability_catalogue::tool_by_name(tool).is_some() => (

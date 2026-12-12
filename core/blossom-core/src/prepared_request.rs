@@ -277,7 +277,18 @@ impl RequestResolver {
                     // A registered name cannot manufacture held file authority.
                     ToolKind::FilesReadContent
                     | ToolKind::FilesWriteCreate
-                    | ToolKind::ServicesReadStatus => return Err(ResolveError::InvalidSelection),
+                    | ToolKind::ServicesReadStatus
+                    | ToolKind::FilesList
+                    | ToolKind::FilesSearch
+                    | ToolKind::FilesRead
+                    | ToolKind::FilesUsage
+                    | ToolKind::FilesMove
+                    | ToolKind::FilesRename
+                    | ToolKind::FilesMkdir
+                    | ToolKind::FilesTrash
+                    | ToolKind::FilesOrganize
+                    | ToolKind::FilesMoveMatching
+                    | ToolKind::FilesTrashMatching => return Err(ResolveError::InvalidSelection),
                 };
                 (request, PreparedAuthority::None)
             }
@@ -352,6 +363,7 @@ impl ToolRequestWire {
         intent: &ProposedToolIntent,
     ) -> Result<Self, ResolveError> {
         match intent.kind() {
+            kind if kind.is_folder() => Err(ResolveError::InvalidSelection),
             ModelIntentKind::FilesWriteCreate => Ok(Self::WorkspaceCreate {
                 request_id,
                 proposal: intent
@@ -410,6 +422,12 @@ impl ToolRequestWire {
             }
         })?;
         match spec.arguments {
+            crate::capability_catalogue::ArgumentContract::FolderQuery
+            | crate::capability_catalogue::ArgumentContract::FolderMutation => {
+                Err(RequestError::InvalidArguments {
+                    message: "Folder tools require the bounded session loop.".into(),
+                })
+            }
             crate::capability_catalogue::ArgumentContract::SelectedFile => {
                 let value: FileReadWire =
                     serde_json::from_value(envelope.arguments).map_err(invalid)?;

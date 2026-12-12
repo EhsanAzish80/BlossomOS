@@ -19,7 +19,7 @@ ApplicationWindow {
     readonly property string message: {
         switch (BlossomBroker.state) {
         case "requesting": return "Thinking…"
-        case "undone": return "The last created file was removed."
+        case "undone": return "The most recent file action was undone."
         case "verified": return "Your file is ready in Workspace."
         case "denied": case "cancelled": return "Cancelled. Nothing was changed."
         case "expired": return "The request expired. Nothing was changed."
@@ -72,7 +72,7 @@ ApplicationWindow {
     Connections {
         target: BlossomBroker
         function onStateChanged() {
-            if (["verified", "chat_complete"].includes(BlossomBroker.state)) prompt.clear()
+            if (["verified", "chat_complete", "plan_complete"].includes(BlossomBroker.state)) prompt.clear()
             if (BlossomBroker.state === "waiting") {
                 focusDismiss.stop()
                 host.show()
@@ -146,7 +146,7 @@ ApplicationWindow {
             id: replyLayout
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
             spacing: 8
-            Label { text: BlossomBroker.chatReplyVerified ? "Verified local read" : "Local model · text only"; color: AppStyle.Theme.textSecondary; font.pixelSize: 12 }
+            Label { text: BlossomBroker.state === "plan_complete" ? "File plan result" : BlossomBroker.chatReplyVerified ? "Verified local read" : "Local model · text only"; color: AppStyle.Theme.textSecondary; font.pixelSize: 12 }
             ScrollView {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(320, answer.implicitHeight + 24)

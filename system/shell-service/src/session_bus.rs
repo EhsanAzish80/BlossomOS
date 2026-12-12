@@ -1374,7 +1374,11 @@ pub fn run_production() -> Result<(), ShellProcessError> {
             NetworkManagerConnectivityProvider,
             u64::from_ne_bytes(nonce),
         )
-        .with_agent_workspace(workspace.clone());
+        .with_agent_workspace(workspace.clone())
+        .with_folder_root_guard(blossom_core::folder_tools::FolderRootGuard::new(|| {
+            crate::application_reader::folder_roots()
+                .map_err(|_| blossom_core::folder_tools::FolderError::Unavailable)
+        }));
         // Only the system-managed broker's qualification drop-in opts in. Its
         // session D-Bus clients cannot pass this switch in a request.
         let model_routing_enabled =

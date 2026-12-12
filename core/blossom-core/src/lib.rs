@@ -10,6 +10,7 @@ pub mod durable_memory;
 pub mod engine;
 pub mod executor;
 pub mod file_read;
+pub mod folder_tools;
 #[cfg(unix)]
 pub mod memory_service;
 pub mod memory_summary;

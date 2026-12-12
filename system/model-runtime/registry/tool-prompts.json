@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "active": "v1",
+  "v1": {
+    "constant": "TOOL_SYSTEM_PROMPT_V1",
+    "sha256": "3cb9544c9f41a9770d89885d5e3b79b1cf3b83ba2e7f48b92c3fb9217a44ce77"
+  },
+  "v2": {
+    "constant": "TOOL_SYSTEM_PROMPT_V2",
+    "iteration": 2,
+    "sha256": "2e7dd701cd9989c0ccae4c039c3f9ecec72b62e31c8203ae7adeaed0d7cba1e9",
+    "series": "coarse-tools-pivot"
+  },
+  "qualification": "v2",
+  "folder_tools_model_exposed": false
+}

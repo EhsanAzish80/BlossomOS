@@ -3,6 +3,16 @@ use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 pub enum Capability {
+    FilesPlanApply,
+    FilesList,
+    FilesSearch,
+    FilesRead,
+    FilesUsage,
+    FilesMove,
+    FilesRename,
+    FilesMkdir,
+    FilesTrash,
+
     SystemReadKernelIdentity,
     SystemReadOsIdentity,
     SystemReadUptime,
@@ -29,6 +39,16 @@ pub enum Capability {
 impl Capability {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::FilesPlanApply => "files.plan:apply",
+            Self::FilesList => "files.read:list",
+            Self::FilesSearch => "files.read:search",
+            Self::FilesRead => "files.read:text",
+            Self::FilesUsage => "files.read:usage",
+            Self::FilesMove => "files.write:move",
+            Self::FilesRename => "files.write:rename",
+            Self::FilesMkdir => "files.write:mkdir",
+            Self::FilesTrash => "files.write:trash",
+
             Self::SystemReadKernelIdentity => "system.read:kernel.identity",
             Self::SystemReadOsIdentity => "system.read:os.identity",
             Self::SystemReadUptime => "system.read:uptime",

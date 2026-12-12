@@ -430,7 +430,14 @@ fn encode_request(request: &InferenceRequest) -> Result<Vec<u8>, LlamaCppAdapter
             .iter()
             .map(|intent| LlamaTool {
                 tool_type: "function",
-                function: intent.definition(),
+                function: if request
+                    .intents()
+                    .contains(super::ModelIntentKind::FilesRead)
+                {
+                    intent.folder_definition()
+                } else {
+                    intent.definition()
+                },
             })
             .collect()
     } else {

@@ -31,6 +31,8 @@ build() {
 
 package() {
   local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
+  install -Dm0644 "$repo_root/system/model-runtime/registry/tool-prompts.json" "$pkgdir/usr/share/blossom-os/tool-prompts.json"
+  install -Dm0644 "$repo_root/system/shell/packaging/blossom-folder-state.conf" "$pkgdir/usr/lib/tmpfiles.d/blossom-folder-state.conf"
   install -Dm0755 "$srcdir/target/release/blossom-shell-service" \
     "$pkgdir/usr/lib/blossom-os/blossom-shell-service"
   install -Dm0755 "$srcdir/target/release/blossom-model-gateway" \
