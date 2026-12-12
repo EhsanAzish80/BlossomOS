@@ -169,7 +169,8 @@ chroot "$work/root" python3 /opt/blossom-source/scripts/package_llama_cpp_runtim
   --verify-installed-root / \
   --gateway-binary /usr/lib/blossom-os/blossom-model-gateway
 
-cp -a "$repo/distribution/physical-rootfs/." "$work/root/"
+cp -a --no-preserve=ownership "$repo/distribution/physical-rootfs/." "$work/root/"
+chroot "$work/root" python3 -I /usr/lib/blossom-os/protection-health.py --add-hold /etc/pacman.conf
 chmod 0440 "$work/root/etc/sudoers.d/10-blossom-wheel"
 rm -rf "$work/root/home/alarm"
 chroot "$work/root" userdel alarm 2>/dev/null || true
@@ -241,6 +242,7 @@ MODULES=(virtio_pci virtio_blk virtio_gpu virtio_input virtio_net virtio_console
 HOOKS=(base udev autodetect modconf kms keyboard keymap consolefont block filesystems fsck)
 EOF
 chroot "$work/root" mkinitcpio -P
+chroot "$work/root" python3 -I /usr/lib/blossom-os/protection-health.py --verify-installed / >"$work/security-config.txt"
 
 root_uuid=$(blkid -s UUID -o value "$root_loop")
 install -d -m 0755 "$work/root/boot/EFI/BOOT" "$work/root/boot/loader/entries"

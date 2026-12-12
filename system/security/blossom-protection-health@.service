@@ -1,0 +1,28 @@
+[Unit]
+Description=Blossom login protection health warning
+After=user@%i.service
+BindsTo=user@%i.service
+PartOf=user@%i.service
+
+[Service]
+Type=oneshot
+User=%i
+Group=%i
+PrivateUsers=no
+RuntimeDirectory=blossom-protection-health-%i
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/blossom-protection-health-%i/bus
+ExecStart=/usr/bin/python3 -I /usr/lib/blossom-os/protection-health.py
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+BindReadOnlyPaths=/run/user/%i/bus:/run/blossom-protection-health-%i/bus
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=blossom-protection-health
+
+[Install]
+WantedBy=user@1000.service
