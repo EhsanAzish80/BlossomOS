@@ -29,13 +29,13 @@ pub enum DirectWorkspaceCreateParse {
 }
 
 fn safe_model_name(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    (1..=64).contains(&bytes.len())
-        && bytes
-            .first()
-            .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-        && bytes[1..].iter().all(|byte| {
-            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'.' | b'_' | b'-')
+    !name.is_empty()
+        && name.len() <= 255
+        && !name.starts_with('.')
+        && !name.ends_with([' ', '.'])
+        && name.chars().all(|c| {
+            !unsafe_display_character(c)
+                && (c.is_alphanumeric() || matches!(c, ' ' | '.' | '_' | '-' | '(' | ')'))
         })
 }
 
@@ -55,7 +55,7 @@ pub(crate) fn unsafe_display_character(character: char) -> bool {
 pub fn validate_model_workspace_proposal(
     proposal: &ModelWorkspaceCreateProposal,
 ) -> Result<(), ModelWorkspaceProposalError> {
-    if !safe_model_name(&proposal.name) {
+    if validate_relative_destination(&proposal.name).is_err() {
         return Err(ModelWorkspaceProposalError::InvalidName);
     }
     if proposal.content.len() > MAX_MODEL_WORKSPACE_CONTENT_BYTES
@@ -111,61 +111,265 @@ pub fn parse_obvious_workspace_create(prompt: &str) -> DirectWorkspaceCreatePars
     }
 }
 
-/// Original user text, never model output, owns an explicitly supplied payload.
-/// Ambiguous quotes fail closed rather than choosing a different payload.
+/// Parse a model/user destination through the same seven-root path contract.
+/// Relative basenames default to Workspace; every parent must already exist.
+pub fn parse_create_path(value: &str) -> Result<(String, String), &'static str> {
+    let path = if value.contains('/') {
+        crate::folder_tools::parse_model_path(value)
+    } else {
+        crate::folder_tools::parse_model_path(&format!("Workspace/{value}"))
+    }.map_err(|_| "Use a path inside Workspace, Documents, Downloads, Desktop, Pictures, Music or Videos. Nothing was done.")?;
+    let (root, relative) = path
+        .split_once('/')
+        .ok_or("Please include a filename. Nothing was done.")?;
+    validate_relative_destination(relative)
+        .map_err(|_| "That filename is unsafe or exceeds 255 bytes. Nothing was done.")?;
+    let mut relative = relative.to_owned();
+    if !relative.rsplit('/').next().unwrap_or("").contains('.') {
+        relative.push_str(".txt");
+    }
+    validate_relative_destination(&relative).map_err(
+        |_| "The filename including its .txt extension exceeds 255 bytes. Nothing was done.",
+    )?;
+    Ok((root.to_owned(), relative))
+}
+
+fn quoted_spans(text: &str) -> Result<Vec<(usize, usize, &str)>, ModelWorkspaceProposalError> {
+    let mut spans = Vec::new();
+    let mut open = None;
+    for (at, c) in text.char_indices() {
+        if text[..at].bytes().rev().take_while(|b| *b == b'\\').count() % 2 == 1 {
+            continue;
+        }
+        if let Some((close, start, content_start)) = open {
+            if c == close {
+                spans.push((start, at + c.len_utf8(), &text[content_start..at]));
+                open = None;
+            }
+        } else if matches!(c, '"' | '`' | '“')
+            || (c == '\'' && (at == 0 || text[..at].ends_with(char::is_whitespace)))
+        {
+            open = Some((if c == '“' { '”' } else { c }, at, at + c.len_utf8()));
+        }
+    }
+    if open.is_some() {
+        return Err(ModelWorkspaceProposalError::InvalidContent);
+    }
+    Ok(spans)
+}
+
+// Keep exact payload bytes. Only syntax outside the selected payload is routing input.
+fn explicit_payload(
+    text: &str,
+) -> Result<Option<(String, String, String)>, ModelWorkspaceProposalError> {
+    let quotes = quoted_spans(text)?;
+    let lower = text.to_ascii_lowercase();
+    let delimiter = [
+        " containing ",
+        " with the text ",
+        " that says ",
+        " saying ",
+        " with ",
+    ]
+    .into_iter()
+    .flat_map(|d| lower.match_indices(d).map(move |(at, _)| (at, d)))
+    .filter(|(at, _)| !quotes.iter().any(|(a, b, _)| a < at && at < b))
+    .min_by_key(|(at, d)| (*at, std::cmp::Reverse(d.len())));
+    if let Some((at, d)) = delimiter {
+        let start = at + d.len();
+        if let Some((_, end, value)) = quotes.iter().find(|(a, _, _)| *a >= start) {
+            return Ok(Some((
+                text[..at].into(),
+                text[*end..].into(),
+                (*value).into(),
+            )));
+        }
+        return Ok(Some((
+            text[..at].into(),
+            String::new(),
+            text[start..].trim().into(),
+        )));
+    }
+    if quotes.len() > 1 {
+        return Err(ModelWorkspaceProposalError::InvalidContent);
+    }
+    Ok(quotes
+        .first()
+        .map(|(start, end, value)| (text[..*start].into(), text[*end..].into(), (*value).into())))
+}
+
+fn take_location(text: &str) -> Result<Option<(String, Option<String>)>, &'static str> {
+    let words: Vec<_> = text.split_whitespace().collect();
+    let mut keep = vec![true; words.len()];
+    let mut root: Option<String> = None;
+    for i in 0..words.len() {
+        if !["on", "in", "to"].contains(&words[i].to_ascii_lowercase().as_str()) {
+            continue;
+        }
+        let j = i
+            + 1
+            + usize::from(
+                words
+                    .get(i + 1)
+                    .is_some_and(|w| w.eq_ignore_ascii_case("my")),
+            );
+        let Some(word) = words.get(j) else {
+            continue;
+        };
+        let word = word.trim_end_matches([',', '.']);
+        if let Some(found) = crate::folder_tools::ROOT_NAMES
+            .iter()
+            .find(|r| r.eq_ignore_ascii_case(word))
+        {
+            if root.as_ref().is_some_and(|r| r != found) {
+                return Ok(None);
+            }
+            root = Some((*found).into());
+            for item in &mut keep[i..=j] {
+                *item = false;
+            }
+        }
+    }
+    // Remove routing spans without rebuilding the filename: repeated spaces are meaningful.
+    let mut result = text.to_owned();
+    let mut offset = 0;
+    let mut remove = Vec::new();
+    for (i, word) in words.iter().enumerate() {
+        let at = offset + text[offset..].find(word).expect("split word exists");
+        if !keep[i] {
+            remove.push((at, at + word.len()));
+        }
+        offset = at + word.len();
+    }
+    for (a, b) in remove.into_iter().rev() {
+        result.replace_range(a..b, "");
+    }
+    Ok(Some((result, root)))
+}
+
+/// A conservative positive parser; uncertainty falls through to the model.
+pub fn parse_direct_folder_create(
+    prompt: &str,
+) -> Result<Option<(String, ModelWorkspaceCreateProposal)>, &'static str> {
+    let Some((head, tail, content)) = explicit_payload(prompt).ok().flatten() else {
+        return Ok(None);
+    };
+    // Only a location phrase may follow a quoted payload. Do not absorb extra prose into its name.
+    if !tail.trim().is_empty() {
+        let Some((rest, root)) = take_location(&tail)? else {
+            return Ok(None);
+        };
+        if root.is_none() || !rest.trim().is_empty() {
+            return Ok(None);
+        }
+    }
+    let header = if tail.is_empty() {
+        head
+    } else {
+        format!("{head} {tail}")
+    };
+    let Some((without_location, location)) = take_location(&header)? else {
+        return Ok(None);
+    };
+    let mut name = without_location.trim();
+    for prefix in ["can you ", "could you ", "please "] {
+        if name.to_ascii_lowercase().starts_with(prefix) {
+            name = name[prefix.len()..].trim_start();
+        }
+    }
+    let Some((verb, rest)) = name.split_once(char::is_whitespace) else {
+        return Ok(None);
+    };
+    if !["create", "creat", "crate", "make", "new", "write"]
+        .contains(&verb.to_ascii_lowercase().as_str())
+    {
+        return Ok(None);
+    }
+    name = rest.trim();
+    for prefix in [
+        "a text file ",
+        "a txt file ",
+        "a file ",
+        "a note ",
+        "text file ",
+        "txt file ",
+        "file ",
+        "note ",
+    ] {
+        if name.to_ascii_lowercase().starts_with(prefix) {
+            name = name[prefix.len()..].trim_start();
+            break;
+        }
+    }
+    for prefix in ["called ", "named "] {
+        if name.to_ascii_lowercase().starts_with(prefix) {
+            name = name[prefix.len()..].trim_start();
+            break;
+        }
+    }
+    name = name.trim_matches('`');
+    if name.split('/').any(|p| p == "..") || name.starts_with('/') || name.contains('\\') {
+        return Err("Path escapes and outside-root paths are not allowed. Nothing was done.");
+    }
+    if name.is_empty()
+        || [
+            "a file",
+            "a note",
+            "a text file",
+            "a txt file",
+            "file",
+            "note",
+        ]
+        .contains(&name.to_ascii_lowercase().as_str())
+    {
+        return Err(
+            "Please give the file a name, for example: create hello.txt containing hello world. Nothing was done.",
+        );
+    }
+    let filenames = name
+        .split_whitespace()
+        .filter(|word| {
+            word.rsplit_once('.')
+                .is_some_and(|(a, b)| !a.is_empty() && !b.is_empty())
+        })
+        .count();
+    if filenames > 1 {
+        return Ok(None);
+    }
+    if location.is_none()
+        && !name.contains('/')
+        && quoted_spans(prompt).is_ok_and(|q| q.is_empty())
+        && take_location(&content)?.is_some_and(|(_, root)| root.is_some())
+    {
+        return Ok(None); // an unquoted suffix could be payload or routing, so do not guess
+    }
+    let candidate = if name.contains('/') {
+        name.to_owned()
+    } else {
+        format!("{}/{name}", location.as_deref().unwrap_or("Workspace"))
+    };
+    let (root, mut relative) = parse_create_path(&candidate)?;
+    if location.as_ref().is_some_and(|l| *l != root) {
+        return Ok(None);
+    }
+    if !relative.rsplit('/').next().unwrap_or("").contains('.') {
+        relative.push_str(".txt");
+    }
+    let proposal = ModelWorkspaceCreateProposal {
+        name: relative,
+        content,
+    };
+    validate_model_workspace_proposal(&proposal)
+        .map_err(|_| "The filename or content is unsafe or too long. Nothing was done.")?;
+    Ok(Some((root, proposal)))
+}
+
+/// User-supplied text wins even when the model selected a different payload.
 pub fn apply_explicit_create_content(
     prompt: &str,
     mut proposal: ModelWorkspaceCreateProposal,
 ) -> Result<ModelWorkspaceCreateProposal, ModelWorkspaceProposalError> {
-    let mut spans = Vec::new();
-    let mut quote = None;
-    let mut start = 0;
-    for (i, c) in prompt.char_indices() {
-        if let Some(open) = quote {
-            if c == open && !prompt[..i].ends_with('\\') {
-                spans.push((start - 1, i, &prompt[start..i]));
-                quote = None;
-            }
-        } else if matches!(c, '"' | '`')
-            || (c == '\'' && (i == 0 || prompt[..i].ends_with(char::is_whitespace)))
-        {
-            quote = Some(c);
-            start = i + 1;
-        }
-    }
-    if quote.is_some() {
-        return Err(ModelWorkspaceProposalError::InvalidContent);
-    }
-    let lower = prompt.to_ascii_lowercase();
-    let delimiter = [" containing ", " with the text "]
-        .into_iter()
-        .flat_map(|d| lower.match_indices(d).map(move |(at, _)| (at, d)))
-        .filter(|(at, _)| !spans.iter().any(|(a, b, _)| a < at && at < b))
-        .min_by_key(|(at, _)| *at);
-    let content = if let Some((at, d)) = delimiter {
-        let tail = &prompt[at + d.len()..];
-        let trim = tail.len() - tail.trim_start().len();
-        let value = tail.trim();
-        let start = at + d.len() + trim;
-        Some(
-            spans
-                .iter()
-                .find(|(a, _, _)| *a == start)
-                .map(|(_, _, text)| (*text).to_owned())
-                .unwrap_or_else(|| value.to_owned()),
-        )
-    } else {
-        let values = spans
-            .iter()
-            .filter(|(_, _, v)| *v != proposal.name)
-            .map(|(_, _, v)| (*v).to_owned())
-            .collect::<Vec<_>>();
-        if values.len() > 1 {
-            return Err(ModelWorkspaceProposalError::InvalidContent);
-        }
-        values.into_iter().next()
-    };
-    if let Some(content) = content {
+    if let Some((_, _, content)) = explicit_payload(prompt)? {
         if content.is_empty() {
             return Err(ModelWorkspaceProposalError::InvalidContent);
         }
@@ -402,11 +606,14 @@ pub fn validate_relative_destination(path: &str) -> Result<(), WorkspaceCreateEr
         || path.len() > MAX_SELECTED_PATH_BYTES
         || path.starts_with('/')
         || path.ends_with('/')
-        || path.contains('\0')
-        || path.chars().any(char::is_control)
+        || path.contains('\\')
+        || path
+            .chars()
+            .any(|c| c.is_control() || unsafe_display_character(c))
+        || !path.rsplit('/').next().is_some_and(safe_model_name)
         || path
             .split('/')
-            .any(|part| part.is_empty() || part == "." || part == "..")
+            .any(|part| part.is_empty() || part == "." || part == ".." || part.len() > 255)
     {
         return Err(WorkspaceCreateError::InvalidDestination);
     }
@@ -574,6 +781,27 @@ impl AtomicWorkspaceFileCreator {
             || directory_identity(&self.root)? != expected.root_identity
             || directory_identity(&self.parent)? != expected.parent_identity
         {
+            return Err(WorkspaceCreateError::IdentityChanged);
+        }
+        // Re-resolve nested parents at execution, rather than following a folder
+        // descriptor whose approved path may have been renamed after preview.
+        let parent_path = expected
+            .relative_destination
+            .rsplit_once('/')
+            .map_or(".", |(p, _)| p);
+        let how = nix::fcntl::OpenHow::new()
+            .flags(OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC)
+            .resolve(
+                nix::fcntl::ResolveFlag::RESOLVE_BENEATH
+                    | nix::fcntl::ResolveFlag::RESOLVE_NO_SYMLINKS
+                    | nix::fcntl::ResolveFlag::RESOLVE_NO_MAGICLINKS
+                    | nix::fcntl::ResolveFlag::RESOLVE_NO_XDEV,
+            );
+        let current_parent = File::from(
+            nix::fcntl::openat2(&self.root, parent_path, how)
+                .map_err(|_| WorkspaceCreateError::IdentityChanged)?,
+        );
+        if directory_identity(&current_parent)? != expected.parent_identity {
             return Err(WorkspaceCreateError::IdentityChanged);
         }
         let final_name = expected
@@ -918,7 +1146,7 @@ mod tests {
             DirectWorkspaceCreateParse::Invalid(ModelWorkspaceProposalError::InvalidName)
         );
         assert_eq!(
-            parse_obvious_workspace_create("create Bad Name.txt containing no"),
+            parse_obvious_workspace_create("create .hidden containing no"),
             DirectWorkspaceCreateParse::Invalid(ModelWorkspaceProposalError::InvalidName)
         );
         assert_eq!(
@@ -948,7 +1176,7 @@ mod tests {
     }
 
     #[test]
-    fn model_workspace_proposal_is_one_safe_component_with_visible_content() {
+    fn model_workspace_proposal_is_a_safe_relative_path_with_visible_content() {
         let valid = ModelWorkspaceCreateProposal {
             name: "agent-note_1.txt".into(),
             content: "bounded printable content\n".into(),
@@ -958,10 +1186,12 @@ mod tests {
             "".to_string(),
             "../x".into(),
             "/x".into(),
-            "a/b".into(),
-            "Ä.txt".into(),
-            "-hidden".into(),
-            "a".repeat(65),
+            ".hidden".into(),
+            "bad\\name".into(),
+            "name.".into(),
+            "name ".into(),
+            "bad:name".into(),
+            "a".repeat(256),
         ];
         for name in invalid_names {
             let proposal = ModelWorkspaceCreateProposal {
@@ -1186,7 +1416,18 @@ mod tests {
             fs::rename(root.0.join("parent"), root.0.join("moved-parent"))
                 .expect("move selected parent");
             fs::create_dir(root.0.join("parent")).expect("replacement parent");
-            let result = creator
+            assert_eq!(
+                creator.create_with_directory_sync(&selection, false),
+                Err(WorkspaceCreateError::IdentityChanged)
+            );
+            assert!(!root.0.join("moved-parent/new.txt").exists());
+            assert!(!root.0.join("parent/new.txt").exists());
+            // Keep the independent post-publication durability uncertainty check.
+            let mut stable =
+                AtomicWorkspaceFileCreator::select(root.path(), "parent/new.txt", "approved")
+                    .unwrap();
+            let selection = stable.selection().clone();
+            let result = stable
                 .create_with_directory_sync(&selection, false)
                 .expect("published result");
             assert_eq!(
@@ -1194,11 +1435,272 @@ mod tests {
                 WorkspaceCreateState::PublishedDurabilityUncertain
             );
             assert_eq!(
-                fs::read_to_string(root.0.join("moved-parent/new.txt"))
-                    .expect("selected parent content"),
+                fs::read_to_string(root.0.join("parent/new.txt")).unwrap(),
                 "approved"
             );
-            assert!(!root.0.join("parent/new.txt").exists());
         }
+    }
+}
+
+#[cfg(test)]
+mod direct_folder_create_tests {
+    use super::*;
+    #[test]
+    fn explicit_root_create_keeps_name_and_content_and_refuses_escapes() {
+        for root in crate::folder_tools::ROOT_NAMES {
+            let prompt = format!("Create {root}/hello.txt containing hello world");
+            let (selected, p) = parse_direct_folder_create(&prompt).unwrap().unwrap();
+            assert_eq!(selected, root);
+            assert_eq!(p.name, "hello.txt");
+            assert_eq!(p.content, "hello world");
+        }
+        let (root, p) = parse_direct_folder_create(
+            "can you create Desktop/hello.txt containing \"hello world\"",
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(root, "Desktop");
+        assert_eq!(p.content, "hello world");
+        for bad in [
+            "create /etc/hello.txt containing x",
+            "create Desktop/../hello.txt containing x",
+            "can you create a txt file on desktop containing \"hello world\"",
+        ] {
+            assert!(parse_direct_folder_create(bad).is_err(), "{bad}");
+        }
+        assert_eq!(
+            parse_direct_folder_create("how much free space?").unwrap(),
+            None
+        );
+    }
+}
+
+#[cfg(test)]
+mod forgiving_create_tests {
+    use super::*;
+    #[test]
+    fn everyday_phrasings_preserve_exact_names_and_payloads() {
+        let cases = [
+            (
+                "creat txt.md on desktop containing \"hello world\"",
+                "Desktop",
+                "txt.md",
+                "hello world",
+            ),
+            (
+                "make a note called Shopping List on my desktop with milk, eggs",
+                "Desktop",
+                "Shopping List.txt",
+                "milk, eggs",
+            ),
+            (
+                "new file todo in Documents that says call mom",
+                "Documents",
+                "todo.txt",
+                "call mom",
+            ),
+            (
+                "crate Report (1).txt in my Documents saying “hello world”",
+                "Documents",
+                "Report (1).txt",
+                "hello world",
+            ),
+            (
+                "write a text file Meeting Notes to my Downloads with the text hello",
+                "Downloads",
+                "Meeting Notes.txt",
+                "hello",
+            ),
+            (
+                "create Workspace/note.txt with the text hello",
+                "Workspace",
+                "note.txt",
+                "hello",
+            ),
+            (
+                "new a file Music/list.txt saying hi",
+                "Music",
+                "list.txt",
+                "hi",
+            ),
+            (
+                "make Pictures/旅行.txt containing hello",
+                "Pictures",
+                "旅行.txt",
+                "hello",
+            ),
+            (
+                "please create Résumé.txt on Desktop containing hi",
+                "Desktop",
+                "Résumé.txt",
+                "hi",
+            ),
+            (
+                "on my Desktop create hello.txt \"hello world\"",
+                "Desktop",
+                "hello.txt",
+                "hello world",
+            ),
+            (
+                "creat hello.txt 'hello world' on Desktop",
+                "Desktop",
+                "hello.txt",
+                "hello world",
+            ),
+            (
+                "create hello.txt in Music containing hi",
+                "Music",
+                "hello.txt",
+                "hi",
+            ),
+            (
+                "new file todo in Videos saying hi",
+                "Videos",
+                "todo.txt",
+                "hi",
+            ),
+            (
+                "make a file Привет.txt on Desktop with hi",
+                "Desktop",
+                "Привет.txt",
+                "hi",
+            ),
+            (
+                "write Documents/Notes/Shopping List.txt containing hi",
+                "Documents",
+                "Notes/Shopping List.txt",
+                "hi",
+            ),
+            (
+                "create Workspace/note.txt containing I work on Desktop",
+                "Workspace",
+                "note.txt",
+                "I work on Desktop",
+            ),
+        ];
+        let (root, defaulted) = parse_direct_folder_create("write Daily Note with the text hello")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (
+                root.as_str(),
+                defaulted.name.as_str(),
+                defaulted.content.as_str()
+            ),
+            ("Workspace", "Daily Note.txt", "hello")
+        );
+        for (request, root, name, content) in cases {
+            let (selected, p) = parse_direct_folder_create(request)
+                .unwrap_or_else(|e| panic!("{request}: {e}"))
+                .unwrap_or_else(|| panic!("did not parse {request}"));
+            assert_eq!(
+                (selected.as_str(), p.name.as_str(), p.content.as_str()),
+                (root, name, content),
+                "{request}"
+            );
+        }
+        for request in [
+            "create a.txt and b.txt containing hi",
+            "create note.txt on Desktop in Documents with hi",
+        ] {
+            assert!(parse_direct_folder_create(request).unwrap().is_none());
+        }
+        for request in [
+            "creat ../bad.txt containing x",
+            "new /etc/shadow with x",
+            "make Desktop/.hidden containing x",
+        ] {
+            assert!(parse_direct_folder_create(request).is_err(), "{request}");
+        }
+    }
+    #[test]
+    fn human_names_have_byte_and_display_boundaries() {
+        for name in [
+            "Shopping List.txt",
+            "Résumé (2).txt",
+            "گزارش.txt",
+            "旅行.txt",
+            "UPPER.TXT",
+            "-note.txt",
+            "a  b.txt",
+        ] {
+            assert!(safe_model_name(name), "{name}");
+        }
+        for name in [
+            ".hidden",
+            ".",
+            "..",
+            "bad/name",
+            "bad\\name",
+            "name.",
+            "name ",
+            "a\u{202e}b.txt",
+            "a\n.txt",
+            "bad:colon.txt",
+        ] {
+            assert!(!safe_model_name(name), "{name:?}");
+        }
+        assert!(safe_model_name(&"a".repeat(255)));
+        assert!(!safe_model_name(&"a".repeat(256)));
+        assert!(safe_model_name(&"é".repeat(127)));
+        assert!(!safe_model_name(&"é".repeat(128)));
+        let original = ModelWorkspaceCreateProposal {
+            name: "Shopping List.txt".into(),
+            content: "model guessed".into(),
+        };
+        assert_eq!(
+            apply_explicit_create_content(
+                "make Shopping List on Desktop with milk, eggs",
+                original
+            )
+            .unwrap()
+            .content,
+            "milk, eggs"
+        );
+    }
+}
+
+#[cfg(all(test, target_os = "linux", target_env = "gnu"))]
+mod human_create_disk_tests {
+    use super::*;
+    #[test]
+    fn exact_human_names_conflicts_nested_parent_changes_and_undo() {
+        let root = std::env::temp_dir().join(format!(
+            "blossom-human-create-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(root.join("Notes")).unwrap();
+        for name in ["Shopping List.txt", "旅行 (1).txt", "Notes/Résumé.txt"] {
+            let mut provider =
+                AtomicWorkspaceFileCreator::select(root.to_str().unwrap(), name, "milk, eggs")
+                    .unwrap();
+            let expected = provider.selection().clone();
+            assert!(!root.join(name).exists());
+            let receipt = provider.create_selected_file(&expected).unwrap();
+            assert_eq!(
+                std::fs::read_to_string(root.join(name)).unwrap(),
+                "milk, eggs"
+            );
+            assert!(
+                AtomicWorkspaceFileCreator::select(root.to_str().unwrap(), name, "overwrite")
+                    .is_err()
+            );
+            provider.undo_created_file(&receipt).unwrap();
+            assert!(!root.join(name).exists());
+        }
+        let mut provider =
+            AtomicWorkspaceFileCreator::select(root.to_str().unwrap(), "Notes/name.txt", "hi")
+                .unwrap();
+        let expected = provider.selection().clone();
+        std::fs::rename(root.join("Notes"), root.join("Old")).unwrap();
+        std::fs::create_dir(root.join("Notes")).unwrap();
+        assert!(provider.create_selected_file(&expected).is_err());
+        assert!(!root.join("Old/name.txt").exists());
+        assert!(!root.join("Notes/name.txt").exists());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

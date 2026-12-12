@@ -60,3 +60,24 @@ results-offline-replay.json pins original requests/results and current parser.
 The future create-containing case now says `Make quote.txt with the text "another containing word"`;
 it has not been freshly generated. Daily alone enables folder_tools; packaged
 default remains off. Visible organise/click/Undo passed with independent identity/hash checks; Daily was shut down cleanly.
+
+## Forgiving create: parser deployed separately from candidate model schema
+
+`provider.json` is the unchanged Daily model surface (SHA-256
+`5bcf0e016886897db670fa273071d88d310f5de82be3e1e79dab016c5e0921ba`).
+`provider-create-candidate.json` is the distinct, unexposed `path` schema measured
+by the manual exporter/evaluator. It is not selected by production dispatch.
+The original 20 remain first; two new create cases make 32 tool cases, followed
+by five chat and three negative controls. The original allowance of at most
+three tool misses is retained (29/32), with original >=19/20 and no capped turns.
+
+One fresh 1.7B run: **28/32**, original **18/20**, chat **5/5**, negatives **3/3**,
+zero capped turns. **Failed**. The typo-create case chose Workspace/Desktop.txt;
+the Shopping List case passed. Other misses were os-alt, memory-alt and
+folder-rename. Raw replies and exact original inputs remain in the receipt and
+LaCie archive. No prompt tuning, rerun or retroactive score repair followed.
+The historical offline 29/30 record is not this measurement or qualification.
+
+The owner chose to deploy only deterministic parsing/names, keeping the Daily
+model schema unchanged. The scenario runner records raw model proposals; it
+does not exercise the deterministic parser, approval or Undo.

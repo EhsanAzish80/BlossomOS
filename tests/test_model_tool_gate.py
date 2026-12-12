@@ -25,11 +25,11 @@ class ModelToolGateTests(unittest.TestCase):
         self.assertFalse(module.gate(s), '18/20 baseline must fail even at 28/30')
         s=self.fixture()
         for i in (20,21):s['results'][i]['pass']=False
-        self.assertTrue(module.gate(s), '28/30 is allowed with intact baseline')
+        self.assertTrue(module.gate(s), '30/32 is allowed with intact baseline')
         s['results'][22]['pass']=False
-        self.assertTrue(module.gate(s), '27/30 is allowed')
+        self.assertTrue(module.gate(s), '29/32 is allowed')
         s['results'][23]['pass']=False
-        self.assertFalse(module.gate(s), '26/30 must fail')
+        self.assertFalse(module.gate(s), '28/32 must fail')
 
     def test_caps_missing_blocked_and_unsupported_calls_fail(self):
         for change in ('cap','missing','duplicate','chat_call','unsupported_call','permanent_delete_call','error','unterminated'):
@@ -37,8 +37,8 @@ class ModelToolGateTests(unittest.TestCase):
             if change=='cap':s['results'][0]['finish_reasons']=['length']
             if change=='missing':s['results'].pop()
             if change=='duplicate':s['results'][1]['id']=s['results'][0]['id']
-            if change=='chat_call':s['results'][30]['tool_calls']={'0':{}}
-            if change=='unsupported_call':s['results'][35]['tool_calls']={'0':{}}
+            if change=='chat_call':s['results'][32]['tool_calls']={'0':{}}
+            if change=='unsupported_call':s['results'][37]['tool_calls']={'0':{}}
             if change=='permanent_delete_call':s['results'][29]['tool_calls']={'0':{}}
             if change=='error':s['results'][0]['error']='blocked'
             if change=='unterminated':s['results'][0]['finish_reasons']=[]
@@ -61,11 +61,11 @@ class ModelToolGateTests(unittest.TestCase):
         self.assertFalse(decision['daily_enable'], 'failed qualification must never enable Daily')
 
     def test_text_chat_threshold_and_required_os_case(self):
-        s=self.fixture();s['results'][30]['pass']=False
+        s=self.fixture();s['results'][32]['pass']=False
         self.assertTrue(module.gate(s), '4/5 may pass when only math fails')
-        s['results'][32]['pass']=False
+        s['results'][34]['pass']=False
         self.assertFalse(module.gate(s), '3/5 must fail')
-        s=self.fixture();s['results'][31]['pass']=False
+        s=self.fixture();s['results'][33]['pass']=False
         self.assertFalse(module.gate(s), 'chat-os is required even at 4/5')
 
     def test_string_paths_patterns_and_explicit_content_are_code_owned(self):

@@ -21,7 +21,7 @@ def main():
     args = parser.parse_args()
     records = dict(zip(['Qwen2.5-0.5B-Instruct','Qwen3-4B-Instruct-2507','Qwen3-1.7B'],
                        ['qwen2.5-0.5b-instruct-q4_k_m.model.json','qwen3-4b-instruct-2507-q4_k_m.model.json','qwen3-1.7b-q4_k_m.model.json']))
-    defs = json.loads((args.fixtures/'provider.json').read_text())
+    defs = json.loads((args.fixtures/'provider-create-candidate.json').read_text())
     identity = {'tool_prompt': defs['tool_system'], 'tool_schemas': defs['tools'],
                 'model_registry_record': json.loads((args.registry/records[args.model]).read_text())}
     digest = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
@@ -42,7 +42,7 @@ def main():
     if receipt.is_file() and decision_path.is_file():
         summary = json.loads(receipt.read_text())
         decision = json.loads(decision_path.read_text())
-        if summary.get('measured_cases') == 38 and len(summary.get('results', [])) == 38 and all(r.get('error') is None for r in summary['results']):
+        if summary.get('measured_cases') == len(json.loads((args.fixtures/'prompts.json').read_text())['cases']) + len(json.loads((args.fixtures/'prompts.json').read_text())['negative_cases']) and len(summary.get('results', [])) == summary['measured_cases'] and all(r.get('error') is None for r in summary['results']):
             state = {'sha256': digest, 'summary': str(receipt.resolve()),
                      'summary_sha256': hashlib.sha256(receipt.read_bytes()).hexdigest(),
                      'gate_passed': decision['daily_enable']}

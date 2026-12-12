@@ -27,3 +27,23 @@ Keep at most the latest successfully verified desktop create receipt in memory, 
 One click is less resistant to approval fatigue than no action at all, but avoids repeatedly training users to enter passwords for bounded reversible changes. Tier labels do not prove model correctness or make filesystem mutations transactional. Root/kernel compromise and other processes modifying user-owned files remain outside a claim of exclusive filesystem ownership. Revisit tiers when adding destructive actions or broader scopes; changes require review rather than per-call-site exceptions.
 
 Test catalogue completeness/default denial tier, click-required create without polkit, retained Tier 2 authentication dispatch, safe create Undo/change refusal, and the unchanged lock-cancellation regression. Run local quality and real-PAM qualification before review; report the precise PAM boundary tested now that create no longer prompts.
+
+## Explicit create-root extension — 2026-12-12
+
+Owner reviewed: explicit create requests may select a filename directly in any of
+the seven permitted roots, as a Tier 1 exception to the outside-workspace rule.
+The existing create capability remains centrally Tier 1; no caller supplies a tier.
+The trusted parser selects only a root from ROOT_NAMES and passes a validated
+basename to the existing descriptor creator. Full destination/content preview,
+one click, root revalidation, no overwrite, verification and guarded Undo apply.
+Existing nested parents are resolved beneath the selected root and revalidated before publication. The model-facing create schema remains Workspace-only;
+this change adds deterministic positive syntax, not a broader model tool contract.
+Missing names and unsupported paths produce plain feedback without inference.
+
+Forgiving-parser follow-up: parser-matched requests support human filenames (up to
+255 UTF-8 bytes) and the same seven-root Tier 1 exception, including existing
+nested parents. Exact final names/content remain in the bound click card. The
+current Daily model create schema and its strict Workspace-only decoder stay
+unchanged. The broader `path` model schema is an unexposed qualification helper;
+its fresh 28/32 run (baseline 18/20) failed the bar and does not enable model
+exposure. No authentication, lock or installer policy was changed.
