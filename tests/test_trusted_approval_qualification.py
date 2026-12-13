@@ -36,21 +36,15 @@ class TrustedApprovalQualificationTests(unittest.TestCase):
         arm_builder = (
             ROOT / "scripts/distribution/build_arm64_development_image.sh"
         ).read_text(encoding="utf-8")
-        physical_builder = (
-            ROOT / "scripts/distribution/build_physical_candidate.sh"
-        ).read_text(encoding="utf-8")
         physical_gdm = (
             ROOT / "distribution/physical-rootfs/etc/gdm/custom.conf"
         ).read_text(encoding="utf-8")
         self.assertIn('cp -a --no-preserve=ownership "$repo/distribution/physical-rootfs/."', arm_builder)
-        self.assertNotIn("[initial_session]", physical_builder)
         self.assertIn("AutomaticLoginEnable=False", physical_gdm)
 
     def test_test_only_package_is_not_referenced_by_physical_builds(self):
         package_name = "blossom-trusted-approval-qualification"
         for relative in (
-            "scripts/distribution/build_physical_candidate.sh",
-            "scripts/distribution/verify_physical_candidate_image.sh",
             "distribution/manifest.json",
             "distribution/archiso/packages.x86_64",
         ):

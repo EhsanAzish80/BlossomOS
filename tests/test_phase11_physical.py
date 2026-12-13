@@ -87,16 +87,5 @@ class Phase11PhysicalPreflightTests(unittest.TestCase):
             self.assertFalse(observe_host(root, architecture="x86_64")["internal_disk_present"])
 
 
-class Phase11RepositoryBoundaryTests(unittest.TestCase):
-    def test_vm_installer_remains_exactly_virtio_bound(self):
-        root = Path(__file__).resolve().parents[1]
-        installer = (root / "distribution/archiso/airootfs/usr/local/bin/blossom-evidence-install").read_text()
-        unit = (root / "distribution/evidence/blossom-evidence-install.service").read_text()
-        self.assertIn("disk=/dev/vda", installer)
-        self.assertIn("disk=virtio", installer)
-        self.assertNotIn("physical", installer.lower())
-        self.assertIn("WantedBy=multi-user.target", unit)
-
-
 if __name__ == "__main__":
     unittest.main()

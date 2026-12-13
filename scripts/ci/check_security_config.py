@@ -34,7 +34,6 @@ for name in ('build_arm64_development_image.sh', 'build_gnome_arm64_image.sh'):
     assert 'protection-health.py --add-hold /etc/pacman.conf' in builder
     if 'physical-rootfs/.' in builder:
         assert 'cp -a --no-preserve=ownership' in builder
-assert 'protection-health.py --add-hold /etc/pacman.conf' in (ROOT/'scripts/distribution/build_physical_candidate.sh').read_text()
 for name in ('distribution/archiso/pacman.conf', 'distribution/evidence/pacman-snapshot.conf'):
     text = (ROOT/name).read_text()
     held = {v for line in text.splitlines() if line.startswith('HoldPkg =') for v in line.split('=', 1)[1].split()}

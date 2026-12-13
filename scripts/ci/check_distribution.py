@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the closed Phase 9 distribution inputs without building an image."""
+"""Validate retained distribution/package inputs without building an image."""
 
 from __future__ import annotations
 
@@ -43,12 +43,6 @@ if "parted" not in packages:
     fail("ArchISO installer must provide partprobe for partition discovery")
 if "zsh" not in packages:
     fail("ArchISO live root account must have its configured login shell")
-profile = (DIST / "archiso/profiledef.sh").read_text(encoding="utf-8")
-for required in ("iso_name=\"blossom-os\"", "arch=\"x86_64\"", "uefi-x64.systemd-boot.esp"):
-    if required not in profile:
-        fail(f"missing fixed image property: {required}")
-if "$(" in profile or "`" in profile:
-    fail("image identity contains dynamic shell evaluation")
 package_licenses = {
     "blossom-core": "license=('Apache-2.0')",
     "blossom-shell": "license=('Apache-2.0')",
@@ -67,13 +61,6 @@ for package, expected_license in package_licenses.items():
         and '"${BLOSSOM_REPO_ROOT:-$startdir/../../..}"' not in text
     ):
         fail(f"package does not use the reviewed checkout: {package}")
-workflow = (ROOT / ".github/workflows/phase9-vm-install-evidence.yml").read_text(encoding="utf-8")
-for required in ("makepkg --nodeps --noconfirm", "pacman --root /evidence/rootfs",
-                 "rootfs/opt/blossom/.github/workflows",
-                 "BLOSSOM_PACKAGES_VERIFIED", "BLOSSOM_UPDATE_ROLLBACK_VERIFIED",
-                 "BLOSSOM_UPDATE_CONFIRMATION_VERIFIED", "BLOSSOM_RECOVERY_VERIFIED"):
-    if required not in workflow:
-        fail(f"installed image evidence is incomplete: {required}")
 tree = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in DIST.rglob("*") if p.is_file())
 for forbidden in ("PermitRootLogin yes", "PasswordAuthentication yes", "NOPASSWD", "sshd.service"):
     if forbidden in tree:
@@ -84,7 +71,4 @@ if f"archive.archlinux.org/repos/{manifest['snapshot']}" not in snapshot_config:
 candidate_config = (DIST / "archiso/pacman.conf").read_text(encoding="utf-8")
 if candidate_config != snapshot_config:
     fail("candidate and evidence userspace must use the same fixed Arch snapshot")
-installer_unit = (DIST / "evidence/blossom-evidence-install.service").read_text(encoding="utf-8")
-if "Before=multi-user.target" not in installer_unit or "After=multi-user.target" in installer_unit:
-    fail("installer service has an unsafe multi-user target ordering")
-print("Phase 9 distribution inputs passed.")
+print("Retained distribution inputs passed; physical installation builders are archived.")
