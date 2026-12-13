@@ -233,6 +233,7 @@ ln -sf /usr/lib/systemd/system/blossom-model-gateway.service \
 ln -sf /usr/lib/systemd/system/gdm.service \
   "$work/root/etc/systemd/system/graphical.target.wants/gdm.service"
 ln -sf /usr/lib/systemd/system/graphical.target "$work/root/etc/systemd/system/default.target"
+systemctl --root="$work/root" enable power-profiles-daemon.service
 # Development image retains a locked owner; no default password or automatic login.
 [[ -x "$work/root/usr/bin/gnome-shell" && -x "$work/root/usr/bin/gdm" ]]
 printf '%s\n' "$compositor" >"$work/root/usr/share/blossom-os/image-compositor"

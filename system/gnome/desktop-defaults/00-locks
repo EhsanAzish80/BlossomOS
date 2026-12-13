@@ -1,0 +1,4 @@
+# Idle duration remains a user preference; only locking is mandatory.
+/org/gnome/desktop/screensaver/lock-enabled
+/org/gnome/desktop/screensaver/lock-delay
+/org/gnome/desktop/lockdown/disable-lock-screen
