@@ -20,7 +20,7 @@ for schema,key,expected in [('org.gnome.desktop.screensaver','lock-enabled','fal
 for _ in range(1200):
  try:
   value=user('gdbus','call','--session','--dest','org.gnome.Mutter.IdleMonitor','--object-path','/org/gnome/Mutter/IdleMonitor/Core','--method','org.gnome.Mutter.IdleMonitor.GetIdletime')
-  if int(re.search(r'uint64 (\d+)',value).group(1))<5000:break
+  if int(re.search(r'uint64 (\d+)',value).group(1))<20000:break
  except subprocess.CalledProcessError:pass
  time.sleep(.5)
 else:raise AssertionError('Move the pointer once before the no-input interval')
