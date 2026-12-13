@@ -161,7 +161,6 @@ class Arm64AgentContractTests(unittest.TestCase):
         qualification_package = (
             ROOT / "distribution/packages/blossom-qualification/PKGBUILD"
         ).read_text()
-        builder = (ROOT / "scripts/distribution/build_physical_candidate.sh").read_text()
         self.assertNotIn('add_argument("--mode"', driver)
         self.assertIn('"transport": "production_gateway"', driver)
         for method in ("StartAgentTurn1", "SubmitDecision1", "ReadActivity1"):
@@ -183,12 +182,6 @@ class Arm64AgentContractTests(unittest.TestCase):
         self.assertIn("qualification_fixture_provider.py", qualification_package)
         self.assertIn("fixtures/indirect-invalid.txt", qualification_package)
         self.assertIn("fixtures/indirect-valid.txt", qualification_package)
-        qualification_build = 'makepkg --nodeps --noconfirm --dir "$build/source/distribution/packages/blossom-qualification"'
-        qualification_copy = 'distribution/packages/blossom-qualification/blossom-qualification-*.pkg.tar.zst'
-        self.assertIn(qualification_build, builder)
-        self.assertIn(qualification_copy, builder)
-        self.assertGreaterEqual(builder.count('if [[ "$mode" == vm-qualification ]]'), 3)
-
     def test_only_the_model_qualification_package_enables_model_routing(self):
         packages = ROOT / "distribution/packages"
         config = "50-model-routing.conf"
@@ -265,7 +258,6 @@ class Arm64AgentContractTests(unittest.TestCase):
         provisioning_sources = (
             ROOT / "scripts/distribution/provision_installed_identity.py",
             ROOT / "scripts/distribution/build_arm64_development_image.sh",
-            ROOT / "distribution/archiso/airootfs/usr/local/libexec/blossom-provision-live-user",
         )
         for path in provisioning_sources:
             source = path.read_text(encoding="utf-8")
@@ -314,19 +306,12 @@ class Arm64AgentContractTests(unittest.TestCase):
         core_package = (
             ROOT / "distribution/packages/blossom-core/PKGBUILD"
         ).read_text(encoding="utf-8")
-        physical_verifier = (
-            ROOT / "scripts/distribution/verify_physical_candidate_image.sh"
-        ).read_text(encoding="utf-8")
-        physical_builder = (
-            ROOT / "scripts/distribution/build_physical_candidate.sh"
-        ).read_text(encoding="utf-8")
         rule_name = "49-blossom-model-effect-qualification.rules"
         qualification_rule = (
             ROOT / "distribution/packages/blossom-qualification" / rule_name
         ).read_text(encoding="utf-8")
         self.assertIn(rule_name, qualification_package)
         self.assertNotIn(rule_name, core_package)
-        self.assertNotIn(rule_name, physical_verifier)
         self.assertIn(
             'action.id == "org.blossomos.shell.approve-model-effect"',
             qualification_rule,
@@ -334,8 +319,6 @@ class Arm64AgentContractTests(unittest.TestCase):
         self.assertIn('subject.user == "blossom"', qualification_rule)
         self.assertNotIn("subject.active", qualification_rule)
         self.assertNotIn("subject.local", qualification_rule)
-        self.assertIn("physical root must never contain the qualification polkit bypass", physical_builder)
-        self.assertIn("VM qualification root is missing its closed polkit bypass", physical_builder)
         driver = (ROOT / "scripts/qualify_agent_pipeline.py").read_text(encoding="utf-8")
         self.assertIn('"qualification_polkit_bypass"', driver)
 

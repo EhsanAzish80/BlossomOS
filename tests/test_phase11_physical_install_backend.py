@@ -207,21 +207,6 @@ class PhysicalInstallBackendTests(unittest.TestCase):
             self.assertEqual(previous.read_bytes(), b"new")
             self.assertFalse((destination / "etc/locale.conf").exists())
 
-    def test_candidate_build_forces_an_empty_machine_identity(self):
-        repository = Path(__file__).resolve().parents[1]
-        builder = (repository / "scripts/distribution/build_physical_candidate.sh").read_text()
-        self.assertIn(': > "$rootfs/etc/machine-id"', builder)
-        self.assertIn('[[ -s "$rootfs/etc/machine-id" ]]', builder)
-        self.assertIn("blossom-rootfs.manifest.json", builder)
-        self.assertIn('"machine_id_bytes": 0', builder)
-        self.assertNotIn("blossom-physical-install", builder)
-        self.assertFalse(
-            (repository / "distribution/archiso/airootfs/usr/local/bin/blossom-physical-install").exists()
-        )
-        self.assertFalse(
-            (repository / "distribution/archiso/airootfs/usr/local/libexec/blossom-physical-install-backend").exists()
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

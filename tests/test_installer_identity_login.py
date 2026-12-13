@@ -93,12 +93,7 @@ class InstallerIdentityLoginTests(unittest.TestCase):
     def test_all_account_provisioners_create_the_broker_workspace(self):
         repository = Path(__file__).resolve().parents[1]
         arm64_builder = (repository / "scripts/distribution/build_arm64_development_image.sh").read_text()
-        live_provisioner = (
-            repository
-            / "distribution/archiso/airootfs/usr/local/libexec/blossom-provision-live-user"
-        ).read_text()
         self.assertIn('"$work/root/home/blossom/Workspace"', arm64_builder)
-        self.assertIn("/home/blossom/Workspace", live_provisioner)
 
 
 if __name__ == "__main__":

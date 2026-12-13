@@ -3,10 +3,17 @@
 Status: qualification matrix; absence from this table means unverified, not
 unsupported.
 
+Physical x86 installations are **paused**. The complete former Phase 11 build,
+installation and qualification path is preserved at the signed tag
+[`phase11-x86-physical`](https://github.com/EhsanAzish80/BlossomOS/tree/phase11-x86-physical).
+The observations below are historical evidence, not current installation support.
+Shared ARM64/package inputs and dependencies of the still-packaged installer UI
+remain in the repository; they do not make the physical installation path supported.
+
 | Target | Boot | Graphics | Input | Network | Audio | Install | Suspend | Power | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Generic x86-64 UEFI VM | Proven | Proven | Proven | Virtual adapter only | Not qualified | VM boundary proven | Not qualified | Reboot proven | Qualification only |
-| MacBookPro11,1 | Proven live | Intel display proven | Keyboard, touchpad and pointer observed | Adapter not yet identified; Ethernet or tethering fallback required | Not yet qualified | Frozen internal-target flow only | Not yet qualified | Restart/shutdown incomplete | Physical qualification active |
+| Generic x86-64 UEFI VM | Proven | Proven | Proven | Virtual adapter only | Not qualified | VM boundary proven | Not qualified | Reboot proven | Historical qualification; path archived |
+| MacBookPro11,1 | Proven live | Intel display proven | Keyboard, touchpad and pointer observed | Adapter not yet identified; Ethernet or tethering fallback required | Not yet qualified | Frozen internal-target flow only | Not yet qualified | Restart/shutdown incomplete | Physical installation paused |
 | Other x86-64 UEFI hardware | Unverified | Unverified | Unverified | Unverified | Unverified | Not authorised | Unverified | Unverified | No support claim |
 
 ## Network release rules
