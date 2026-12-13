@@ -1,33 +1,16 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
-import St from 'gi://St';
+import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 export default class BlossomLauncher extends Extension {
     enable() {
-        this._button = new PanelMenu.Button(0.0, 'Ask Blossom', true);
-        this._button.accessible_name = 'Ask Blossom';
-        this._button.add_child(new St.Icon({
-            icon_name: 'blossom-symbolic', style_class: 'system-status-icon',
-        }));
-        this._button.connect('button-press-event', () => {
-            this._launch();
-            return Clutter.EVENT_STOP;
-        });
-        this._button.connect('key-press-event', (_actor, event) => {
-            if ([Clutter.KEY_Return, Clutter.KEY_KP_Enter, Clutter.KEY_space]
-                .includes(event.get_key_symbol())) {
-                this._launch();
-                return Clutter.EVENT_STOP;
-            }
-            return Clutter.EVENT_PROPAGATE;
-        });
-        Main.panel.addToStatusArea('blossom-launcher', this._button, 1, 'left');
-        this._sessionChanged = Main.sessionMode.connect('updated', () => this._sync());
-        this._sync();
+        this._settings = this.getSettings('org.blossomos.launcher');
+        Main.wm.addKeybinding('blossom-command-bar', this._settings,
+            Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW,
+            () => this._launch());
         this._outsideClick = global.stage.connect('captured-event', (_stage, event) => {
             if (![Clutter.EventType.BUTTON_PRESS, Clutter.EventType.TOUCH_BEGIN].includes(event.type()))
                 return Clutter.EVENT_PROPAGATE;
@@ -35,20 +18,18 @@ export default class BlossomLauncher extends Extension {
             const bar = app?.get_windows().find(window => window.get_title() === 'Ask Blossom');
             if (!bar) return Clutter.EVENT_PROPAGATE;
             const [x, y] = event.get_coords();
-            const [bx, by] = this._button.get_transformed_position();
-            const [bw, bh] = this._button.get_transformed_size();
-            // Clicking Blossom itself activates the current bar instead.
-            if (x >= bx && x < bx + bw && y >= by && y < by + bh)
-                return Clutter.EVENT_PROPAGATE;
+            const button = Main.panel.statusArea['blossom-status'];
+            if (button) {
+                const [bx, by] = button.get_transformed_position();
+                const [bw, bh] = button.get_transformed_size();
+                if (x >= bx && x < bx + bw && y >= by && y < by + bh)
+                    return Clutter.EVENT_PROPAGATE;
+            }
             const rect = bar.get_frame_rect();
             if (x < rect.x || x >= rect.x + rect.width || y < rect.y || y >= rect.y + rect.height)
                 this._call('Dismiss');
             return Clutter.EVENT_PROPAGATE;
         });
-    }
-
-    _sync() {
-        this._button.visible = !Main.sessionMode.isLocked && !Main.sessionMode.isGreeter;
     }
 
     _launch() {
@@ -84,10 +65,7 @@ export default class BlossomLauncher extends Extension {
         if (this._outsideClick)
             global.stage.disconnect(this._outsideClick);
         this._outsideClick = 0;
-        if (this._sessionChanged)
-            Main.sessionMode.disconnect(this._sessionChanged);
-        this._sessionChanged = 0;
-        this._button?.destroy();
-        this._button = null;
+        Main.wm.removeKeybinding('blossom-command-bar');
+        this._settings = null;
     }
 }

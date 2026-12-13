@@ -1,7 +1,7 @@
 {
   "uuid": "approval@blossomos.local",
   "name": "Blossom approval cue",
-  "description": "Shows a broker-verified pending approval deadline.",
+  "description": "Shows idle or a broker-verified approval deadline; focuses the existing request window.",
   "shell-version": [
     "51"
   ],

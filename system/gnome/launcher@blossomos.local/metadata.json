@@ -1,7 +1,7 @@
 {
   "uuid": "launcher@blossomos.local",
   "name": "Ask Blossom launcher",
-  "description": "Opens Ask Blossom from the top bar. Not an approval indicator.",
+  "description": "Registers the Ask Blossom shortcut; no approval authority.",
   "shell-version": [
     "51"
   ],
