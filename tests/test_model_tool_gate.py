@@ -44,15 +44,12 @@ class ModelToolGateTests(unittest.TestCase):
             if change=='unterminated':s['results'][0]['finish_reasons']=[]
             self.assertFalse(module.gate(s),change)
 
-    def test_four_b_needs_three_additional_correct_cases(self):
-        # Preserve the previous comparative-model selection rule.
-        models=[dict(self.fixture(),model=n) for n in module.MODELS]
-        small=models[2]
-        for r in small['results'][:2]:r['pass']=False
-        self.assertEqual(module.selection(models)['selected'],'Qwen3-1.7B')
-        small['results'][2]['pass']=False
-        self.assertEqual(module.selection(models)['selected'],'Qwen3-4B-Instruct-2507')
-        self.assertFalse(module.selection(models)['daily_enable'])
+    def test_only_the_supported_model_is_selected(self):
+        summary=dict(self.fixture(),model='Qwen3-1.7B')
+        self.assertEqual(module.selection([summary])['selected'],'Qwen3-1.7B')
+        self.assertTrue(module.selection([summary])['daily_enable'])
+        for summaries in ([], [dict(summary,model='unregistered-model')], [summary,summary]):
+            with self.assertRaises(ValueError):module.selection(summaries)
 
     def test_measured_final_results_meet_the_recorded_rule(self):
         results=json.loads((ROOT/'tests/fixtures/model_eval/results-aarch64.json').read_text())

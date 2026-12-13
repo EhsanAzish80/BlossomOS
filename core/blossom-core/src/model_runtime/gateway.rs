@@ -966,11 +966,11 @@ mod tests {
         let request = decode_gateway_private_request(
             &frame,
             ModelProviderKind::LlamaCpp,
-            ModelProfile::parse("qwen2.5:0.5b".into()).unwrap(),
+            ModelProfile::parse("qwen3-1.7b:q4_k_m".into()).unwrap(),
         )
         .unwrap();
         assert_eq!(request.provider(), ModelProviderKind::LlamaCpp);
-        assert_eq!(request.model().as_str(), "qwen2.5:0.5b");
+        assert_eq!(request.model().as_str(), "qwen3-1.7b:q4_k_m");
         let encoded = serde_json::to_string(&request).unwrap();
         assert!(encoded.contains(r#""input_classification":"private""#));
 
@@ -982,7 +982,7 @@ mod tests {
             decode_gateway_private_request(
                 &expanded,
                 ModelProviderKind::LlamaCpp,
-                ModelProfile::parse("qwen2.5:0.5b".into()).unwrap(),
+                ModelProfile::parse("qwen3-1.7b:q4_k_m".into()).unwrap(),
             ),
             Err(GatewayProtocolError::MalformedPayload)
         );

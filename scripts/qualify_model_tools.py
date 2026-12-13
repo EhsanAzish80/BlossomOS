@@ -6,8 +6,8 @@ import argparse
 import fnmatch
 
 ROOT=Path(__file__).resolve().parents[1]
-MODELS=['Qwen2.5-0.5B-Instruct','Qwen3-4B-Instruct-2507','Qwen3-1.7B']
-RECORDS=['qwen2.5-0.5b-instruct-q4_k_m.model.json','qwen3-4b-instruct-2507-q4_k_m.model.json','qwen3-1.7b-q4_k_m.model.json']
+MODELS=['Qwen3-1.7B']
+RECORDS=['qwen3-1.7b-q4_k_m.model.json']
 
 def gate(summary):
  try:
@@ -28,15 +28,9 @@ def gate(summary):
   return False
 
 def selection(summaries):
- by={x['model']:x for x in summaries}
- if set(by)=={'Qwen3-1.7B'}:
-  fixture=json.loads((ROOT/'tests/fixtures/model_eval/prompts.json').read_text()); total=sum(c['mode']!='chat' for c in fixture['cases'])
-  return {'selected':'Qwen3-1.7B','daily_enable':gate(by['Qwen3-1.7B']),'tool_threshold':total-3,'baseline_threshold':19,'tool_total':total,'chat_threshold':4,'chat_total':5,'max_capped_turns':0,'measured_cases':len(fixture['cases'])+len(fixture['negative_cases'])}
- if set(by)!=set(MODELS):raise ValueError('Every model must be measured')
- small=by['Qwen3-1.7B'];big=by['Qwen3-4B-Instruct-2507']
- score=lambda s:sum(r['pass'] is True for r in s['results'][:20])
- winner=big if score(big)>=score(small)+3 else small
- return {'selected':winner['model'],'daily_enable':winner is small and gate(small),'tool_threshold':20,'chat_threshold':4,'chat_total':5,'tool_total':20,'max_capped_turns':0,'measured_cases':28,'four_b_minimum_lead':3}
+ if len(summaries)!=1 or summaries[0]['model']!='Qwen3-1.7B':raise ValueError('Only the supported Qwen3-1.7B model may be measured')
+ fixture=json.loads((ROOT/'tests/fixtures/model_eval/prompts.json').read_text()); total=sum(c['mode']!='chat' for c in fixture['cases'])
+ return {'selected':'Qwen3-1.7B','daily_enable':gate(summaries[0]),'tool_threshold':total-3,'baseline_threshold':19,'tool_total':total,'chat_threshold':4,'chat_total':5,'max_capped_turns':0,'measured_cases':len(fixture['cases'])+len(fixture['negative_cases'])}
 
 def model_path(value):
  roots=json.loads((ROOT/'tests/fixtures/model_eval/provider-create-candidate.json').read_text())['folder_roots']
