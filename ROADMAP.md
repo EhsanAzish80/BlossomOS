@@ -539,6 +539,8 @@ Physical x86 installation work is paused at `phase11-x86-physical`.
 - [ ] Broader everyday phrasing, error feedback and response-latency qualification.
 - [ ] Qualify optional folder tools beyond the owner-accepted Daily smoke tests.
 
+Working state and indicator Undo are deferred until long-running multi-step requests need them; they require a bounded broker status signal with its own review.
+
 ### 12.2 Window management
 
 Use GNOME's window movement, resizing, workspaces and switching. Ordinary desktop

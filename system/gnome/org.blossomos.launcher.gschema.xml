@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.blossomos.launcher" path="/org/blossomos/launcher/">
+    <key name="blossom-command-bar" type="as">
+      <default>[]</default>
+      <summary>Open Ask Blossom</summary>
+    </key>
+  </schema>
+</schemalist>

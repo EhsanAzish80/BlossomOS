@@ -1,2 +1,11 @@
 [org.gnome.shell]
 enabled-extensions=['approval@blossomos.local', 'launcher@blossomos.local']
+
+[org.blossomos.launcher]
+blossom-command-bar=['<Super>space']
+
+# GNOME 51 defaults include Super+Space here, conflicting with Ask Blossom.
+# Retain the hardware switch key and backward input-source shortcut.
+[org.gnome.desktop.wm.keybindings]
+switch-input-source=['XF86Keyboard']
+switch-input-source-backward=['<Shift><Super>space', '<Shift>XF86Keyboard']

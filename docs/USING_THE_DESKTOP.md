@@ -16,7 +16,7 @@ visible GNOME controls or UTM input capture when a shortcut does not reach Linux
 
 ## Ask Blossom
 
-Click the Blossom icon in the top panel, or find **Ask Blossom** in Overview.
+Press **Super+Space**, click the Blossom icon in the top panel, or find **Ask Blossom** in Overview. **Shift+Super+Space** remains the input-source switch. The indicator shows idle or **1 approval waiting**; clicking it focuses the existing card when one is waiting. It is hidden while locked. Undo stays on the newest card.
 Type a question or request, then select **Ask** or press **Enter**. Text-only chat
 uses the local model and needs no approval. It does not execute commands.
 **Esc** dismisses the bar; during a waiting approval it cancels that request.
