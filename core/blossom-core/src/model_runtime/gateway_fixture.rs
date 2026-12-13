@@ -94,9 +94,6 @@ pub fn serve_synthetic_gateway_via_adapter_once(
         }
     };
     match profile {
-        GatewayProfile::OllamaCpuV1 => super::OllamaAdapter::default()
-            .stream(&request, cancellation, &mut emit)
-            .map_err(GatewayFixtureError::Ollama)?,
         GatewayProfile::LlamaCppCpuV1 => super::LlamaCppAdapter::default()
             .stream(&request, cancellation, &mut emit)
             .map_err(GatewayFixtureError::LlamaCpp)?,
@@ -272,7 +269,7 @@ pub enum GatewayFixtureError {
     UnexpectedFrame,
     Protocol(GatewayProtocolError),
     Contract(super::ModelContractError),
-    Ollama(super::OllamaAdapterError),
+
     LlamaCpp(super::LlamaCppAdapterError),
 }
 
@@ -310,9 +307,7 @@ impl fmt::Display for GatewayFixtureError {
             Self::UnexpectedFrame => "synthetic gateway fixture sent an unexpected frame",
             Self::Protocol(_) => "synthetic gateway fixture violated the gateway protocol",
             Self::Contract(_) => "synthetic gateway fixture violated the model contract",
-            Self::Ollama(_) | Self::LlamaCpp(_) => {
-                "synthetic gateway provider violated the adapter contract"
-            }
+            Self::LlamaCpp(_) => "synthetic gateway provider violated the adapter contract",
         })
     }
 }
@@ -326,8 +321,9 @@ mod framing_tests {
     #[test]
     fn reader_does_not_hide_partial_second_frame() {
         let (mut sender, mut receiver) = UnixStream::pair().unwrap();
-        let hello = encode_gateway_hello(GatewayProfile::OllamaCpuV1, &"a".repeat(64), "fixture-1")
-            .unwrap();
+        let hello =
+            encode_gateway_hello(GatewayProfile::LlamaCppCpuV1, &"a".repeat(64), "fixture-1")
+                .unwrap();
         sender.write_all(&hello).unwrap();
         sender.write_all(b"x").unwrap();
         let mut reader = FrameReader::default();
@@ -514,21 +510,8 @@ mod tests {
     }
 
     #[test]
-    fn authenticated_gateway_routes_both_closed_profiles_through_real_adapters() {
+    fn authenticated_gateway_routes_llama_cpp_through_real_adapter() {
         let fixtures = [
-            (
-                GatewayProfile::OllamaCpuV1,
-                super::super::OLLAMA_ENDPOINT,
-                "application/x-ndjson",
-                concat!(
-                    r#"{"model":"fixture-model:1","created_at":"2026-09-03T00:00:00Z","message":{"role":"assistant","content":"gateway-"},"done":false}"#,
-                    "\n",
-                    r#"{"model":"fixture-model:1","created_at":"2026-09-03T00:00:01Z","message":{"role":"assistant","content":"ollama"},"done":true,"done_reason":"stop","prompt_eval_count":3,"eval_count":2}"#,
-                    "\n"
-                )
-                .to_owned(),
-                "gateway-ollama",
-            ),
             (
                 GatewayProfile::LlamaCppCpuV1,
                 super::super::LLAMA_CPP_ENDPOINT,

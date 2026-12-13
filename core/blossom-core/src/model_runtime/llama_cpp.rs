@@ -4,9 +4,6 @@
 //! OpenAI-compatible chat-completions SSE surface. It never calls llama.cpp's
 //! model, media, server-tool, agent, control, or administrative endpoints.
 
-use super::ollama::{
-    OllamaAdapterError, configure_stream, connect_checked, read_body, read_headers, write_request,
-};
 use super::{
     ConversationRole, InferenceCancellation, InferenceOutputMode, InferenceRequest,
     ModelContractError, ModelIntentDefinition, ModelProviderKind, ModelStreamState,
@@ -17,9 +14,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
-use std::io::BufReader;
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream};
 use std::time::{Duration, Instant};
+
+const MAX_HTTP_HEADER_BYTES: usize = 16 * 1024;
+const MAX_HTTP_HEADERS: usize = 64;
+const MAX_HTTP_BODY_BYTES: usize = 256 * 1024;
+const MAX_HTTP_CHUNK_BYTES: usize = 64 * 1024;
+const IO_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 pub const LLAMA_CPP_ENDPOINT: &str = "127.0.0.1:8080";
 const LLAMA_CPP_PATH: &str = "/v1/chat/completions";
@@ -102,10 +105,10 @@ impl LlamaCppAdapter {
         let payload = encode_request(request)?;
         let mut stream = match connect_checked(self.endpoint, deadline, &cancellation) {
             Ok(stream) => stream,
-            Err(error) => return terminalize(error.into(), state, events, 1, emit),
+            Err(error) => return terminalize(error, state, events, 1, emit),
         };
         if let Err(error) = configure_stream(&stream) {
-            return terminalize(error.into(), state, events, 1, emit);
+            return terminalize(error, state, events, 1, emit);
         }
         if let Err(error) = write_request(
             &mut stream,
@@ -116,14 +119,14 @@ impl LlamaCppAdapter {
             deadline,
             &cancellation,
         ) {
-            return terminalize(error.into(), state, events, 1, emit);
+            return terminalize(error, state, events, 1, emit);
         }
 
         let mut reader = BufReader::new(stream);
         let framing = match read_headers(&mut reader, "text/event-stream", deadline, &cancellation)
         {
             Ok(framing) => framing,
-            Err(error) => return terminalize(error.into(), state, events, 1, emit),
+            Err(error) => return terminalize(error, state, events, 1, emit),
         };
         let mut decoder = SseDecoder::default();
         let mut sequence = 1;
@@ -135,35 +138,35 @@ impl LlamaCppAdapter {
         let mut tool_turn_text = String::new();
 
         let body_result = read_body(&mut reader, framing, deadline, &cancellation, |bytes| {
-            for data in decoder.push(bytes).map_err(OllamaAdapterError::from)? {
+            for data in decoder.push(bytes)? {
                 if sequence >= MAX_STREAM_EVENTS || done_seen {
-                    return Err(OllamaAdapterError::BodyTooLarge);
+                    return Err(LlamaCppAdapterError::BodyTooLarge);
                 }
                 if data == b"[DONE]" {
                     done_seen = true;
                     continue;
                 }
-                let chunk = parse_chunk(&data, request).map_err(OllamaAdapterError::from)?;
-                bind_identity(&mut stream_identity, &chunk).map_err(OllamaAdapterError::from)?;
+                let chunk = parse_chunk(&data, request)?;
+                bind_identity(&mut stream_identity, &chunk)?;
                 if let Some(chunk_usage) = chunk.usage {
                     if usage.replace(chunk_usage).is_some() || !chunk.choices.is_empty() {
-                        return Err(OllamaAdapterError::MalformedResponse);
+                        return Err(LlamaCppAdapterError::MalformedResponse);
                     }
                     continue;
                 }
                 if finish_reason.is_some() {
-                    return Err(OllamaAdapterError::MalformedResponse);
+                    return Err(LlamaCppAdapterError::MalformedResponse);
                 }
                 if chunk.choices.len() != 1 {
-                    return Err(OllamaAdapterError::MalformedResponse);
+                    return Err(LlamaCppAdapterError::MalformedResponse);
                 }
                 let choice = chunk
                     .choices
                     .into_iter()
                     .next()
-                    .ok_or(OllamaAdapterError::MalformedResponse)?;
+                    .ok_or(LlamaCppAdapterError::MalformedResponse)?;
                 if choice.index != 0 || choice.logprobs.is_some() {
-                    return Err(OllamaAdapterError::MalformedResponse);
+                    return Err(LlamaCppAdapterError::MalformedResponse);
                 }
                 if choice
                     .delta
@@ -173,39 +176,37 @@ impl LlamaCppAdapter {
                     || choice.delta.reasoning_content.is_some()
                     || choice.delta.refusal.is_some()
                 {
-                    return Err(OllamaAdapterError::MalformedResponse);
+                    return Err(LlamaCppAdapterError::MalformedResponse);
                 }
                 if let Some(content) = choice.delta.content.filter(|value| !value.is_empty()) {
                     if request.output_mode() == InferenceOutputMode::BlossomTurn {
                         if tool_turn_text.len().saturating_add(content.len())
                             > super::MAX_OUTPUT_BYTES
                         {
-                            return Err(OllamaAdapterError::BodyTooLarge);
+                            return Err(LlamaCppAdapterError::BodyTooLarge);
                         }
                         tool_turn_text.push_str(&content);
                     } else {
-                        let event = state
-                            .apply(sequence, ProviderStreamInput::TextDelta(content))
-                            .map_err(OllamaAdapterError::from)?;
+                        let event =
+                            state.apply(sequence, ProviderStreamInput::TextDelta(content))?;
                         sequence += 1;
                         push_event(&mut events, event, emit);
                     }
                 }
                 for tool_call in choice.delta.tool_calls {
-                    accumulate_tool_call(&mut calls, tool_call)
-                        .map_err(OllamaAdapterError::from)?;
+                    accumulate_tool_call(&mut calls, tool_call)?;
                 }
                 if let Some(reason) = choice.finish_reason
                     && finish_reason.replace(reason).is_some()
                 {
-                    return Err(OllamaAdapterError::MalformedResponse);
+                    return Err(LlamaCppAdapterError::MalformedResponse);
                 }
             }
             Ok(())
         });
 
         if let Err(error) = body_result {
-            return terminalize(error.into(), state, events, sequence, emit);
+            return terminalize(error, state, events, sequence, emit);
         }
         if cancellation.is_cancelled() {
             push_event(
@@ -240,9 +241,7 @@ impl LlamaCppAdapter {
             if tool_turn_text.trim().is_empty() {
                 tool_turn_text = "I can't do that yet".into();
             }
-            let event = state
-                .apply(sequence, ProviderStreamInput::TextDelta(tool_turn_text))
-                .map_err(LlamaCppAdapterError::from)?;
+            let event = state.apply(sequence, ProviderStreamInput::TextDelta(tool_turn_text))?;
             sequence += 1;
             push_event(&mut events, event, emit);
         } else if !tool_turn_text.is_empty() {
@@ -773,52 +772,6 @@ impl From<ModelContractError> for LlamaCppAdapterError {
     }
 }
 
-impl From<OllamaAdapterError> for LlamaCppAdapterError {
-    fn from(error: OllamaAdapterError) -> Self {
-        match error {
-            OllamaAdapterError::Contract(error) => Self::Contract(error),
-            OllamaAdapterError::WrongProvider => Self::WrongProvider,
-            OllamaAdapterError::InvalidEndpoint => Self::InvalidEndpoint,
-            OllamaAdapterError::EncodingFailed => Self::EncodingFailed,
-            OllamaAdapterError::Unavailable => Self::Unavailable,
-            OllamaAdapterError::HeaderTooLarge => Self::HeaderTooLarge,
-            OllamaAdapterError::TimedOut => Self::TimedOut,
-            OllamaAdapterError::Cancelled => Self::Cancelled,
-            OllamaAdapterError::Disconnected => Self::Disconnected,
-            OllamaAdapterError::BodyTooLarge => Self::BodyTooLarge,
-            OllamaAdapterError::MalformedHttp => Self::MalformedHttp,
-            OllamaAdapterError::HttpStatus => Self::HttpStatus,
-            OllamaAdapterError::UnsupportedHttpEncoding => Self::UnsupportedHttpEncoding,
-            OllamaAdapterError::MalformedResponse => Self::MalformedResponse,
-            OllamaAdapterError::TruncatedResponse => Self::TruncatedResponse,
-            OllamaAdapterError::EventAfterDone => Self::EventAfterDone,
-        }
-    }
-}
-
-impl From<LlamaCppAdapterError> for OllamaAdapterError {
-    fn from(error: LlamaCppAdapterError) -> Self {
-        match error {
-            LlamaCppAdapterError::Contract(error) => Self::Contract(error),
-            LlamaCppAdapterError::TimedOut => Self::TimedOut,
-            LlamaCppAdapterError::Cancelled => Self::Cancelled,
-            LlamaCppAdapterError::Disconnected => Self::Disconnected,
-            LlamaCppAdapterError::BodyTooLarge => Self::BodyTooLarge,
-            LlamaCppAdapterError::HeaderTooLarge => Self::HeaderTooLarge,
-            LlamaCppAdapterError::HttpStatus => Self::HttpStatus,
-            LlamaCppAdapterError::UnsupportedHttpEncoding => Self::UnsupportedHttpEncoding,
-            LlamaCppAdapterError::TruncatedResponse => Self::TruncatedResponse,
-            LlamaCppAdapterError::EventAfterDone => Self::EventAfterDone,
-            LlamaCppAdapterError::WrongProvider
-            | LlamaCppAdapterError::InvalidEndpoint
-            | LlamaCppAdapterError::EncodingFailed
-            | LlamaCppAdapterError::Unavailable
-            | LlamaCppAdapterError::MalformedHttp
-            | LlamaCppAdapterError::MalformedResponse => Self::MalformedResponse,
-        }
-    }
-}
-
 impl fmt::Display for LlamaCppAdapterError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
@@ -843,6 +796,373 @@ impl fmt::Display for LlamaCppAdapterError {
 }
 
 impl std::error::Error for LlamaCppAdapterError {}
+
+fn configure_stream(stream: &TcpStream) -> Result<(), LlamaCppAdapterError> {
+    stream.set_read_timeout(Some(IO_POLL_INTERVAL))?;
+    stream.set_write_timeout(Some(IO_POLL_INTERVAL))?;
+    stream.set_nodelay(true)?;
+    Ok(())
+}
+
+fn connect_checked(
+    endpoint: SocketAddr,
+    deadline: Instant,
+    cancellation: &InferenceCancellation,
+) -> Result<TcpStream, LlamaCppAdapterError> {
+    connect_with_cancellation(deadline, cancellation, |timeout| {
+        TcpStream::connect_timeout(&endpoint, timeout)
+    })
+}
+
+fn connect_with_cancellation<T>(
+    deadline: Instant,
+    cancellation: &InferenceCancellation,
+    mut connect: impl FnMut(Duration) -> io::Result<T>,
+) -> Result<T, LlamaCppAdapterError> {
+    loop {
+        check_progress(deadline, cancellation)?;
+        let timeout = remaining(deadline)?.min(IO_POLL_INTERVAL);
+        match connect(timeout) {
+            Ok(connection) => {
+                check_progress(deadline, cancellation)?;
+                return Ok(connection);
+            }
+            Err(error) if is_retryable(&error) => continue,
+            Err(_) => return Err(LlamaCppAdapterError::Unavailable),
+        }
+    }
+}
+
+fn write_request(
+    stream: &mut TcpStream,
+    endpoint: SocketAddr,
+    path: &str,
+    accept: &str,
+    payload: &[u8],
+    deadline: Instant,
+    cancellation: &InferenceCancellation,
+) -> Result<(), LlamaCppAdapterError> {
+    let header = format!(
+        "POST {path} HTTP/1.1\r\nHost: {endpoint}\r\nContent-Type: application/json\r\nAccept: {accept}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        payload.len()
+    );
+    write_all_checked(stream, header.as_bytes(), deadline, cancellation)?;
+    write_all_checked(stream, payload, deadline, cancellation)
+}
+
+fn write_all_checked(
+    stream: &mut TcpStream,
+    bytes: &[u8],
+    deadline: Instant,
+    cancellation: &InferenceCancellation,
+) -> Result<(), LlamaCppAdapterError> {
+    let mut written = 0;
+    while written < bytes.len() {
+        check_progress(deadline, cancellation)?;
+        match stream.write(&bytes[written..]) {
+            Ok(0) => return Err(LlamaCppAdapterError::Disconnected),
+            Ok(count) => written += count,
+            Err(error) if is_retryable(&error) => {}
+            Err(_) => return Err(LlamaCppAdapterError::Disconnected),
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum BodyFraming {
+    ContentLength(usize),
+    Chunked,
+    UntilClose,
+}
+
+fn read_headers(
+    reader: &mut BufReader<TcpStream>,
+    expected_content_type: &str,
+    deadline: Instant,
+    cancellation: &InferenceCancellation,
+) -> Result<BodyFraming, LlamaCppAdapterError> {
+    let status = read_line_checked(reader, deadline, cancellation, MAX_HTTP_HEADER_BYTES)?;
+    let status = std::str::from_utf8(&status).map_err(|_| LlamaCppAdapterError::MalformedHttp)?;
+    let mut status_parts = status.trim_end_matches("\r\n").splitn(3, ' ');
+    let version = status_parts.next();
+    let code = status_parts.next();
+    let reason = status_parts.next();
+    if !matches!(version, Some("HTTP/1.1" | "HTTP/1.0")) || reason.is_none_or(str::is_empty) {
+        return Err(LlamaCppAdapterError::MalformedHttp);
+    }
+    if code != Some("200") {
+        return Err(LlamaCppAdapterError::HttpStatus);
+    }
+
+    let mut total = status.len();
+    let mut count = 0;
+    let mut content_length = None;
+    let mut chunked = false;
+    let mut content_type_seen = false;
+    loop {
+        let line = read_line_checked(reader, deadline, cancellation, MAX_HTTP_HEADER_BYTES)?;
+        total = total
+            .checked_add(line.len())
+            .ok_or(LlamaCppAdapterError::HeaderTooLarge)?;
+        if total > MAX_HTTP_HEADER_BYTES {
+            return Err(LlamaCppAdapterError::HeaderTooLarge);
+        }
+        if line == b"\r\n" {
+            break;
+        }
+        count += 1;
+        if count > MAX_HTTP_HEADERS || line.starts_with(b" ") || line.starts_with(b"\t") {
+            return Err(LlamaCppAdapterError::MalformedHttp);
+        }
+        let text = std::str::from_utf8(&line).map_err(|_| LlamaCppAdapterError::MalformedHttp)?;
+        let (name, value) = text
+            .trim_end_matches("\r\n")
+            .split_once(':')
+            .ok_or(LlamaCppAdapterError::MalformedHttp)?;
+        let name = name.to_ascii_lowercase();
+        let value = value.trim();
+        if name.is_empty()
+            || !name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            || value.bytes().any(|byte| byte.is_ascii_control())
+        {
+            return Err(LlamaCppAdapterError::MalformedHttp);
+        }
+        match name.as_str() {
+            "content-length" => {
+                if content_length.is_some() {
+                    return Err(LlamaCppAdapterError::MalformedHttp);
+                }
+                if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+                    return Err(LlamaCppAdapterError::MalformedHttp);
+                }
+                let length = value
+                    .parse::<usize>()
+                    .map_err(|_| LlamaCppAdapterError::MalformedHttp)?;
+                if length > MAX_HTTP_BODY_BYTES {
+                    return Err(LlamaCppAdapterError::BodyTooLarge);
+                }
+                content_length = Some(length);
+            }
+            "transfer-encoding" => {
+                if !value.eq_ignore_ascii_case("chunked") || chunked {
+                    return Err(LlamaCppAdapterError::UnsupportedHttpEncoding);
+                }
+                chunked = true;
+            }
+            "content-encoding" if !value.eq_ignore_ascii_case("identity") => {
+                return Err(LlamaCppAdapterError::UnsupportedHttpEncoding);
+            }
+            "content-type" => {
+                if content_type_seen || !value.eq_ignore_ascii_case(expected_content_type) {
+                    return Err(LlamaCppAdapterError::UnsupportedHttpEncoding);
+                }
+                content_type_seen = true;
+            }
+            "location" => return Err(LlamaCppAdapterError::MalformedHttp),
+            _ => {}
+        }
+    }
+    if !content_type_seen {
+        return Err(LlamaCppAdapterError::MalformedHttp);
+    }
+    match (chunked, content_length) {
+        (true, Some(_)) => Err(LlamaCppAdapterError::MalformedHttp),
+        (true, None) => Ok(BodyFraming::Chunked),
+        (false, Some(length)) => Ok(BodyFraming::ContentLength(length)),
+        (false, None) => Ok(BodyFraming::UntilClose),
+    }
+}
+
+fn read_body(
+    reader: &mut BufReader<TcpStream>,
+    framing: BodyFraming,
+    deadline: Instant,
+    cancellation: &InferenceCancellation,
+    mut consume: impl FnMut(&[u8]) -> Result<(), LlamaCppAdapterError>,
+) -> Result<(), LlamaCppAdapterError> {
+    let mut total = 0usize;
+    match framing {
+        BodyFraming::ContentLength(length) => {
+            let mut remaining = length;
+            while remaining > 0 {
+                let chunk = read_some_checked(reader, remaining.min(8192), deadline, cancellation)?;
+                remaining -= chunk.len();
+                total += chunk.len();
+                consume(&chunk)?;
+            }
+        }
+        BodyFraming::UntilClose => {
+            while let Some(chunk) = read_some_or_eof(reader, 8192, deadline, cancellation)? {
+                total = bounded_total(total, chunk.len())?;
+                consume(&chunk)?;
+            }
+        }
+        BodyFraming::Chunked => loop {
+            let size_line = read_line_checked(reader, deadline, cancellation, 128)?;
+            let size_text = std::str::from_utf8(&size_line)
+                .map_err(|_| LlamaCppAdapterError::MalformedHttp)?
+                .trim_end_matches("\r\n");
+            if size_text.contains(';') {
+                return Err(LlamaCppAdapterError::UnsupportedHttpEncoding);
+            }
+            let size = usize::from_str_radix(size_text, 16)
+                .map_err(|_| LlamaCppAdapterError::MalformedHttp)?;
+            if size == 0 {
+                let end = read_line_checked(reader, deadline, cancellation, 2)?;
+                if end != b"\r\n" {
+                    return Err(LlamaCppAdapterError::UnsupportedHttpEncoding);
+                }
+                break;
+            }
+            if size > MAX_HTTP_CHUNK_BYTES {
+                return Err(LlamaCppAdapterError::BodyTooLarge);
+            }
+            total = bounded_total(total, size)?;
+            let chunk = read_exact_checked(reader, size, deadline, cancellation)?;
+            consume(&chunk)?;
+            let end = read_exact_checked(reader, 2, deadline, cancellation)?;
+            if end != b"\r\n" {
+                return Err(LlamaCppAdapterError::MalformedHttp);
+            }
+        },
+    }
+    if total > MAX_HTTP_BODY_BYTES {
+        return Err(LlamaCppAdapterError::BodyTooLarge);
+    }
+    Ok(())
+}
+
+fn bounded_total(total: usize, added: usize) -> Result<usize, LlamaCppAdapterError> {
+    let total = total
+        .checked_add(added)
+        .ok_or(LlamaCppAdapterError::BodyTooLarge)?;
+    if total > MAX_HTTP_BODY_BYTES {
+        return Err(LlamaCppAdapterError::BodyTooLarge);
+    }
+    Ok(total)
+}
+
+fn read_line_checked(
+    reader: &mut BufReader<TcpStream>,
+    deadline: Instant,
+    cancellation: &InferenceCancellation,
+    bound: usize,
+) -> Result<Vec<u8>, LlamaCppAdapterError> {
+    let mut line = Vec::new();
+    loop {
+        check_progress(deadline, cancellation)?;
+        match reader.fill_buf() {
+            Ok([]) => return Err(LlamaCppAdapterError::Disconnected),
+            Ok(buffer) => {
+                let take = buffer
+                    .iter()
+                    .position(|byte| *byte == b'\n')
+                    .map_or(buffer.len(), |position| position + 1);
+                if line.len().saturating_add(take) > bound {
+                    return Err(LlamaCppAdapterError::HeaderTooLarge);
+                }
+                let complete = buffer[take - 1] == b'\n';
+                line.extend_from_slice(&buffer[..take]);
+                reader.consume(take);
+                if complete {
+                    return line
+                        .ends_with(b"\r\n")
+                        .then_some(line)
+                        .ok_or(LlamaCppAdapterError::MalformedHttp);
+                }
+            }
+            Err(error) if is_retryable(&error) => {}
+            Err(_) => return Err(LlamaCppAdapterError::Disconnected),
+        }
+    }
+}
+
+fn read_exact_checked(
+    reader: &mut BufReader<TcpStream>,
+    length: usize,
+    deadline: Instant,
+    cancellation: &InferenceCancellation,
+) -> Result<Vec<u8>, LlamaCppAdapterError> {
+    let mut bytes = vec![0; length];
+    let mut read = 0;
+    while read < length {
+        check_progress(deadline, cancellation)?;
+        match reader.read(&mut bytes[read..]) {
+            Ok(0) => return Err(LlamaCppAdapterError::Disconnected),
+            Ok(count) => read += count,
+            Err(error) if is_retryable(&error) => {}
+            Err(_) => return Err(LlamaCppAdapterError::Disconnected),
+        }
+    }
+    Ok(bytes)
+}
+
+fn read_some_checked(
+    reader: &mut BufReader<TcpStream>,
+    maximum: usize,
+    deadline: Instant,
+    cancellation: &InferenceCancellation,
+) -> Result<Vec<u8>, LlamaCppAdapterError> {
+    read_some_or_eof(reader, maximum, deadline, cancellation)?
+        .ok_or(LlamaCppAdapterError::Disconnected)
+}
+
+fn read_some_or_eof(
+    reader: &mut BufReader<TcpStream>,
+    maximum: usize,
+    deadline: Instant,
+    cancellation: &InferenceCancellation,
+) -> Result<Option<Vec<u8>>, LlamaCppAdapterError> {
+    let mut bytes = vec![0; maximum];
+    loop {
+        check_progress(deadline, cancellation)?;
+        match reader.read(&mut bytes) {
+            Ok(0) => return Ok(None),
+            Ok(count) => {
+                bytes.truncate(count);
+                return Ok(Some(bytes));
+            }
+            Err(error) if is_retryable(&error) => {}
+            Err(_) => return Err(LlamaCppAdapterError::Disconnected),
+        }
+    }
+}
+
+fn check_progress(
+    deadline: Instant,
+    cancellation: &InferenceCancellation,
+) -> Result<(), LlamaCppAdapterError> {
+    if cancellation.is_cancelled() {
+        return Err(LlamaCppAdapterError::Cancelled);
+    }
+    if Instant::now() >= deadline {
+        return Err(LlamaCppAdapterError::TimedOut);
+    }
+    Ok(())
+}
+
+fn remaining(deadline: Instant) -> Result<Duration, LlamaCppAdapterError> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .filter(|duration| !duration.is_zero())
+        .ok_or(LlamaCppAdapterError::TimedOut)
+}
+
+fn is_retryable(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::Interrupted
+    )
+}
+
+impl From<io::Error> for LlamaCppAdapterError {
+    fn from(_: io::Error) -> Self {
+        Self::Unavailable
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -885,7 +1205,7 @@ mod tests {
             if let Some(position) = request.windows(4).position(|part| part == b"\r\n\r\n") {
                 break position + 4;
             }
-            assert!(request.len() <= super::super::ollama::MAX_HTTP_HEADER_BYTES);
+            assert!(request.len() <= MAX_HTTP_HEADER_BYTES);
         };
         let headers = std::str::from_utf8(&request[..header_end]).unwrap();
         let content_length = headers

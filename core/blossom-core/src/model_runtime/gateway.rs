@@ -163,14 +163,12 @@ impl GatewayFrameDecoder {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GatewayProfile {
-    OllamaCpuV1,
     LlamaCppCpuV1,
 }
 
 impl GatewayProfile {
     pub(super) fn provider(self) -> ModelProviderKind {
         match self {
-            Self::OllamaCpuV1 => ModelProviderKind::Ollama,
             Self::LlamaCppCpuV1 => ModelProviderKind::LlamaCpp,
         }
     }
@@ -853,7 +851,7 @@ mod tests {
     #[test]
     fn framing_and_hello_expansion_poison_the_decoder_or_fail_closed() {
         let encoded =
-            encode_gateway_hello(GatewayProfile::OllamaCpuV1, &"a".repeat(64), "instance-1")
+            encode_gateway_hello(GatewayProfile::LlamaCppCpuV1, &"a".repeat(64), "instance-1")
                 .unwrap();
 
         let mut unknown_kind = encoded.clone();
@@ -892,26 +890,26 @@ mod tests {
         let expanded = GatewayFrame {
             kind: GatewayMessageKind::Hello,
             payload: format!(
-                r#"{{"protocol_version":1,"model_protocol_version":1,"profile":"ollama_cpu_v1","boot_id_sha256":"{}","instance_nonce":"instance-1","authority":true}}"#,
+                r#"{{"protocol_version":1,"model_protocol_version":1,"profile":"llama_cpp_cpu_v1","boot_id_sha256":"{}","instance_nonce":"instance-1","authority":true}}"#,
                 "a".repeat(64)
             )
             .into_bytes(),
         };
         assert_eq!(
-            decode_gateway_hello(&expanded, GatewayProfile::OllamaCpuV1),
+            decode_gateway_hello(&expanded, GatewayProfile::LlamaCppCpuV1),
             Err(GatewayProtocolError::MalformedPayload)
         );
 
         let uppercase_digest = GatewayFrame {
             kind: GatewayMessageKind::Hello,
             payload: format!(
-                r#"{{"protocol_version":1,"model_protocol_version":1,"profile":"ollama_cpu_v1","boot_id_sha256":"{}","instance_nonce":"instance-1"}}"#,
+                r#"{{"protocol_version":1,"model_protocol_version":1,"profile":"llama_cpp_cpu_v1","boot_id_sha256":"{}","instance_nonce":"instance-1"}}"#,
                 "A".repeat(64)
             )
             .into_bytes(),
         };
         assert_eq!(
-            decode_gateway_hello(&uppercase_digest, GatewayProfile::OllamaCpuV1),
+            decode_gateway_hello(&uppercase_digest, GatewayProfile::LlamaCppCpuV1),
             Err(GatewayProtocolError::IdentityMismatch)
         );
     }
@@ -945,10 +943,6 @@ mod tests {
                 GatewayProfile::LlamaCppCpuV1,
             ),
             Err(GatewayProtocolError::MalformedPayload)
-        );
-        assert_eq!(
-            decode_gateway_synthetic_request(&frame, GatewayProfile::OllamaCpuV1),
-            Err(GatewayProtocolError::IdentityMismatch)
         );
     }
 

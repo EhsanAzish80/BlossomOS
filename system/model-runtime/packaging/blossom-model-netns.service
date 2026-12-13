@@ -1,7 +1,7 @@
 [Unit]
 Description=Blossom OS private model network namespace
 Documentation=https://github.com/EhsanAzish80/BlossomOS
-Before=blossom-model-gateway.service blossom-model-ollama.service blossom-model-llama-cpp.service
+Before=blossom-model-gateway.service blossom-model-llama-cpp.service
 
 [Service]
 Type=oneshot

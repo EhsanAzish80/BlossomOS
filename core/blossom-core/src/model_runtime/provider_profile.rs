@@ -6,7 +6,7 @@
 
 use super::{
     GATEWAY_PROTOCOL_VERSION, GatewayProfile, LLAMA_CPP_ENDPOINT, MODEL_PROTOCOL_VERSION,
-    ModelProfile, ModelProviderKind, OLLAMA_ENDPOINT,
+    ModelProfile, ModelProviderKind,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -172,8 +172,7 @@ impl ProviderProfileManifest {
 ///
 /// This constructs authority only from repository-owned bytes embedded at
 /// compile time. It does not read a caller-selected registry or start a
-/// provider. Ollama remains unavailable until its deterministic store package
-/// is independently pinned and reviewed.
+/// provider. Only llama.cpp is supported.
 pub fn production_provider_profile(
     profile: GatewayProfile,
 ) -> Result<Option<ProviderProfileSpec>, ProviderProfileError> {
@@ -183,8 +182,6 @@ pub fn production_provider_profile(
     const LLAMA_CPP_AARCH64: &[u8] = include_bytes!(
         "../../../../system/model-runtime/registry/llama-cpp-cpu-aarch64.profile.json"
     );
-    const OLLAMA_X86_64: &[u8] =
-        include_bytes!("../../../../system/model-runtime/registry/ollama-cpu-x86_64.profile.json");
     match profile {
         GatewayProfile::LlamaCppCpuV1 => {
             let embedded = if cfg!(target_arch = "x86_64") {
@@ -197,11 +194,6 @@ pub fn production_provider_profile(
             let bytes = embedded.strip_suffix(b"\n").unwrap_or(embedded);
             ProviderProfileSpec::from_embedded(bytes).map(Some)
         }
-        GatewayProfile::OllamaCpuV1 if cfg!(target_arch = "x86_64") => {
-            let bytes = OLLAMA_X86_64.strip_suffix(b"\n").unwrap_or(OLLAMA_X86_64);
-            ProviderProfileSpec::from_embedded(bytes).map(Some)
-        }
-        GatewayProfile::OllamaCpuV1 => Ok(None),
     }
 }
 
@@ -230,51 +222,18 @@ impl SyntheticProviderPackage {
     }
 }
 
-/// Render one of the two closed provider templates with fixed synthetic
+/// Render the closed llama.cpp provider template with fixed synthetic
 /// artifacts and resource values. No caller-controlled path, argument,
 /// environment, identity, digest, or resource enters the result.
 #[cfg(any(test, debug_assertions))]
 pub fn fixed_synthetic_provider_package(
     profile: GatewayProfile,
 ) -> Result<SyntheticProviderPackage, ProviderProfileError> {
-    const OLLAMA_TEMPLATE: &str =
-        include_str!("../../../../system/model-runtime/packaging/blossom-model-ollama.service.in");
     const LLAMA_CPP_TEMPLATE: &str = include_str!(
         "../../../../system/model-runtime/packaging/blossom-model-llama-cpp.service.in"
     );
 
     let fixture = match profile {
-        GatewayProfile::OllamaCpuV1 => SyntheticPackageFields {
-            template: OLLAMA_TEMPLATE,
-            binary: "/usr/lib/blossom-os/providers/ollama/ollama",
-            runtime_mount: "/usr/lib/blossom-os/providers/ollama",
-            model: "/usr/lib/blossom-os/models/ollama",
-            model_mount: "/usr/lib/blossom-os/models/ollama",
-            model_files: vec![
-                "/usr/lib/blossom-os/models/ollama/blobs/sha256-fixture",
-                "/usr/lib/blossom-os/models/ollama/manifests/fixture-model",
-            ],
-            model_directory: Some("/usr/lib/blossom-os/models/ollama"),
-            writable: "/var/lib/blossom/model-provider/ollama",
-            arguments: vec![
-                "/usr/lib/blossom-os/providers/ollama/ollama".into(),
-                "serve".into(),
-            ],
-            environment_names: vec![
-                "HOME".into(),
-                "OLLAMA_HOST".into(),
-                "OLLAMA_LLM_LIBRARY".into(),
-                "OLLAMA_MAX_LOADED_MODELS".into(),
-                "OLLAMA_MAX_QUEUE".into(),
-                "OLLAMA_MODELS".into(),
-                "OLLAMA_NOPRUNE".into(),
-                "OLLAMA_NO_CLOUD".into(),
-                "OLLAMA_NUM_PARALLEL".into(),
-            ],
-            endpoint: OLLAMA_ENDPOINT,
-            inference_path: "/api/chat",
-            provider_unit: "blossom-model-ollama.service",
-        },
         GatewayProfile::LlamaCppCpuV1 => SyntheticPackageFields {
             template: LLAMA_CPP_TEMPLATE,
             binary: "/usr/lib/blossom-os/providers/llama-cpp/llama-server",
@@ -689,18 +648,12 @@ fn validate_manifest(manifest: &ProviderProfileManifest) -> Result<(), ProviderP
                 == Some(expected_constraints.0.as_str())
                 && manifest.constraint_grammar_sha256.as_deref()
                     == Some(expected_constraints.1.as_str()) => {}
-        GatewayProfile::OllamaCpuV1
-            if manifest.constraint_schema_sha256.is_none()
-                && manifest.constraint_grammar_sha256.is_none() => {}
         _ => return Err(ProviderProfileError::InvalidManifest),
     }
     ModelProfile::parse(manifest.logical_model.clone())
         .map_err(|_| ProviderProfileError::InvalidManifest)?;
 
     let (endpoint, inference_path, provider_unit) = match manifest.profile {
-        GatewayProfile::OllamaCpuV1 => {
-            (OLLAMA_ENDPOINT, "/api/chat", "blossom-model-ollama.service")
-        }
         GatewayProfile::LlamaCppCpuV1 => (
             LLAMA_CPP_ENDPOINT,
             "/v1/chat/completions",
@@ -756,7 +709,6 @@ fn validate_arguments(manifest: &ProviderProfileManifest) -> Result<(), Provider
         }
     }
     let provider_arguments_valid = match manifest.profile {
-        GatewayProfile::OllamaCpuV1 => arguments.len() == 2 && arguments[1] == "serve",
         GatewayProfile::LlamaCppCpuV1 => {
             arguments.len() == 15
                 && arguments[1] == "--model"
@@ -789,19 +741,7 @@ fn validate_environment(names: &[String]) -> Result<(), ProviderProfileError> {
     for name in names {
         if !matches!(
             name.as_str(),
-            "HOME"
-                | "LANG"
-                | "LC_ALL"
-                | "OLLAMA_HOST"
-                | "OLLAMA_LLM_LIBRARY"
-                | "OLLAMA_MAX_LOADED_MODELS"
-                | "OLLAMA_MAX_QUEUE"
-                | "OLLAMA_MODELS"
-                | "OLLAMA_NO_CLOUD"
-                | "OLLAMA_NOPRUNE"
-                | "OLLAMA_NUM_PARALLEL"
-                | "OMP_NUM_THREADS"
-                | "TZ"
+            "HOME" | "LANG" | "LC_ALL" | "OMP_NUM_THREADS" | "TZ"
         ) || name.is_empty()
             || name.len() > 128
             || !name
@@ -869,13 +809,6 @@ fn validate_model_set(manifest: &ProviderProfileManifest) -> Result<(), Provider
             return Err(ProviderProfileError::InvalidManifest);
         }
         match manifest.profile {
-            GatewayProfile::OllamaCpuV1 => {
-                if artifact.path == manifest.model_mount
-                    || !artifact.path.starts_with(&manifest.model_mount)
-                {
-                    return Err(ProviderProfileError::InvalidManifest);
-                }
-            }
             GatewayProfile::LlamaCppCpuV1 => {
                 if manifest.model_files.len() != 1 || artifact.path != manifest.model_mount {
                     return Err(ProviderProfileError::InvalidManifest);
@@ -1320,8 +1253,6 @@ mod tests {
         manifest.environment_names = vec![
             "HOME".into(),
             "LANG".into(),
-            "OLLAMA_HOST".into(),
-            "OLLAMA_MODELS".into(),
             "OMP_NUM_THREADS".into(),
             "TZ".into(),
         ];
@@ -1329,15 +1260,10 @@ mod tests {
     }
 
     #[test]
-    fn model_artifact_set_rejects_reordering_duplicates_escape_and_digest_drift() {
-        let package = fixed_synthetic_provider_package(GatewayProfile::OllamaCpuV1).unwrap();
+    fn model_artifact_set_rejects_duplicates_escape_and_digest_drift() {
+        let package = fixed_synthetic_provider_package(GatewayProfile::LlamaCppCpuV1).unwrap();
         let baseline = package.spec.expected.clone();
         let mut cases = Vec::new();
-
-        let mut reordered = baseline.clone();
-        reordered.model_files.reverse();
-        reordered.model_set_sha256 = artifact_set_digest(&reordered.model_files).unwrap();
-        cases.push(reordered);
 
         let mut duplicate = baseline.clone();
         duplicate.model_files.push(duplicate.model_files[0].clone());
@@ -1407,7 +1333,8 @@ mod tests {
 
     #[test]
     fn closed_synthetic_packages_bind_manifest_to_rendered_unit() {
-        for profile in [GatewayProfile::OllamaCpuV1, GatewayProfile::LlamaCppCpuV1] {
+        {
+            let profile = GatewayProfile::LlamaCppCpuV1;
             let first = fixed_synthetic_provider_package(profile)
                 .unwrap_or_else(|error| panic!("{profile:?}: {error:?}"));
             let second = fixed_synthetic_provider_package(profile).unwrap();
@@ -1523,18 +1450,6 @@ mod tests {
             production_provider_profile(GatewayProfile::LlamaCppCpuV1)
                 .unwrap()
                 .is_some()
-        );
-        #[cfg(target_arch = "x86_64")]
-        assert!(
-            production_provider_profile(GatewayProfile::OllamaCpuV1)
-                .unwrap()
-                .is_some()
-        );
-        #[cfg(not(target_arch = "x86_64"))]
-        assert!(
-            production_provider_profile(GatewayProfile::OllamaCpuV1)
-                .unwrap()
-                .is_none()
         );
     }
 
@@ -1716,68 +1631,5 @@ mod tests {
             load_runtime_readiness(profile, &passwd_path, &group_path, &unit_path, uid),
             Err(super::super::runtime_readiness::RuntimeReadinessError::UnexpectedRuntimeEntry)
         ));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn ollama_inventory_rejects_unknown_and_symlinked_store_entries() {
-        use super::super::runtime_readiness::{RuntimeReadinessError, validate_model_inventory};
-        use std::os::unix::fs::MetadataExt;
-
-        let directory = TestDirectory::new();
-        let root = directory.path().join("models");
-        let blobs = root.join("blobs");
-        let manifests = root.join("manifests");
-        fs::create_dir_all(&blobs).unwrap();
-        fs::create_dir_all(&manifests).unwrap();
-        let blob = blobs.join("sha256-fixture");
-        let model_manifest = manifests.join("fixture-model");
-        fs::write(&blob, b"blob").unwrap();
-        fs::write(&model_manifest, b"manifest").unwrap();
-        for path in [&root, &blobs, &manifests] {
-            fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
-        }
-        for path in [&blob, &model_manifest] {
-            fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
-        }
-        let uid = fs::metadata(&root).unwrap().uid();
-
-        let package = fixed_synthetic_provider_package(GatewayProfile::OllamaCpuV1).unwrap();
-        let mut manifest = package.spec.expected.clone();
-        manifest.model_mount = root.clone();
-        manifest.model_files = vec![
-            ProviderArtifact {
-                path: blob.clone(),
-                sha256: hex_digest(b"blob"),
-                bytes: 4,
-            },
-            ProviderArtifact {
-                path: model_manifest.clone(),
-                sha256: hex_digest(b"manifest"),
-                bytes: 8,
-            },
-        ];
-        manifest.model_set_sha256 = artifact_set_digest(&manifest.model_files).unwrap();
-        manifest.filesystem.read_only_paths = vec![manifest.runtime_mount.clone(), root];
-        let spec = ProviderProfileSpec::compile(manifest).unwrap();
-        let (profile_path, _, _) = write_fixture(&directory, spec.canonical_bytes());
-        let profile = load_provider_profile(&profile_path, &spec, uid).unwrap();
-        assert_eq!(validate_model_inventory(&profile, uid), Ok(()));
-
-        let unknown = blobs.join("unknown");
-        fs::write(&unknown, b"unknown").unwrap();
-        fs::set_permissions(&unknown, fs::Permissions::from_mode(0o600)).unwrap();
-        assert_eq!(
-            validate_model_inventory(&profile, uid),
-            Err(RuntimeReadinessError::UnexpectedModelEntry)
-        );
-        fs::remove_file(&unknown).unwrap();
-
-        let link = blobs.join("linked");
-        symlink(&blob, &link).unwrap();
-        assert_eq!(
-            validate_model_inventory(&profile, uid),
-            Err(RuntimeReadinessError::UnexpectedModelEntry)
-        );
     }
 }

@@ -154,7 +154,6 @@ def main() -> None:
         "blossom-model-runtime.sysusers",
         NAMESPACE_UNIT,
         GATEWAY_TEMPLATE,
-        "blossom-model-ollama.service.in",
         "blossom-model-llama-cpp.service.in",
     }
     require({path.name for path in PACKAGE.iterdir()} == expected, "unexpected package surface")
@@ -162,7 +161,6 @@ def main() -> None:
     require(chat == "[Unit]\nWants=blossom-model-llama-cpp.service blossom-model-gateway.service\nAfter=blossom-model-llama-cpp.service blossom-model-gateway.service\n", "chat startup must name only the fixed isolated services")
     check_identities()
     check_namespace_and_gateway()
-    check_provider("blossom-model-ollama.service.in", "ollama")
     check_provider("blossom-model-llama-cpp.service.in", "llama-cpp")
 
 

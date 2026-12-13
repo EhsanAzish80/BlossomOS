@@ -1327,7 +1327,7 @@ fn infer_installed_chat(messages: &[ConversationMessage]) -> Result<String, Chat
 
 #[cfg(feature = "production-dbus-service")]
 fn installed_gateway_client() -> Result<PrivateGatewayClient, AgentTurnError> {
-    let profiles = [GatewayProfile::LlamaCppCpuV1, GatewayProfile::OllamaCpuV1]
+    let profiles = [GatewayProfile::LlamaCppCpuV1]
         .into_iter()
         .filter(|profile| production_provider_profile(*profile).is_ok_and(|item| item.is_some()))
         .collect::<Vec<_>>();

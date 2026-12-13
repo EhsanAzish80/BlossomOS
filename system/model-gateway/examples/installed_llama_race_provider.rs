@@ -6,7 +6,6 @@ use std::time::Duration;
 
 const MAX_REQUEST_BYTES: usize = 128 * 1024;
 const MODEL: &str = "qwen3-1.7b:q4_k_m";
-const OLLAMA_MODEL: &str = "qwen2.5:0.5b-instruct-q4_K_M";
 
 fn read_request(stream: &mut TcpStream) -> Result<(), String> {
     stream
@@ -59,7 +58,6 @@ fn read_request(stream: &mut TcpStream) -> Result<(), String> {
 fn serve(mode: &str, provider: &str) -> Result<(), String> {
     let port = match provider {
         "llama-cpp" => 8080,
-        "ollama" => 11434,
         _ => return Err("unknown provider profile".into()),
     };
     let listener =
@@ -71,17 +69,7 @@ fn serve(mode: &str, provider: &str) -> Result<(), String> {
             std::thread::sleep(Duration::from_secs(5));
         }
         "completion" | "terminal-write" => {
-            let (content_type, delta, terminal) = if provider == "ollama" {
-                (
-                    "application/x-ndjson",
-                    format!(
-                        "{{\"model\":\"{OLLAMA_MODEL}\",\"created_at\":\"2026-09-04T00:00:00Z\",\"message\":{{\"role\":\"assistant\",\"content\":\"x\"}},\"done\":false}}\n"
-                    ),
-                    format!(
-                        "{{\"model\":\"{OLLAMA_MODEL}\",\"created_at\":\"2026-09-04T00:00:01Z\",\"message\":{{\"role\":\"assistant\",\"content\":\"\"}},\"done\":true,\"done_reason\":\"stop\"}}\n"
-                    ),
-                )
-            } else {
+            let (content_type, delta, terminal) = {
                 (
                     "text/event-stream",
                     format!(
