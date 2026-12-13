@@ -3,7 +3,7 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
 out="$repo/channel/packages"
-source_revision=$(git rev-parse HEAD)
+source_revision=$(git -c safe.directory="$repo" rev-parse HEAD)
 python3 scripts/repo/check_artifacts.py "$out"
 export GNUPGHOME
 GNUPGHOME=$(mktemp -d "${RUNNER_TEMP:-/tmp}/blossom-sign.XXXXXX")
