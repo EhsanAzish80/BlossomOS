@@ -24,6 +24,8 @@ for _ in range(120):
  except subprocess.CalledProcessError:pass
  time.sleep(.5)
 else:raise AssertionError('Move the pointer once before the no-input interval')
+for schema,key,expected in [('org.gnome.desktop.screensaver','lock-enabled','true'),('org.gnome.desktop.screensaver','lock-delay','uint32 0'),('org.gnome.desktop.lockdown','disable-lock-screen','false')]:
+ assert user('gsettings','get',schema,key)==expected,(schema,key)
 old=user('dconf','read','/org/gnome/desktop/session/idle-delay')
 pending=Path('/run/user/1000/cleanup-pending.json');pending.unlink(missing_ok=True)
 target=Path('/home/blossom/Workspace/cleanup-lock-proof.txt');assert not target.exists()
