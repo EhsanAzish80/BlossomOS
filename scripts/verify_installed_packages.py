@@ -14,13 +14,13 @@ import sys
 CRITICAL = {
     "blossom-core": ("usr/lib/blossom-os/blossom-shell-service",
                      "usr/lib/systemd/system/blossom-shell-broker@.service"),
-    "blossom-shell": ("usr/lib/blossom-os/blossom-shell-ui", "usr/lib/blossom-os/blossom-settings",
-                      "usr/lib/blossom-os/blossom-desktop-launcher",
+    "blossom-shell": ("usr/lib/blossom-os/blossom-desktop-launcher",
+                      "usr/lib/blossom-os/blossom-installer",
+                      "usr/share/blossom-os/installer/Main.qml",
                       "usr/lib/qt6/qml/Blossom/Shell/libblossom-shell-client-plugin.so",
                       "usr/lib/qt6/qml/Blossom/Shell/libblossom-shell-client-pluginplugin.so",
-                      "usr/share/blossom-os/shell/shell.qml", "usr/share/blossom-os/shell/CommandBar.qml",
-                      "usr/share/blossom-os/shell/ApprovalPanel.qml", "usr/share/blossom-os/shell/ApplicationsPanel.qml",
-                      "usr/share/blossom-os/shell/Settings.qml"),
+                      "usr/lib/systemd/user/blossom-desktop-launcher.service",
+                      "usr/share/dbus-1/services/org.blossomos.Desktop1.service"),
     "blossom-model-runtime": ("usr/share/blossom-os/model-runtime-package.json",),
     "blossom-qualification": ("usr/lib/blossom-os/qualify-agent-pipeline",),
 }
