@@ -243,7 +243,6 @@ where
             client_uid_sha256: context.client_uid_sha256.into(),
             request_id_sha256: request_id_sha256.clone(),
             provider: match request.provider() {
-                blossom_core::ModelProviderKind::Ollama => "ollama",
                 blossom_core::ModelProviderKind::LlamaCpp => "llama_cpp",
             }
             .into(),
@@ -573,12 +572,12 @@ pub fn run_production() -> Result<(), GatewayProcessError> {
         };
         use blossom_core::{
             GatewayPeerCredentials, GatewayProfile, LlamaCppAdapter, ModelProfile,
-            ModelProviderKind, OllamaAdapter, load_installed_runtime_readiness_from_set,
+            ModelProviderKind, load_installed_runtime_readiness_from_set,
             production_provider_profile,
         };
         use std::path::Path;
 
-        let specifications = [GatewayProfile::LlamaCppCpuV1, GatewayProfile::OllamaCpuV1]
+        let specifications = [GatewayProfile::LlamaCppCpuV1]
             .into_iter()
             .map(production_provider_profile)
             .collect::<Result<Vec<_>, _>>()
@@ -662,7 +661,6 @@ pub fn run_production() -> Result<(), GatewayProcessError> {
                 })
                 .map_err(|_| GatewayProcessError::PrivateConnectionUnavailable)?;
             let llama_cpp = LlamaCppAdapter::default();
-            let ollama = OllamaAdapter::default();
             let _ = serve_authorized_private_connection(
                 stream,
                 PrivateConnectionContext {
@@ -677,9 +675,6 @@ pub fn run_production() -> Result<(), GatewayProcessError> {
                 &mut audit,
                 |request, cancellation, emit| match request.provider() {
                     ModelProviderKind::LlamaCpp => llama_cpp
-                        .stream(request, cancellation, emit)
-                        .map_err(|_| GatewayProcessError::PrivateConnectionUnavailable),
-                    ModelProviderKind::Ollama => ollama
                         .stream(request, cancellation, emit)
                         .map_err(|_| GatewayProcessError::PrivateConnectionUnavailable),
                 },
@@ -712,7 +707,6 @@ pub fn run_synthetic_fixture_from_environment() -> Result<(), GatewayProcessErro
     let uid = parse_id(CLIENT_UID)?;
     let gid = parse_id(CLIENT_GID)?;
     let profile = match std::env::var(PROFILE).ok().as_deref() {
-        Some("ollama_cpu_v1") => GatewayProfile::OllamaCpuV1,
         Some("llama_cpp_cpu_v1") => GatewayProfile::LlamaCppCpuV1,
         _ => return Err(GatewayProcessError::InvalidFixtureConfiguration),
     };

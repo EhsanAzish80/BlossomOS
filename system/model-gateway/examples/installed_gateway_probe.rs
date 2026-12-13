@@ -327,7 +327,6 @@ fn refuse_terminal_write(profile: GatewayProfile) -> Result<(), String> {
 fn main() {
     let profile = match std::env::args().nth(2).as_deref() {
         None | Some("llama-cpp") => GatewayProfile::LlamaCppCpuV1,
-        Some("ollama") => GatewayProfile::OllamaCpuV1,
         Some(_) => {
             eprintln!("installed gateway probe failed: unknown provider profile");
             std::process::exit(1);

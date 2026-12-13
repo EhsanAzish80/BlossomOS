@@ -24,7 +24,6 @@ mod gateway_client;
 #[cfg(unix)]
 mod gateway_fixture;
 mod llama_cpp;
-mod ollama;
 mod provider_profile;
 mod runtime_readiness;
 
@@ -76,7 +75,6 @@ pub use gateway_fixture::{
     serve_synthetic_gateway_once,
 };
 pub use llama_cpp::{LLAMA_CPP_ENDPOINT, LlamaCppAdapter, LlamaCppAdapterError};
-pub use ollama::{OLLAMA_ENDPOINT, OllamaAdapter, OllamaAdapterError};
 pub use provider_profile::{
     MAX_PROVIDER_MANIFEST_BYTES, MODEL_FEATURES_PATH, ProviderArtifact, ProviderFilesystemPolicy,
     ProviderProfileError, ProviderProfileManifest, ProviderProfileResources, ProviderProfileSpec,
@@ -115,7 +113,6 @@ pub const MAX_DEADLINE_MS: u64 = 120_000;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelProviderKind {
-    Ollama,
     LlamaCpp,
 }
 
@@ -1139,7 +1136,7 @@ mod tests {
     fn request(intents: TurnIntentCatalogue) -> InferenceRequest {
         InferenceRequest::synthetic(
             InferenceRequestId::parse("model-1".into()).unwrap(),
-            ModelProviderKind::Ollama,
+            ModelProviderKind::LlamaCpp,
             ModelProfile::parse("fixture-model:1".into()).unwrap(),
             vec![
                 ConversationMessage::new(ConversationRole::User, "synthetic hello".into()).unwrap(),
@@ -1157,7 +1154,7 @@ mod tests {
         assert_eq!(request.validate(), Ok(()));
         assert_eq!(
             serde_json::to_string(&request).unwrap(),
-            r#"{"version":1,"request_id":"model-1","provider":"ollama","model":"fixture-model:1","input_classification":"synthetic","messages":[{"role":"user","content":"synthetic hello"}],"intents":{"eligible":[]},"output_mode":"blossom_turn","deadline_ms":5000}"#
+            r#"{"version":1,"request_id":"model-1","provider":"llama_cpp","model":"fixture-model:1","input_classification":"synthetic","messages":[{"role":"user","content":"synthetic hello"}],"intents":{"eligible":[]},"output_mode":"blossom_turn","deadline_ms":5000}"#
         );
         assert!(
             ConversationMessage::new(ConversationRole::User, "x".repeat(MAX_MESSAGE_BYTES + 1))

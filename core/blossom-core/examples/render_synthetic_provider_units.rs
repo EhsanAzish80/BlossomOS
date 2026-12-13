@@ -16,13 +16,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if arguments.next().is_some() || !directory.is_absolute() || !directory.is_dir() {
         return Err("output directory is invalid".into());
     }
-    for (profile, name) in [
-        (GatewayProfile::OllamaCpuV1, "blossom-model-ollama.service"),
-        (
-            GatewayProfile::LlamaCppCpuV1,
-            "blossom-model-llama-cpp.service",
-        ),
-    ] {
+    {
+        let profile = GatewayProfile::LlamaCppCpuV1;
+        let name = "blossom-model-llama-cpp.service";
         let package = fixed_synthetic_provider_package(profile)
             .map_err(|_| "synthetic provider package is invalid")?;
         let mut output = OpenOptions::new()

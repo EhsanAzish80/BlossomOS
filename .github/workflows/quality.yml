@@ -63,16 +63,11 @@ jobs:
           python3 scripts/ci/check_model_runtime_packaging.py
           python3 scripts/package_llama_cpp_runtime.py --architecture x86_64 --verify-lock
           python3 scripts/package_llama_cpp_runtime.py --architecture aarch64 --verify-lock
-          python3 scripts/package_ollama_runtime.py --verify-lock
           sudo install -d -m 0755 \
-            /usr/lib/blossom-os/providers/ollama \
             /usr/lib/blossom-os/providers/llama-cpp \
-            /usr/lib/blossom-os/models/ollama \
             /usr/lib/blossom-os/models/llama-cpp
           sudo install -m 0755 /bin/true /usr/lib/blossom-os/blossom-model-gateway
-          sudo install -m 0755 /bin/true /usr/lib/blossom-os/providers/ollama/ollama
           sudo install -m 0755 /bin/true /usr/lib/blossom-os/providers/llama-cpp/llama-server
-          sudo install -m 0644 /dev/null /usr/lib/blossom-os/models/ollama/evidence-model
           sudo install -m 0644 /dev/null /usr/lib/blossom-os/models/llama-cpp/evidence.gguf
           fixture_units=/tmp/blossom-model-runtime-units
           install -d -m 0755 "$fixture_units"
@@ -88,7 +83,6 @@ jobs:
           systemd-analyze verify \
             "$fixture_units"/blossom-model-netns.service \
             "$fixture_units"/blossom-model-gateway.service \
-            "$fixture_units"/blossom-model-ollama.service \
             "$fixture_units"/blossom-model-llama-cpp.service
 
       - name: Validate inactive shell packaging boundary
