@@ -8,7 +8,9 @@ export PKGDEST="$repo/channel/packages"
 mkdir -p "$PKGDEST" "$repo/channel/inputs"
 # Publish the reviewed recipes only, without implicit split debug packages.
 cp /etc/makepkg.conf "$repo/channel/makepkg.conf"
-printf '\nOPTIONS=("${OPTIONS[@]/#debug/!debug}")\n' >> "$repo/channel/makepkg.conf"
+cat >> "$repo/channel/makepkg.conf" <<'CONF'
+OPTIONS=("${OPTIONS[@]/#debug/!debug}")
+CONF
 python3 scripts/repo/download_inputs.py "$repo/channel/inputs"
 # One networked Cargo preparation step, inside the same pinned container.
 cargo fetch --locked
