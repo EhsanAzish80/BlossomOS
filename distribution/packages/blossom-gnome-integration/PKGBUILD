@@ -10,6 +10,18 @@ depends=('blossom-core' 'blossom-shell' 'gnome-shell' 'python-gobject' 'qt6-base
 source=()
 sha256sums=()
 
+
+pkgver() {
+  local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
+  # Source-only image archives retain their seed version; the channel requires Git.
+  if [[ ! -e $repo_root/.git ]]; then
+    printf '%s\n' "$pkgver"
+    return
+  fi
+  printf '0.r%s.%s\n' "$(git -C "$repo_root" rev-list --count HEAD)" \
+    "$(git -C "$repo_root" rev-parse --short HEAD)"
+}
+
 build() {
   local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
   c++ -std=c++17 -fPIC "$repo_root/system/gnome/gnomemain.cpp" \
