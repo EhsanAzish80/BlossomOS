@@ -66,7 +66,12 @@
     "/usr/share/polkit-1/actions/org.blossomos.app-install.policy": "system/app-installer/root/org.blossomos.app-install.policy",
     "/usr/share/dbus-1/system.d/org.blossomos.AppInstall1.conf": "system/app-installer/root/org.blossomos.AppInstall1.conf",
     "/usr/lib/systemd/system/blossom-shell-broker@.service": "system/shell/packaging/blossom-shell-broker@.service",
-    "/usr/lib/systemd/system/blossom-shell-broker@1000.service.d/60-gnome-guard.conf": "system/gnome/gnome-broker.conf"
+    "/usr/lib/systemd/system/blossom-shell-broker@1000.service.d/60-gnome-guard.conf": "system/gnome/gnome-broker.conf",
+    "/usr/share/glib-2.0/schemas/95-blossom-gnome-desktop.gschema.override": "system/gnome/desktop-defaults/95-blossom-gnome-desktop.gschema.override",
+    "/etc/dconf/db/blossom.d/00-lock": "system/gnome/lock-policy/00-lock",
+    "/etc/dconf/db/blossom.d/locks/00-locks": "system/gnome/desktop-defaults/00-locks",
+    "/etc/systemd/logind.conf.d/60-blossom-lid.conf": "system/gnome/desktop-defaults/60-blossom-lid.conf",
+    "/etc/UPower/UPower.conf.d/60-blossom-critical-power.conf": "system/gnome/desktop-defaults/60-blossom-critical-power.conf"
   },
   "packages": [
     "blossom-core",

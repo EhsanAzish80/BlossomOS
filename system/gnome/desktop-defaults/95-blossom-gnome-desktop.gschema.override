@@ -5,3 +5,13 @@ logo=''
 picture-uri='file:///usr/share/backgrounds/blossom/blossom-flowers.jpg'
 picture-uri-dark='file:///usr/share/backgrounds/blossom/blossom-flowers.jpg'
 picture-options='zoom'
+
+[org.gnome.desktop.session]
+idle-delay=uint32 300
+
+[org.gnome.desktop.screensaver]
+lock-enabled=true
+lock-delay=uint32 0
+
+[org.gnome.desktop.lockdown]
+disable-lock-screen=false
