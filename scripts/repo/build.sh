@@ -6,6 +6,9 @@ cd "$repo"
 export BLOSSOM_REPO_ROOT="$repo"
 export PKGDEST="$repo/channel/packages"
 mkdir -p "$PKGDEST" "$repo/channel/inputs"
+# Publish the reviewed recipes only, without implicit split debug packages.
+cp /etc/makepkg.conf "$repo/channel/makepkg.conf"
+printf '\nOPTIONS=("${OPTIONS[@]/#debug/!debug}")\n' >> "$repo/channel/makepkg.conf"
 python3 scripts/repo/download_inputs.py "$repo/channel/inputs"
 # One networked Cargo preparation step, inside the same pinned container.
 cargo fetch --locked
@@ -21,6 +24,6 @@ for recipe in distribution/packages/blossom-*/PKGBUILD; do
   [[ " ${packages[*]} " == *" $name "* ]] || { echo "Unclassified published recipe: $name"; exit 1; }
 done
 for name in "${packages[@]}"; do
-  makepkg --nodeps --noconfirm --dir "$repo/distribution/packages/$name"
+  makepkg --config "$repo/channel/makepkg.conf" --nodeps --noconfirm --dir "$repo/distribution/packages/$name"
 done
 python3 scripts/repo/check_artifacts.py "$PKGDEST"
