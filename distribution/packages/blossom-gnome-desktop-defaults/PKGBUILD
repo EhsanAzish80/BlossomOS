@@ -7,6 +7,18 @@ license=('Apache-2.0')
 depends=('gnome-shell' 'upower' 'power-profiles-daemon')
 source=()
 sha256sums=()
+
+pkgver() {
+  local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
+  # Source-only image archives retain their seed version; the channel requires Git.
+  if [[ ! -e $repo_root/.git ]]; then
+    printf '%s\n' "$pkgver"
+    return
+  fi
+  printf '0.r%s.%s\n' "$(git -C "$repo_root" rev-list --count HEAD)" \
+    "$(git -C "$repo_root" rev-parse --short HEAD)"
+}
+
 package() {
   local repo_root="${BLOSSOM_REPO_ROOT:-$startdir/../../..}"
   local defaults="$repo_root/system/gnome/desktop-defaults"

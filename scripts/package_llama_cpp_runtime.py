@@ -102,7 +102,7 @@ def load_lock(architecture: str) -> dict:
     if set(runtime) != expected_runtime_keys:
         fail("runtime record schema drift")
     if set(model) != {
-        "schema_version", "project", "revision", "file", "url", "sha256", "bytes", "license", "build"
+        "schema_version", "project", "revision", "file", "url", "sha256", "bytes", "license", "build", "download_url"
     }:
         fail("model record schema drift")
     if (runtime["schema_version"], runtime["profile"], runtime["architecture"]) != (
