@@ -10,6 +10,6 @@ The defaults, dconf lock file, logind drop-in and UPower drop-in are hashed in t
 
 ## Qualification
 
-The disposable VM and Daily idle checks temporarily set the user-adjustable idle delay to 60 seconds, wait 75 seconds without input and inspect logind LockedHint and pending approval cancellation. The test setting is reset afterwards to the five-minute default. Test settings are not packaged.
+The disposable VM and Daily idle checks wait for GNOME SessionManager.IsSessionRunning, then temporarily set the user-adjustable idle delay to 60 seconds, wait 75 seconds without input and inspect logind LockedHint and pending approval cancellation. The test setting is reset afterwards to the five-minute default. The recorded result includes Mutter's actual idle counter, even on failure: a disturbed idle interval cannot qualify locking. Run the 75-second interval without host input or UTM polling, then retrieve the report. Earlier failed runs remain in the PR evidence; a later pass does not establish their cause. Test settings are not packaged.
 
 Physical checks remain manual: lid close on battery/external power and docked, low-battery warnings and critical-action fallback, and real suspend/resume (including lock-before-suspend). ARM64 VM results do not qualify these hardware behaviours. Performance profile availability also needs supported hardware.

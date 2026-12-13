@@ -11,7 +11,8 @@ for _ in range(180):
  try:
   sid=next(l.split()[0] for l in run(['loginctl','list-sessions','--no-legend']).splitlines() if 'blossom seat0' in l and ' user ' in l)
   assert run(['loginctl','show-session',sid,'-p','LockedHint','--value'])=='no'
-  if Path('/run/blossom-gnome-approval/unlocked').is_file():break
+  running=user('gdbus','call','--session','--dest','org.gnome.SessionManager','--object-path','/org/gnome/SessionManager','--method','org.gnome.SessionManager.IsSessionRunning')
+  if Path('/run/blossom-gnome-approval/unlocked').is_file() and running=='(true,)':break
  except (subprocess.CalledProcessError,StopIteration,AssertionError):pass
  time.sleep(.5)
 else:raise AssertionError('Unlocked graphical session required')
@@ -46,10 +47,14 @@ try:
  hint=run(['loginctl','show-session',sid,'-p','LockedHint','--value'])
  active=user('gdbus','call','--session','--dest','org.gnome.ScreenSaver','--object-path','/org/gnome/ScreenSaver','--method','org.gnome.ScreenSaver.GetActive')
  inactive=subprocess.run(['systemctl','is-active','--quiet','blossom-shell-broker@1000']).returncode!=0
+ idle_reply=user('gdbus','call','--session','--dest','org.gnome.Mutter.IdleMonitor','--object-path','/org/gnome/Mutter/IdleMonitor/Core','--method','org.gnome.Mutter.IdleMonitor.GetIdletime')
+ idle_ms=int(re.search(r'uint64 (\d+)',idle_reply).group(1))
+ OUT.write_text(json.dumps(dict(passed=False,LockedHint=hint,screen_saver_reply=active,broker_inactive=inactive,idle_ms=idle_ms,elapsed=time.monotonic()-start,pending_age=time.monotonic()-created,no_effect=not target.exists())))
+ assert idle_ms>=60000,'Idle interval was disturbed; this run cannot qualify automatic locking'
  assert hint=='yes' and 'true' in active and inactive
  assert not Path('/proc/'+pid).exists() and not Path('/run/blossom-gnome-approval/unlocked').exists() and not target.exists()
  assert time.monotonic()-created<60,'Approval expired rather than being revoked by locking'
- OUT.write_text(json.dumps(dict(passed=True,LockedHint=hint,screen_saver_active=True,pending_cancelled_before_expiry=True,no_effect=True,elapsed=time.monotonic()-start)))
+ OUT.write_text(json.dumps(dict(passed=True,LockedHint=hint,screen_saver_active=True,pending_cancelled_before_expiry=True,no_effect=True,idle_ms=idle_ms,elapsed=time.monotonic()-start)))
 finally:
  if old:user('dconf','write','/org/gnome/desktop/session/idle-delay',old)
  else:user('gsettings','reset','org.gnome.desktop.session','idle-delay')
