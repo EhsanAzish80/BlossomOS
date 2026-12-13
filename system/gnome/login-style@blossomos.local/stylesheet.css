@@ -1,11 +1,10 @@
 #lockDialogGroup {
     background-image: url("file:///usr/share/backgrounds/blossom/blossom-dark.jpg");
     background-size: cover;
-    background-position: center;
 }
 
 .login-dialog {
-    background-color: rgba(0, 0, 0, 0.35);
+    background-color: rgba(0, 0, 0, 0.43);
 }
 
 .login-dialog-user-list-item {
