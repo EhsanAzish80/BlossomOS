@@ -54,7 +54,7 @@ class ModelRuntimePackageTests(unittest.TestCase):
         self.assertEqual(args[args.index("--threads") + 1], "4")
         self.assertIn("--jinja", args)
         self.assertEqual(args[args.index("--reasoning-budget") + 1], "0")
-        self.assertTrue((REGISTRY_ROOT / "qwen2.5-0.5b-instruct-q4_k_m.model.json").is_file())
+        self.assertEqual({p.name for p in REGISTRY_ROOT.glob("*.model.json")}, {"qwen3-1.7b-q4_k_m.model.json"})
         original = module.MODEL_PATH_RECORD.read_text()
         changed = json.loads(original)
         changed["build"]["source_files"][0]["sha256"] = "not-a-digest"

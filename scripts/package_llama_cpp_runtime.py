@@ -441,7 +441,7 @@ def build(
         llama_license = license_root / "llama.cpp-LICENSE"
         llama_license.write_bytes(runtime_license_bytes)
         llama_license.chmod(0o644)
-        copy_exact(model_license, license_root / "Qwen2.5-0.5B-Instruct-LICENSE", 0o644)
+        copy_exact(model_license, license_root / "Qwen3-1.7B-LICENSE", 0o644)
         fixed_files = {
             "usr/lib/systemd/system/blossom-model-netns.service": PACKAGE / "blossom-model-netns.service",
             "usr/lib/sysusers.d/blossom-model-runtime.conf": PACKAGE / "blossom-model-runtime.sysusers",

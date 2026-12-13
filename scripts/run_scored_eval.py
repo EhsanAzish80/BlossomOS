@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--model', default='Qwen3-1.7B', choices=['Qwen2.5-0.5B-Instruct','Qwen3-4B-Instruct-2507','Qwen3-1.7B'])
+    parser.add_argument('--model', default='Qwen3-1.7B', choices=['Qwen3-1.7B'])
     parser.add_argument('--model-dir', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--state', type=Path, required=True)
@@ -19,8 +19,7 @@ def main():
     parser.add_argument('--registry', type=Path, default=ROOT/'system/model-runtime/registry')
     parser.add_argument('--server', default='/usr/lib/blossom-os/providers/llama-cpp/llama-server')
     args = parser.parse_args()
-    records = dict(zip(['Qwen2.5-0.5B-Instruct','Qwen3-4B-Instruct-2507','Qwen3-1.7B'],
-                       ['qwen2.5-0.5b-instruct-q4_k_m.model.json','qwen3-4b-instruct-2507-q4_k_m.model.json','qwen3-1.7b-q4_k_m.model.json']))
+    records = {'Qwen3-1.7B': 'qwen3-1.7b-q4_k_m.model.json'}
     defs = json.loads((args.fixtures/'provider-create-candidate.json').read_text())
     identity = {'tool_prompt': defs['tool_system'], 'tool_schemas': defs['tools'],
                 'model_registry_record': json.loads((args.registry/records[args.model]).read_text())}
