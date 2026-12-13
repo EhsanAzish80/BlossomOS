@@ -14,7 +14,7 @@ As root, download the public key and check its fingerprint against the value abo
 
 ```sh
 curl --fail --location --output /tmp/blossom-repo.asc \
-  https://raw.githubusercontent.com/EhsanAzish80/BlossomOS/main/distribution/repo/blossom-repo.asc
+  https://github.com/EhsanAzish80/BlossomOS/releases/download/repo-x86_64/blossom-repo.asc
 gpg --show-keys --with-fingerprint /tmp/blossom-repo.asc
 pacman-key --add /tmp/blossom-repo.asc
 pacman-key --lsign-key 6365733C3BB609758B8E91ED3A7A0BE1D00C2528
