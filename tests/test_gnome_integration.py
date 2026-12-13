@@ -49,7 +49,7 @@ class GnomeIntegrationContractTests(unittest.TestCase):
         self.assertNotIn('spawn', code)
         self.assertIn('Main.sessionMode.isLocked', code)
         self.assertIn('Main.sessionMode.isGreeter', code)
-        self.assertIn('this._button?.destroy()', code)
+        self.assertIn("Main.wm.removeKeybinding('blossom-command-bar')", code)
         self.assertEqual(json.loads((root / 'metadata.json').read_text())['session-modes'], ['user'])
         desktop = (ROOT / 'system/gnome/org.blossomos.AskBlossom.desktop').read_text()
         self.assertIn('Icon=org.blossomos.AskBlossom', desktop)

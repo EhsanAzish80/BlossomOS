@@ -1,6 +1,6 @@
 pkgname=blossom-gnome-integration
 pkgver=0.1.0
-pkgrel=29
+pkgrel=30
 pkgdesc='GNOME native request window, broker approval cue and session lock guard'
 arch=('aarch64' 'x86_64')
 license=('Apache-2.0')
@@ -39,6 +39,7 @@ package() {
   cp -a "$native/approval@blossomos.local/." "$pkgdir/usr/share/gnome-shell/extensions/approval@blossomos.local/"
   find "$pkgdir/usr/share/gnome-shell/extensions" -type d -exec chmod 755 {} +
   find "$pkgdir/usr/share/gnome-shell/extensions" -type f -exec chmod 644 {} +
+  install -Dm644 "$native/org.blossomos.launcher.gschema.xml" "$pkgdir/usr/share/glib-2.0/schemas/org.blossomos.launcher.gschema.xml"
   install -Dm644 "$native/90-blossom-gnome.gschema.override" "$pkgdir/usr/share/glib-2.0/schemas/90-blossom-gnome.gschema.override"
   install -Dm644 "$native/lock-policy/policy.py" "$pkgdir/usr/lib/blossom-os/gnome-lock-policy.py"
   install -Dm644 "$native/lock-policy/00-lock" "$pkgdir/etc/dconf/db/blossom.d/00-lock"
