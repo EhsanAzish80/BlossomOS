@@ -88,7 +88,7 @@ GDM
 printf '[User]\nSession=gnome\nXSession=gnome\nSystemAccount=false\n' >"$root/var/lib/AccountsService/users/blossom"
 chmod 600 "$root/var/lib/AccountsService/users/blossom"
 for unit in sshd.service sshd.socket; do systemctl --root="$root" disable "$unit" 2>/dev/null || true; done
-systemctl --root="$root" enable gdm.service NetworkManager.service qemu-guest-agent.service blossom-gnome-approval-guard.service
+systemctl --root="$root" enable power-profiles-daemon.service gdm.service NetworkManager.service qemu-guest-agent.service blossom-gnome-approval-guard.service
 systemctl --root="$root" set-default graphical.target
 systemctl --root="$root" mask systemd-resolved.service systemd-resolved-varlink.socket systemd-resolved-monitor.socket
 install -d "$root/etc/NetworkManager/conf.d"

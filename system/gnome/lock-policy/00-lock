@@ -1,2 +1,6 @@
 [org/gnome/desktop/screensaver]
 lock-enabled=true
+lock-delay=uint32 0
+
+[org/gnome/desktop/lockdown]
+disable-lock-screen=false

@@ -60,3 +60,4 @@ sof-firmware
 vulkan-intel
 broadcom-wl-dkms
 dkms
+power-profiles-daemon

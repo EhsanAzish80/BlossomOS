@@ -11,3 +11,4 @@ gvfs
 xdg-user-dirs
 xdg-desktop-portal-gnome
 python-gobject
+power-profiles-daemon
