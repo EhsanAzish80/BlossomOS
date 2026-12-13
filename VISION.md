@@ -26,7 +26,7 @@ external service.
 
 ## What Blossom is
 
-- An Arch-based Linux desktop built initially around Hyprland and Quickshell.
+- An Arch-based Linux desktop on GNOME, with Blossom integrated as extensions and a capability broker.
 - A coherent shell and system-services layer with structured desktop context.
 - A replaceable local-model runtime with a deterministic tool protocol.
 - A capability broker, policy engine, sandboxed executor, and minimal privileged
@@ -47,6 +47,8 @@ external service.
 > to do before sensitive changes happen.
 
 ## Current reality
+
+The current desktop is GNOME, developed on an ARM64 VM; the x86-64 physical path is paused.
 
 The repository began as a desktop prototype and now contains reviewed, bounded
 foundations for typed capabilities, exact approval, sandboxed execution,

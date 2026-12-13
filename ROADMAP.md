@@ -431,7 +431,9 @@ broader memory classes, and public activation remain outside this boundary.
 
 ## Phase 9: Distribution and updates
 
-Status: update/rollback gate reopened on 2026-09-27. The historical x86-64 UEFI
+Status: paused. The x86-64 physical path is archived at tag phase11-x86-physical (PR #255); it resumes on top of the GNOME image.
+
+Earlier context: update/rollback gate reopened on 2026-09-27. The historical x86-64 UEFI
 VM evidence proved the lifecycle model but did not connect its file-backed slots
 to independently bootable system roots. Accepted ADR-0029 defines the corrective
 disk and boot architecture.
@@ -480,7 +482,9 @@ a separate explicit maintainer decision.
 
 ## Phase 11: First physical-device qualification
 
-Status: active. ADR-0028 freezes one expected `MacBookPro11,1` target and a
+Status: paused. The x86-64 physical path is archived at tag phase11-x86-physical (PR #255); it resumes on top of the GNOME image.
+
+Earlier context: active. ADR-0028 freezes one expected `MacBookPro11,1` target and a
 read-only, privacy-minimized preflight. Physical installation remains blocked
 until a separate fail-closed disk-safety increment is reviewed and tested.
 
