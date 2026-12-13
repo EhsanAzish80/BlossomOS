@@ -59,3 +59,8 @@ namespace remapping root to nobody. Only the session-bus socket is bound to a
 fixed path outside hidden `/run/user`; no home directory is exposed. Root-owned
 systemd `/dev/null` unit masks are checked as disabled-unit links, not followed
 as configuration files; they are never unmasked.
+
+The accepted account default is [ADR-0046](decisions/0046-owner-wheel-and-offline-maintenance.md):
+retain wheel and the existing password-required polkit/sudo configuration, without
+changing `timestamp_timeout`. See [offline owner maintenance](OFFLINE_ACCOUNT_RECOVERY.md)
+for the documented password-recovery procedure and its encryption/physical-access limits.

@@ -127,3 +127,4 @@ compatibility, packaging, or contributor obligations.
 - GNOME-native locking and explicit short PAM cooldown: [ADR-0044](0044-gnome-native-lock-and-pam.md) replaces the custom Quickshell lock backend while retaining broker approval cancellation.
 
 - Approval tiers: [ADR-0045](0045-approval-tiers.md) assigns catalogue classifications; the current desktop create path retains a human click, skips polkit and offers guarded session-only Undo.
+- Owner/admin account default: [ADR-0046](0046-owner-wheel-and-offline-maintenance.md) retains wheel and existing password authorization/caching; separate admin setup remains an optional future choice for shared machines.
