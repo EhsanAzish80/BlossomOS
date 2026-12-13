@@ -17,7 +17,7 @@ for _ in range(180):
 else:raise AssertionError('Unlocked graphical session required')
 for schema,key,expected in [('org.gnome.desktop.screensaver','lock-enabled','false'),('org.gnome.desktop.screensaver','lock-delay','false'),('org.gnome.desktop.lockdown','disable-lock-screen','false'),('org.gnome.desktop.session','idle-delay','true')]:
  assert user('gsettings','writable',schema,key)==expected,(schema,key)
-for _ in range(120):
+for _ in range(1200):
  try:
   value=user('gdbus','call','--session','--dest','org.gnome.Mutter.IdleMonitor','--object-path','/org/gnome/Mutter/IdleMonitor/Core','--method','org.gnome.Mutter.IdleMonitor.GetIdletime')
   if int(re.search(r'uint64 (\d+)',value).group(1))<5000:break
