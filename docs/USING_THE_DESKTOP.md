@@ -1,31 +1,74 @@
-# Using the Blossom desktop
+# Using the GNOME desktop
 
-This guide is for the ARM64 development desktop running labwc. The installed-package checks cover a single display in a virtual machine. Use the package record to see which Settings pages and devices were exercised on that guest. [Desktop package checks](DAILY_DESKTOP_ARM64.md)
+This guide describes the ARM64 GNOME desktop. Blossom is pre-alpha; VM usability
+is not a claim of broad hardware or release stability.
 
-## Open a program or a file
+## Everyday use
 
-- Click **Browser** in the dock to open Firefox, or **Files** to browse your home folder. Open **Workspace** inside your home folder to find files Blossom creates.
-- Click **Applications** to search the installed programs the launcher supports. In the new catalogue panel, select a result by name and icon. User-installed entries carry a label. If the list changes before you launch one, select it again from the refreshed list.
-- Click the flower or press **Super+Space** to open the command bar. Type `fire`, select Firefox and press **Enter**. The local app row opens Firefox directly. **Esc** closes the bar. If the host Mac opens Spotlight, use the flower inside the VM.
-- To read a short note, enter its exact filename in the command bar, including the extension, and select **Read-only preview**. This works for UTF-8 `.txt` and `.md` files up to 8 KiB directly inside **Workspace**. Use the arrow or Page keys to scroll and **Esc** to close. Use **Files** for other documents.
-- Drag a title bar to move a window. Drag it to a screen edge to snap it. The title-bar buttons minimize, maximize and close the window. Click a minimized window in the dock to restore it. [Window-management checks](history/ARM64_LABWC_IMAGE_GATE_EVIDENCE.md)
+Press **Super** to open GNOME Overview. Search for an installed application, or
+open the applications grid. Use **Files** for your folders, **Settings** for system
+preferences, **Console** for a terminal, and the browser/editor you choose.
+GNOME manages window movement, resizing, workspaces and the window switcher.
+Use **Alt+Tab** to switch applications and the window menu for window controls.
 
-## Create one workspace file
+On a Mac host, some keys may be intercepted before UTM receives them. Use the
+visible GNOME controls or UTM input capture when a shortcut does not reach Linux.
 
-For example, enter `create notes.txt containing Interview at 10` in the command bar. Choose the row labelled **Parsed directly** and press **Enter**. Blossom reads the filename and content directly from this request.
+## Ask Blossom
 
-In the separate approval window, compare **You asked** with **Blossom will**. For this example, the destination should end in `Workspace/notes.txt` and the complete file contents should read `Interview at 10`. Choose **Deny** if either differs. To proceed, choose **Approve once** and enter your own Blossom account password in the separate authentication dialog. A rejection or expired preview ends that attempt. Start a fresh request if you still want the file. After **Completed and verified**, open **Files → Workspace** to inspect it. An existing file with the same name is preserved. [Installed exact-effect check](history/EXACT_EFFECT_INSTALLED_PACKAGE_EVIDENCE.md)
+Click the Blossom icon in the top panel, or find **Ask Blossom** in Overview.
+Type a question or request, then select **Ask** or press **Enter**. Text-only chat
+uses the local model and needs no approval. It does not execute commands.
+**Esc** dismisses the bar; during a waiting approval it cancels that request.
 
-The default desktop offers local app launch, read-only note previews and directly parsed file creation. On a qualification image with model routing enabled, selecting **Ask Blossom** sends the request to the local model. Typing alone leaves the model idle. A model-generated proposal still goes through the separate approval window. The current agent action is creating one file. For ordinary browsing, editing or moving files yourself, use the file manager and editor.
+For a deterministic file create, try:
 
-## Change desktop settings
+```text
+creat txt.md on desktop containing "hello world"
+make a note called Shopping List on my desktop with milk, eggs
+new file todo in Documents that says call mom
+```
 
-Open the combined **Quick settings** control in the top bar and choose **All settings**. You can also find **Settings** in Applications. Use **Find a setting** to filter the sidebar. **Network**, **Sound** and **Bluetooth** open the related desktop tools. **Storage** shows filesystem space. **About** shows details of the running guest.
+The parser accepts ordinary filenames and common create phrasings. An omitted
+root defaults to Workspace. Creation is limited to Workspace, Documents,
+Downloads, Desktop, Pictures, Music and Videos. Ambiguous requests may reach the
+model or return feedback; the system never grants broader paths to make them work.
 
-Additional pages depend on the installed shell package. The Date & Time page in package release 14 adds 12-hour and 24-hour time and a date format for your top bar. Release 15 source adds a Displays page for reading the connected outputs and their current settings. Display mode changes and a timed revert are pending. Installation and runtime results for newer pages belong to the [desktop package record](DAILY_DESKTOP_ARM64.md).
+## Review and Undo
 
-In shell package release 17, **Default Applications** shows which app opens plain text, folders and web links for your account. To use the packaged app, select its button. HTTP and HTTPS have separate settings. Select **Refresh defaults** after changing an association in another application.
+Read the original request, destination and complete content on the approval card.
+For a plan, inspect every step. Select **Approve** only if it matches your intent,
+or **Cancel**. Reversible file changes use one click without a password. Existing
+files are not replaced. Approval expires after 60 seconds.
 
-## Lock or end the session
+After verified completion, **Undo** reverses the most recent action in this
+session if its files still match the recorded identities and contents. A newer
+action replaces the previous Undo. Changed files or conflicting destinations are
+refused; Undo never forces restoration. Session end or broker restart loses the
+live Undo control. An encrypted journal is not an automatic recovery feature.
 
-Press **Super+L**, or choose **Lock** from the system menu. Unlock with your Blossom account password. Locking during an approval cancels the request. To continue that work, open the command bar after unlocking and review a new preview. Save open work before choosing **Log Out**, **Restart** or **Shut Down**. [Lock and approval evidence](history/SCREEN_LOCK_INSTALLED_PACKAGE_EVIDENCE.md)
+Daily's experimental folder-tools flag permits bounded folder reads and reviewed
+organization/move/rename/directory/Trash plans within the seven roots. It is off in
+the packaged default. Trash is not permanent deletion. Cross-root file moves may
+be shown as copy plus trash-original; cross-root folder moves are unsupported.
+Do not infer success from the model's wording: use the verified result and Files.
+
+Installation/removal and other authenticated actions retain their password
+requirements. Check the package transaction before proceeding. Wrong passwords in
+approval prompts and at the lock screen share the documented three-attempt,
+60-second PAM cooldown. [GNOME lock/PAM decision](decisions/0044-gnome-native-lock-and-pam.md)
+
+## Settings, lock and power
+
+Open **Settings** through Overview or GNOME's top-right system menu. GNOME
+Settings supplies Displays, Network, Sound, Bluetooth, appearance, keyboard,
+accessibility, default applications and user preferences where the device exposes
+them. These are normal desktop controls, not model tools. Hardware support and
+physical suspend remain separate qualification tasks.
+
+Press **Super+L**, or use the GNOME system menu, to lock. Unlock with your account
+password. Locking cancels pending Blossom approvals; submit a new request after
+unlocking. Save work before logging out, restarting or shutting down.
+
+If the login password is lost, follow [offline account recovery](OFFLINE_ACCOUNT_RECOVERY.md).
+For what has actually been tested, see [ARM64 Daily](DAILY_DESKTOP_ARM64.md).

@@ -14,7 +14,7 @@ explicitly labeled future work. A target design is not an implementation claim.
 
 | Document | Purpose |
 | --- | --- |
-| [Using the desktop](USING_THE_DESKTOP.md) | Open apps, create a workspace file, change Settings and lock the ARM64 desktop |
+| [Using the desktop](USING_THE_DESKTOP.md) | Use GNOME apps and Settings, review file actions and lock the ARM64 desktop |
 | [Vision](../VISION.md) | Product purpose and principles |
 | [Architecture](../ARCHITECTURE.md) | Target components and trust boundaries |
 | [Security model](../SECURITY_MODEL.md) | Assets, threats, controls, and required tests |
@@ -38,7 +38,7 @@ explicitly labeled future work. A target design is not an implementation claim.
 | 8 | Explicit encrypted durable notes | [Exit audit](history/PHASE_8_EXIT_AUDIT.md) |
 | 9 | Distribution, signed updates, and rollback | [Exit audit](history/PHASE_9_EXIT_AUDIT.md) · [Baseline](history/PHASE_9_BASELINE.md) · [Lifecycle core](history/PHASE_9_LIFECYCLE_CORE.md) |
 | 10 | Verified beta-candidate hardening boundary; no public release | [Exit audit](history/PHASE_10_EXIT_AUDIT.md) · [Baseline](history/PHASE_10_BASELINE.md) · [Threat review](history/PHASE_10_THREAT_REVIEW.md) · [Limitations](history/PHASE_10_LIMITATIONS.md) · [Checklist](history/PHASE_10_RELEASE_CHECKLIST.md) |
-| 11 | Active physical-device qualification; installation and disk boot observed, revised desktop candidate still requires runtime gates | [Baseline](history/PHASE_11_BASELINE.md) · [Release audit](history/PHASE_11_RELEASE_AUDIT.md) · [Preflight evidence](history/PHASE_11_PHYSICAL_EVIDENCE.md) · [Disposable evidence](history/PHASE_11_DISPOSABLE_EVIDENCE.md) · [Install guard](history/PHASE_11_INSTALL_GUARD.md) · [ADR](decisions/0028-phase-11-physical-qualification.md) |
+| 11 | Physical x86 installs paused; tooling preserved at the phase11-x86-physical tag | [Baseline](history/PHASE_11_BASELINE.md) · [Release audit](history/PHASE_11_RELEASE_AUDIT.md) · [Preflight evidence](history/PHASE_11_PHYSICAL_EVIDENCE.md) · [Disposable evidence](history/PHASE_11_DISPOSABLE_EVIDENCE.md) · [Install guard](history/PHASE_11_INSTALL_GUARD.md) · [ADR](decisions/0028-phase-11-physical-qualification.md) |
 
 Cross-phase local-agent package evidence: [ARM64 package gate](history/ARM64_AGENT_PACKAGE_GATE_EVIDENCE.md).
 

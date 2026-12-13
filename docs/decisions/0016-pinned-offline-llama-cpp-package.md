@@ -6,6 +6,8 @@
   registry and deterministic package checkpoint
 - Owners: Project maintainers
 
+Pinned-model note: the original model is superseded by the Qwen3-1.7B registry record ([PR #246](https://github.com/EhsanAzish80/BlossomOS/pull/246)).
+
 ## Context
 
 The provider-profile and readiness boundary cannot be completed using a moving

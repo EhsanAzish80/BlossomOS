@@ -1,141 +1,103 @@
-# Blossom OS Target Architecture
+# Blossom OS architecture
 
-Status: authoritative target contract.
-
-## System shape
-
-```text
-Human
-  |                         Local model provider
-  v                                |
-Blossom Shell <-> Blossom Bus <-> Agent Runtime / Planner
-                         |          |
-                         |     structured tool request
-                         v          v
-                   Capability Broker
-                         |
-                    Policy Engine
-                    /          \
-               allow/deny      ask
-                  |             |
-                  |       Shell approval UI
-                  |             |
-                  +------v------+
-                         |
-                  Sandboxed Executor
-                         |
-              minimal privileged helper
-                  (only when required)
-                         |
-                    Linux / systemd
-
-Every decision and result -> append-only structured audit log
-```
-
-## Component boundaries
-
-### Blossom Shell
-
-A Quickshell/QML process running on Hyprland. It owns user-facing desktop
-surfaces: launcher, agent panel, approval prompts, notifications, system status,
-and activity history. It never makes authorization decisions.
-
-### Blossom Bus
-
-A typed local IPC boundary connecting shell and services. Messages are
-versioned, authenticated to the local session, size-bounded, and schema-checked.
-Transport will be selected by ADR; D-Bus is the initial candidate.
-
-### Agent Runtime
-
-Maintains conversation state, asks a replaceable model provider for structured
-plans, validates returned schemas, and invokes only registered tools. A planner
-cannot directly execute a process or elevate privileges.
-
-### Model providers
-
-Adapters expose a common interface for llama.cpp, Ollama, and future local or
-explicitly enabled external providers. Provider selection must not alter policy
-or executor behavior.
-
-ADR-0011 treats providers and their output as untrusted. The model sees an empty
-tool catalogue by default and only a minimal code-owned intent allowlist for an
-eligible turn. Returned calls are proposals, never executable requests. Fixed
-loopback HTTP is development transport only: real adapters are restricted to
-synthetic prompts until a reviewed endpoint-identity boundary binds the actual
-connection to the expected provider service. Mixed text-and-action completions
-fail closed.
-
-### Capability Broker and Policy Engine
-
-The broker is the only route from a tool request to execution. Tools declare
-capabilities and scopes. The policy engine returns `allow`, `deny`, or `ask` plus
-the reason and effective scope. The model cannot grant or persist permissions.
-
-### Sandboxed Executor
-
-Runs an approved action as an unprivileged user with a filtered environment,
-bounded working directory, timeout, output limit, resource limits, and explicit
-filesystem/network policy. It captures stdout, stderr, exit status, and
-termination reason.
-
-### Privileged Helper
-
-A small, independently reviewable service that accepts a closed set of typed
-operations. It does not expose a generic root shell and revalidates authorization
-at the privilege boundary. Polkit is the initial authorization candidate.
-
-### Audit Service
-
-Records requests, plans, policy decisions, approvals, executions, verification,
-and results. Secrets and unnecessary personal content are redacted. Audit data
-is local, inspectable, bounded by retention policy, and resistant to silent
-tampering within the user session.
-
-## Initial repository shape
+Status: current packaged component boundaries; unfinished release/hardware work
+is tracked in the [roadmap](ROADMAP.md), not implied by this diagram.
 
 ```text
-shell/                 Quickshell/QML UI
-core/
-  broker/              capability routing
-  policy/              permission evaluation
-  executor/            sandboxed execution
-  audit/               structured event records
-  ipc/                 schemas and transport
-ai/
-  runtime/             provider-neutral orchestration
-  providers/           llama.cpp, Ollama, future adapters
-  planner/             plan and verification state machine
-  tools/               structured tool definitions
-system/
-  context/             system and desktop context adapters
-  privileged-helper/   minimal elevated operations
-packaging/              Arch packages, services, ISO profiles
-tests/                  cross-component and security tests
-docs/decisions/         architecture decision records
-legacy/                 migration home for the preserved prototype, if approved
+GNOME desktop / Ask Blossom presentation
+                  |
+            bounded local D-Bus
+                  |
+       typed broker + capability catalogue
+                  |
+        scope / policy / prepared request
+                  |
+      read result or bound human approval
+                  |
+       operation-specific execution
+                  |
+          verification + audit
+
+isolated llama.cpp + Qwen3-1.7B -> untrusted proposals only
 ```
 
-Directories are introduced only when their first tested component exists. The
-existing prototype remains in place until an ADR approves its relocation.
+## Desktop and presentation
 
-## First vertical slice
+GNOME Shell/Mutter manages windows and desktop surfaces; GDM and GNOME own login
+and locking. Files and Settings are GNOME applications. Blossom's GNOME
+integration adds Ask Blossom, an approval cue and a session guard. The Qt/QML
+client displays requests/previews/results; the broker owns authorization.
+Settings does not need a parallel Blossom application.
 
-The first slice contains no LLM and performs one deterministic, harmless action:
+The session guard cancels pending approvals by stopping the broker on lock.
+A GNOME Shell crash ends the session. The native lock/PAM rules are documented in
+[ADR-0044](docs/decisions/0044-gnome-native-lock-and-pam.md).
 
-1. The shell requests a registered diagnostic tool.
-2. The broker resolves its required capability and scope.
-3. Policy returns `ask`.
-4. The shell displays the exact operation, reason, scope, and duration.
-5. The user allows once or denies.
-6. The executor runs the fixed diagnostic in a sandbox.
-7. A verifier checks the exit status and expected result shape.
-8. The shell displays the actual outcome.
-9. Every transition appears in the audit history.
+## IPC and broker
 
-No implementation may bypass the broker for convenience.
+The shell-service exports bounded, versioned D-Bus methods. Caller/session
+binding, query generations and opaque row IDs limit command/catalogue activation.
+Callers do not provide arbitrary launch commands. Verified desktop-entry launches
+use user-manager transient services rather than inheriting the broker sandbox.
 
-## Change control
+The code-owned capability catalogue supplies scopes and tiers. Prepared requests,
+canonical preview digests, expiry and single-use decisions bind approvals to the
+reviewed operation. Read-tier tools can run within their existing scope; reversible
+file writes require a click. Other actions keep their authentication boundary.
+[ADR-0045](docs/decisions/0045-approval-tiers.md)
 
-Material deviations from this contract require an accepted ADR and matching
-updates to architecture, security, tests, and user documentation.
+## Model runtime
+
+llama.cpp is the only runtime, with a pinned Qwen3-1.7B model record and fixed,
+attested architecture-specific CPU profiles. It runs as an isolated service in a
+private network namespace shared with the local gateway. The gateway validates
+installed identity/artifacts and admits private inference through its bounded
+Unix-socket protocol. There is no cloud runtime fallback.
+
+Prompts, files, tool results and model output are untrusted. Text-only chat cannot
+become tool execution. Eligible tool turns expose a code-owned catalogue; schema
+validation is followed by scope/policy checks, not treated as authorization.
+The qualified create schema is still Workspace-only; the deterministic create
+parser supports the seven reviewed roots. Folder tools are an explicit feature
+flag, off in the packaged default and enabled on the owner Daily VM.
+[Runtime decision](docs/decisions/0047-llama-cpp-only-runtime.md)
+
+## Execution, verification and audit
+
+Execution is operation-specific: fixed subprocess actions use their existing
+containment, while file operations use checked directory descriptors and identity
+checks. There is no arbitrary shell fallback. A separate minimal privileged helper
+accepts only its closed operations. The app installer retains its own reviewed
+transaction and authentication path.
+
+Successful process exit alone is not sufficient. Verifiers check expected result
+shape or filesystem identities/digests. File plans stop at the first failure and
+report completed work; they are not atomic transactions. Guarded Undo covers the
+latest completed action in the session. Persistent automatic recovery is unfinished.
+
+Audit records provenance, decisions and outcomes with content-minimized fields
+and hash chaining. It is not immutable storage and does not resist an attacker
+who can replace the entire trusted history. See [the security model](SECURITY_MODEL.md).
+
+## Repository map
+
+```text
+core/blossom-core/       capabilities, policy, requests, resolvers, verification, audit
+system/shell-service/   broker and desktop D-Bus bridge
+system/gnome/           Ask Blossom UI, extensions and session integration
+system/model-gateway/   private local inference boundary
+system/model-runtime/   pinned runtime/model records and service packaging
+system/desktop-launcher/ closed direct desktop actions
+system/privileged-helper/ closed independently authorized elevated operations
+system/app-installer/   reviewed application transactions
+system/installer/       existing owner/install UI and retained backend consumers
+apps/                   Rust command-line clients
+distribution/packages/  Arch package recipes
+scripts/                builders, checks and qualification tools
+tests/                  behavior, packaging and regression checks
+docs/decisions/         architecture decisions
+docs/history/           superseded desktop/phase records
+```
+
+Material trust-boundary changes require an ADR and matching evidence. This desktop
+cleanup does not change trusted approval, authentication or lock policy.
