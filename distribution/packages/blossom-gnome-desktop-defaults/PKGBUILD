@@ -1,10 +1,11 @@
 pkgname=blossom-gnome-desktop-defaults
 pkgver=0.1.0
-pkgrel=4
+pkgrel=5
 pkgdesc='Unbranded GNOME login and focused application defaults'
 arch=('any')
 license=('Apache-2.0')
 depends=('gnome-shell' 'upower' 'power-profiles-daemon')
+install=blossom-gnome-desktop-defaults.install
 source=()
 sha256sums=()
 package() {
@@ -22,6 +23,14 @@ package() {
   for background in blossom-light.jpg blossom-dark.jpg; do
     install -Dm644 "$defaults/backgrounds/$background"       "$pkgdir/usr/share/backgrounds/blossom/$background"
   done
+  install -Dm644 "$defaults/10-blossom-login" "$pkgdir/etc/dconf/db/gdm.d/10-blossom-login"
+  install -Dm644 "$defaults/gdm-profile" "$pkgdir/etc/dconf/profile/gdm"
+  install -Dm644 "$repo_root/system/gnome/login-style@blossomos.local/metadata.json" \
+    "$pkgdir/usr/share/gnome-shell/extensions/login-style@blossomos.local/metadata.json"
+  install -Dm644 "$repo_root/system/gnome/login-style@blossomos.local/extension.js" \
+    "$pkgdir/usr/share/gnome-shell/extensions/login-style@blossomos.local/extension.js"
+  install -Dm644 "$repo_root/system/gnome/login-style@blossomos.local/stylesheet.css" \
+    "$pkgdir/usr/share/gnome-shell/extensions/login-style@blossomos.local/stylesheet.css"
   local desktop
   install -d -m755 "$pkgdir/etc/skel/.local/share/applications"
   while IFS= read -r desktop; do

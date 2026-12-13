@@ -1,0 +1,11 @@
+{
+  "uuid": "login-style@blossomos.local",
+  "name": "Blossom login style",
+  "description": "CSS-only Blossom login background and user card.",
+  "shell-version": [
+    "51"
+  ],
+  "session-modes": [
+    "gdm"
+  ]
+}

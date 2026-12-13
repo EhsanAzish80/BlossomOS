@@ -71,7 +71,12 @@
     "/etc/dconf/db/blossom.d/00-lock": "system/gnome/lock-policy/00-lock",
     "/etc/dconf/db/blossom.d/locks/00-locks": "system/gnome/desktop-defaults/00-locks",
     "/etc/systemd/logind.conf.d/60-blossom-lid.conf": "system/gnome/desktop-defaults/60-blossom-lid.conf",
-    "/etc/UPower/UPower.conf.d/60-blossom-critical-power.conf": "system/gnome/desktop-defaults/60-blossom-critical-power.conf"
+    "/etc/UPower/UPower.conf.d/60-blossom-critical-power.conf": "system/gnome/desktop-defaults/60-blossom-critical-power.conf",
+    "/usr/share/gnome-shell/extensions/login-style@blossomos.local/metadata.json": "system/gnome/login-style@blossomos.local/metadata.json",
+    "/usr/share/gnome-shell/extensions/login-style@blossomos.local/extension.js": "system/gnome/login-style@blossomos.local/extension.js",
+    "/usr/share/gnome-shell/extensions/login-style@blossomos.local/stylesheet.css": "system/gnome/login-style@blossomos.local/stylesheet.css",
+    "/etc/dconf/db/gdm.d/10-blossom-login": "system/gnome/desktop-defaults/10-blossom-login",
+    "/etc/dconf/profile/gdm": "system/gnome/desktop-defaults/gdm-profile"
   },
   "packages": [
     "blossom-core",

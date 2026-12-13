@@ -1,0 +1,15 @@
+#lockDialogGroup {
+    background-image: url("file:///usr/share/backgrounds/blossom/blossom-dark.jpg");
+    background-size: cover;
+    background-position: center;
+}
+
+.login-dialog {
+    background-color: rgba(0, 0, 0, 0.35);
+}
+
+.login-dialog-user-list-item {
+    border-radius: 16px;
+    background-color: rgba(30, 30, 30, 0.55);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.20);
+}

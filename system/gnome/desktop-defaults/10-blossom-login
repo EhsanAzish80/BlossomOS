@@ -1,0 +1,5 @@
+[org/gnome/shell]
+enabled-extensions=['login-style@blossomos.local']
+
+[org/gnome/desktop/interface]
+accent-color='teal'
