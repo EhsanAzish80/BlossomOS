@@ -33,6 +33,7 @@ class GnomePowerDefaults(unittest.TestCase):
   recipe=(ROOT/'distribution/packages/blossom-gnome-desktop-defaults/PKGBUILD').read_text()
   self.assertIn("'power-profiles-daemon'",recipe)
   self.assertIn('enable power-profiles-daemon.service',(ROOT/'scripts/distribution/build_gnome_arm64_image.sh').read_text())
+  self.assertIn('enable power-profiles-daemon.service',(ROOT/'scripts/distribution/build_arm64_development_image.sh').read_text())
   self.assertIn('power-profiles-daemon',(ROOT/'distribution/arm64-dev/packages.gnome.aarch64').read_text().splitlines())
 
 if __name__=='__main__':unittest.main()
